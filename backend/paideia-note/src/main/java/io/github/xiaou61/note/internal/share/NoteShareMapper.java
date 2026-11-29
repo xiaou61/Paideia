@@ -69,7 +69,7 @@ interface NoteShareMapper {
     @Select("""
             SELECT b.id AS book_id, b.name AS name, s.user_id AS user_id
             FROM note_shares s
-            JOIN note_books b ON b.id = s.target_id AND s.target_type = 'book'
+            JOIN note_books b ON b.id = s.target_id AND s.target_type = 'book' AND b.deleted_at IS NULL
             WHERE s.share_id = #{shareId}
               AND s.revoked_at IS NULL
               AND s.expires_at > #{now}

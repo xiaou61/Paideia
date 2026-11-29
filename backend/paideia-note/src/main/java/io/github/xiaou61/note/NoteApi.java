@@ -88,7 +88,15 @@ public interface NoteApi {
                     String category, String level) {
     }
 
-    record LinkRef(long noteId, String title) {
+    /**
+     * 一条链接目标。
+     *
+     * <p><b>noteId 是包装类型而不是 long</b>：悬空引用（写在正文里的 {@code [[还没建的标题]]}、
+     * 或目标/来源已被删除）要求这个字段能表达"没有目标"——{@code note_links.target_note_id}
+     * 本身可空，契约里若用基本类型，实现层一旦原样转译就是拆箱 NPE，整组出链/入链全取不到。
+     * {@code null} 表示悬空，调用方按标题展示、不做跳转。
+     */
+    record LinkRef(Long noteId, String title) {
     }
 
     record Links(List<LinkRef> outbound, List<LinkRef> inbound) {

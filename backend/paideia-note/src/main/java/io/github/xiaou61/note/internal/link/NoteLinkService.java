@@ -29,6 +29,14 @@ public class NoteLinkService {
     private static final Pattern LINK = Pattern.compile("\\[\\[([^\\]]+)\\]\\]");
     /** 单篇最多记多少条出链，防一篇正文刷爆关系表。 */
     private static final int MAX_LINKS = 200;
+    /**
+     * {@code note_links.target_title} 的列宽（VARCHAR(200)）。
+     *
+     * <p>正文上限 200000 字符，一段 {@code [[很长的文字]]} 就直接超列宽、抛
+     * {@code Data too long}，整篇保存的事务跟着回滚——用户看到的是"保存失败"。
+     * 链接关系只是索引，截断比保存失败合理。
+     */
+    private static final int MAX_TITLE_CHARS = 200;
 
     private final NoteLinkMapper mapper;
     private final NoteMapper notes;
@@ -89,7 +97,7 @@ public class NoteLinkService {
             link.setUserId(userId);
             link.setSourceNoteId(sourceNoteId);
             link.setTargetNoteId(targetId);
-            link.setTargetTitle(targetTitle);
+            link.setTargetTitle(clipTitle(targetTitle));
             unique.put(key, link);
         }
         for (NoteLink link : unique.values()) {
@@ -122,5 +130,26 @@ public class NoteLinkService {
         } catch (NumberFormatException ex) {
             return null;
         }
+    }
+
+    /**
+     * 按列宽截断标题。
+     *
+     * <p>不用 {@code String.substring} 直接切：标题是用户正文里的任意文字，切在第 200 个
+     * UTF-16 单元可能把一个代理对（emoji）劈成两半，落库再读出来就是乱码。这里退到
+     * 完整码点边界，最多 {@link #MAX_TITLE_CHARS} 个字符。
+     */
+    private static String clipTitle(String title) {
+        if (title == null) {
+            return "";
+        }
+        if (title.length() <= MAX_TITLE_CHARS) {
+            return title;
+        }
+        int end = MAX_TITLE_CHARS;
+        if (Character.isHighSurrogate(title.charAt(end - 1))) {
+            end--;
+        }
+        return title.substring(0, end);
     }
 }

@@ -325,10 +325,15 @@ public final class NoteTools {
             }
             NoteApi.Links links = notes.links(context.userId(), noteId);
             String outbound = links.outbound().isEmpty() ? "（无）"
-                    : String.join(", ", links.outbound().stream().map(r -> "id=" + r.noteId() + " " + r.title()).toList());
+                    : String.join(", ", links.outbound().stream().map(GetLinks::describe).toList());
             String inbound = links.inbound().isEmpty() ? "（无）"
-                    : String.join(", ", links.inbound().stream().map(r -> "id=" + r.noteId() + " " + r.title()).toList());
+                    : String.join(", ", links.inbound().stream().map(GetLinks::describe).toList());
             return ToolResult.ok("出链：" + outbound + "\n入链：" + inbound);
+        }
+
+        /** 悬空链接（noteId 为 null）没有 id 可给，标出来比打一个 "id=null" 清楚。 */
+        private static String describe(NoteApi.LinkRef ref) {
+            return ref.noteId() == null ? "（悬空）" + ref.title() : "id=" + ref.noteId() + " " + ref.title();
         }
     }
 

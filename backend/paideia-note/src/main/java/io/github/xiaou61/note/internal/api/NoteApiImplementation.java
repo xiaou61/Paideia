@@ -102,8 +102,22 @@ public class NoteApiImplementation implements NoteApi {
         }
         NoteLinkService.Links found = links.links(userId, noteId);
         return new Links(
-                found.outbound().stream().map(r -> new LinkRef(r.noteId(), r.title())).toList(),
-                found.inbound().stream().map(r -> new LinkRef(r.noteId(), r.title())).toList());
+                toLinkRefs(found.outbound()),
+                toLinkRefs(found.inbound()));
+    }
+
+    /**
+     * 把内部的链接行转成对外契约。
+     *
+     * <p>{@code noteId} 与 {@code title} 都可能为 null：前者是悬空引用（目标还没建 / 已被删），
+     * 后者是入链的来源文档被软删（{@code listInbound} 的 LEFT JOIN 匹配不到）。两者都原样
+     * 透传——契约的 {@code LinkRef} 已经用包装类型表达悬空，这里不做过滤，否则"悬空"这件事
+     * 在前端就彻底看不见了。
+     */
+    private static List<LinkRef> toLinkRefs(List<NoteLinkService.LinkRef> rows) {
+        return rows.stream()
+                .map(r -> new LinkRef(r.noteId(), r.title() == null ? "" : r.title()))
+                .toList();
     }
 
     @Override

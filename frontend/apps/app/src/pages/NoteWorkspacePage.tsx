@@ -121,14 +121,20 @@ export function NoteWorkspacePage() {
     queryFn: () => (selected === null ? Promise.resolve(null) : notes.read(selected)),
     enabled: selected !== null,
   })
-  autosaver.setDraft({
-    selected,
-    entryId: docQuery.data?.entryId ?? null,
-    title,
-    body,
-    category: docCategory,
-    level: docLevel,
-  })
+
+  // 草稿同步必须放在 effect 里：渲染期直接写 autosaver 的字段，等于在渲染过程中产生副作用，
+  // 并发渲染下被丢弃的那一帧也会覆盖 latest，而 flush() 读的正是 latest ——
+  // 结果是落库内容可能来自一帧从未上屏的草稿。
+  useEffect(() => {
+    autosaver.setDraft({
+      selected,
+      entryId: docQuery.data?.entryId ?? null,
+      title,
+      body,
+      category: docCategory,
+      level: docLevel,
+    })
+  }, [autosaver, selected, docQuery.data, title, body, docCategory, docLevel])
 
   const linksQuery = useQuery({
     queryKey: ['note-links', selected],
@@ -248,10 +254,9 @@ export function NoteWorkspacePage() {
   }
 
   const renameNode = useMutation({
-    mutationFn: async (input: { id: number; title: string }) => {
-      const doc = await notes.read(input.id)
-      return notes.updateDoc(input.id, { entryId: doc.entryId, title: input.title, body: doc.body })
-    },
+    // 只发标题：原来先 read 再整篇 updateDoc，读到的正文是服务端旧值，
+    // 会把编辑器里尚未落库的草稿覆盖掉（自动保存 700ms 防抖正好可能还没落）。
+    mutationFn: (input: { id: number; title: string }) => notes.renameNode(input.id, input.title),
     onSuccess: (updated) => {
       setRenameTarget(null)
       void queryClient.invalidateQueries({ queryKey: ['note-tree', bookId] })

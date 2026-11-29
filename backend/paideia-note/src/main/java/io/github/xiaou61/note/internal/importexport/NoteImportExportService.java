@@ -104,9 +104,11 @@ public class NoteImportExportService {
     /** 导入一个 zip（含多级 .md）。全部在一个事务里，任一失败回滚。 */
     @Transactional
     public ImportResult importZip(long userId, long bookId, byte[] zipBytes) {
-        books.requireOwned(userId, bookId);
         List<NoteService.NoteNode> existing = notes.tree(userId, bookId);
         Map<String, Long> folderIds = indexFolders(existing);
+        // 批量写入会话：节点快照只拉一次（原来每个条目都走 createNode → listByBook，
+        // 500 条的压缩包就是 O(n²) 的全表扫描）。见 NoteService.Batch 的注释。
+        NoteService.Batch batch = notes.batch(userId, bookId);
         int docs = 0;
         int entries = 0;
         long totalBytes = 0;
@@ -122,7 +124,7 @@ public class NoteImportExportService {
                 }
                 boolean directory = entry.isDirectory() || entry.getName().endsWith("/");
                 if (directory) {
-                    ensureFolders(userId, bookId, segments, folderIds);
+                    ensureFolders(batch, segments, folderIds);
                     continue;
                 }
                 String last = segments.get(segments.size() - 1);
@@ -134,9 +136,9 @@ public class NoteImportExportService {
                 if (totalBytes > MAX_TOTAL_BYTES) {
                     throw invalid("解压总量超限（上限 20MB）");
                 }
-                Long parentFolder = ensureFolders(userId, bookId, segments.subList(0, segments.size() - 1), folderIds);
+                Long parentFolder = ensureFolders(batch, segments.subList(0, segments.size() - 1), folderIds);
                 String title = truncate(stripMd(last));
-                notes.createNode(userId, bookId, parentFolder, "doc", title == null ? "未命名" : title,
+                batch.doc(parentFolder, title == null ? "未命名" : title,
                         new String(content, StandardCharsets.UTF_8));
                 docs++;
             }
@@ -187,7 +189,7 @@ public class NoteImportExportService {
     }
 
     /** 确保 segments 描述的目录链存在，返回最深层目录 id（空则库根 null）。 */
-    private Long ensureFolders(long userId, long bookId, List<String> segments, Map<String, Long> folderIds) {
+    private Long ensureFolders(NoteService.Batch batch, List<String> segments, Map<String, Long> folderIds) {
         Long parent = null;
         StringBuilder path = new StringBuilder();
         for (String segment : segments) {
@@ -198,7 +200,7 @@ public class NoteImportExportService {
             String key = path.toString();
             Long id = folderIds.get(key);
             if (id == null) {
-                id = notes.createFolder(userId, bookId, parent, truncate(segment)).id();
+                id = batch.folder(parent, truncate(segment));
                 folderIds.put(key, id);
             }
             parent = id;

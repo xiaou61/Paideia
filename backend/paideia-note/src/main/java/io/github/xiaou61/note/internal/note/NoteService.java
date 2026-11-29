@@ -141,6 +141,40 @@ public class NoteService {
         return read(userId, id);
     }
 
+    /**
+     * 按节点归属自动分流更新（供 {@code PUT /api/v1/notes/{id}} 用）。
+     *
+     * <p><b>为什么必须分流</b>：扁平笔记（{@code bookId == null}，创建时走 {@link #create}）
+     * 与知识库文档树节点（走 {@link #createNode}）的校验规则本来就不同——正文上限 20000 对
+     * 200000，树节点还多了 docType/pairKey/分类/难度与「目录不能设分类」。合并成一条
+     * {@code updateDoc} 之后，扁平笔记会被套上文档树的规则（上限被放宽、目录规则也会打到它身上），
+     * 与 {@code create} 的分流不一致。这里按库归属分回去，两条路径各自保持原有口径。
+     */
+    @Transactional
+    public NoteView updateAny(long userId, long id, Long entryId, String title, String body,
+                              String docType, String pairKey, String category, String level) {
+        Note existing = findOrThrow(userId, id);
+        if (existing.getBookId() == null) {
+            return update(userId, id, entryId, title, body);
+        }
+        return updateDoc(userId, id, entryId, title, body, docType, pairKey, category, level);
+    }
+
+    /**
+     * 只改标题（重命名用）。
+     *
+     * <p><b>为什么不复用 {@link #updateDoc}</b>：那条路径标题与正文都是必填，调用方为了让标题落地
+     * 必须先 {@code read} 一次再整篇回写——读到的正文是服务端的旧值，会覆盖编辑器里尚未落库的草稿。
+     * 这里只动 {@code title} 一列，其余字段一律不碰。
+     */
+    @Transactional
+    public NoteView rename(long userId, long id, String title) {
+        findOrThrow(userId, id);
+        String next = requireText(title, "标题", MAX_TITLE_CHARS);
+        mapper.updateTitle(id, userId, next);
+        return read(userId, id);
+    }
+
     @Transactional
     public void delete(long userId, long id) {
         softDeleteNode(userId, id);
@@ -226,6 +260,81 @@ public class NoteService {
 
     public NoteView createFolder(long userId, long bookId, Long parentId, String name) {
         return createNode(userId, bookId, parentId, "folder", name, "");
+    }
+
+    /**
+     * 导入专用的批量写入会话（2026-11-29 新增）。
+     *
+     * <p>原来导入对每个 zip 条目都调 {@link #createNode}，而它每次都要
+     * {@code mapper.listByBook(userId, bookId)} 把整个库的节点全量拉一遍（用于上限/父节点/排序）。
+     * 一个 500 条条目的压缩包因此是 O(n²) 的全表扫描，而且全在同一个大事务里。
+     * 这里把快照提到会话开头只拉一次，后续插入在内存快照上累加。
+     *
+     * <p>校验口径与 {@link #createNode} 一致（节点数上限、父节点必须是目录、层级深度、正文上限）。
+     */
+    public Batch batch(long userId, long bookId) {
+        books.requireOwned(userId, bookId);
+        return new Batch(userId, bookId, new ArrayList<>(mapper.listByBook(userId, bookId)));
+    }
+
+    /** 批量写入会话；生命周期与调用方的 {@code @Transactional} 对齐，自身不开事务。 */
+    public final class Batch {
+
+        private final long userId;
+        private final long bookId;
+        private final List<Note> nodes;
+        private final Map<Long, Note> byId;
+
+        private Batch(long userId, long bookId, List<Note> nodes) {
+            this.userId = userId;
+            this.bookId = bookId;
+            this.nodes = nodes;
+            this.byId = byId(nodes);
+        }
+
+        /** 建目录，返回节点 id。不做同名去重——调用方（导入）自己按路径复用。 */
+        public long folder(Long parentId, String name) {
+            return insert(parentId, "folder", name, "");
+        }
+
+        /** 建文档，返回节点 id。 */
+        public long doc(Long parentId, String title, String body) {
+            return insert(parentId, "doc", title, body);
+        }
+
+        private long insert(Long parentId, String kind, String title, String body) {
+            if (nodes.size() >= MAX_NODES_PER_BOOK) {
+                throw invalid("知识库节点数已达上限（" + MAX_NODES_PER_BOOK + "）");
+            }
+            if (parentId != null) {
+                Note parent = byId.get(parentId);
+                if (parent == null) {
+                    throw new BizException(ErrorCode.NOT_FOUND, "父节点不存在");
+                }
+                if (!"folder".equals(parent.getKind())) {
+                    throw invalid("只能在目录下创建内容");
+                }
+                if (depthOf(byId, parentId) + 1 > MAX_TREE_DEPTH) {
+                    throw invalid("目录层级过深（上限 " + MAX_TREE_DEPTH + " 层）");
+                }
+            }
+            Note note = new Note();
+            note.setUserId(userId);
+            note.setBookId(bookId);
+            note.setKind(kind);
+            note.setParentId(parentId);
+            note.setSortOrder(nextSortOrder(nodes, parentId));
+            note.setTitle(requireText(title, "标题", MAX_TITLE_CHARS));
+            note.setBody("folder".equals(kind) ? "" : requireBody(body, MAX_DOC_BODY_CHARS));
+            mapper.insert(note);
+            // 快照要跟着长：后面条目复用同名目录、算兄弟排序、判深度都靠它
+            nodes.add(note);
+            byId.put(note.getId(), note);
+            if ("doc".equals(kind)) {
+                links.rebuild(userId, note.getId(), bookId, note.getBody());
+            }
+            return note.getId();
+        }
     }
 
     /** 更新文档正文/标题（不碰层级）。 */

@@ -110,7 +110,8 @@ export interface DocNodeInput {
 }
 
 export interface LinkRef {
-  noteId: number
+  /** 悬空引用（目标还没建、或目标/来源已被删）时为 null，此时只按标题展示、不可跳转。 */
+  noteId: number | null
   title: string
 }
 
@@ -159,6 +160,8 @@ export interface NotesApi {
     },
   ): Promise<DocView>
   moveNode(id: number, parentId: number | null, sortOrder: number): Promise<void>
+  /** 只改标题。不走 updateDoc：那条路径正文必填，会把未保存的正文用服务端旧值覆盖。 */
+  renameNode(id: number, title: string): Promise<DocView>
   removeNode(id: number): Promise<boolean>
   search(keyword: string): Promise<NoteSummary[]>
   links(id: number): Promise<NoteLinks>
@@ -244,6 +247,12 @@ export function createNotesApi(client: ApiClient): NotesApi {
           body: JSON.stringify({ parentId, sortOrder }),
         })
         .then(() => undefined),
+    renameNode: (id, title) =>
+      client.requestEnvelope<DocView>(`${base}/${id}/title`, {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ title }),
+      }),
     removeNode: (id) => client.requestEnvelope<boolean>(`${base}/${id}`, { method: 'DELETE' }),
     search: (keyword) =>
       client.requestEnvelope<NoteSummary[]>(`${base}/search?q=${encodeURIComponent(keyword)}`),

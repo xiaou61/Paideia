@@ -41,6 +41,9 @@ class NoteController {
     record MoveRequest(Long parentId, Integer sortOrder) {
     }
 
+    record RenameRequest(String title) {
+    }
+
     private final NoteService notes;
     private final NoteLinkService linkService;
     private final NoteImportExportService transfer;
@@ -97,7 +100,7 @@ class NoteController {
 
     @PutMapping("/{id}")
     ApiResponse<NoteService.NoteView> update(@PathVariable("id") long id, @RequestBody SaveRequest request) {
-        return ApiResponse.ok(notes.updateDoc(requireUserId(), id, request.entryId(), request.title(),
+        return ApiResponse.ok(notes.updateAny(requireUserId(), id, request.entryId(), request.title(),
                 request.body(), request.docType(), request.pairKey(), request.category(), request.level()));
     }
 
@@ -106,6 +109,18 @@ class NoteController {
         int sortOrder = request.sortOrder() == null ? 0 : request.sortOrder();
         notes.move(requireUserId(), id, request.parentId(), sortOrder);
         return ApiResponse.ok(true);
+    }
+
+    /**
+     * 只改标题。
+     *
+     * <p>独立端点而不是复用 {@code PUT /{id}}：那条路径正文必填，前端为了让标题落地只能先读再整篇
+     * 回写，会把编辑器里未保存的草稿用服务端旧正文覆盖掉。
+     */
+    @PutMapping("/{id}/title")
+    ApiResponse<NoteService.NoteView> rename(@PathVariable("id") long id,
+                                            @RequestBody RenameRequest request) {
+        return ApiResponse.ok(notes.rename(requireUserId(), id, request.title()));
     }
 
     @DeleteMapping("/{id}")

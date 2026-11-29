@@ -85,7 +85,12 @@ public class NoteBookService {
         if (name != null) {
             book.setName(requireName(name));
         }
-        book.setDescription(requireDesc(description));
+        // description 也是「可选更新」：与其他字段一样按 null 判定。之前这里无条件覆盖，
+        // 前端只想改名称/排序/可见性时不带 description（JSON 里缺省即 null），requireDesc(null)
+        // 返回空串，于是库里已有的描述被静默清空。要清空描述请显式传空串。
+        if (description != null) {
+            book.setDescription(requireDesc(description));
+        }
         if (sortOrder != null) {
             book.setSortOrder(sortOrder);
         }

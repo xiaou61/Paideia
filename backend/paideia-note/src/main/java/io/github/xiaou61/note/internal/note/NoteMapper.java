@@ -118,6 +118,18 @@ public interface NoteMapper {
             """)
     int update(Note note);
 
+    /**
+     * 只改标题。
+     *
+     * <p>重命名不该走整篇 {@code update}：调用方手里只有标题，正文要么得先读一遍（读到的是
+     * 服务端旧值，会覆盖正在编辑的草稿），要么整篇回写。单独一条语句只动 {@code title} 列。
+     */
+    @Update("""
+            UPDATE notes SET title = #{title}
+            WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NULL
+            """)
+    int updateTitle(@Param("id") long id, @Param("userId") long userId, @Param("title") String title);
+
     @Update("""
             UPDATE notes
             SET parent_id = #{parentId}, sort_order = #{sortOrder}
