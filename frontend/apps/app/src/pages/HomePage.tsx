@@ -288,8 +288,12 @@ export function HomePage() {
   })
   const queryClient = useQueryClient()
   // 用户在服务端的首页布局（没有就是默认：一个 { version: 1 }）。
+  // queryKey 必须带用户 id：原来只按固定 key 缓存，登出后同一浏览器换账号登录时，
+  // QueryClient 的 5 分钟 staleTime 内会直接命中上一个账号的布局，造成串号展示
+  // （2026-11-29 ocr 审查 high；同文件 recentReading(user?.id) 已是这个思路）。
+  const layoutKey = ['home-layout', user?.id ?? 'anonymous'] as const
   const { data: layoutData } = useQuery({
-    queryKey: ['home-layout'],
+    queryKey: layoutKey,
     queryFn: () => homeLayoutApi.get(),
     staleTime: 5 * 60_000,
     retry: false,
@@ -301,24 +305,33 @@ export function HomePage() {
   const [editingLayout, setEditingLayout] = useState(false)
   const [draft, setDraft] = useState<HomeLayoutConfig | null>(null)
   const [savingLayout, setSavingLayout] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const openLayoutEditor = () => {
     setDraft(buildDraft(layoutData))
+    setSaveError(null)
     setEditingLayout(true)
   }
   const closeLayoutEditor = () => {
     setEditingLayout(false)
     setDraft(null)
+    setSaveError(null)
   }
   const saveLayout = async () => {
     if (draft === null) {
       return
     }
     setSavingLayout(true)
+    setSaveError(null)
     try {
       const saved = await homeLayoutApi.save(draft)
-      queryClient.setQueryData(['home-layout'], saved)
+      queryClient.setQueryData(layoutKey, saved)
       setEditingLayout(false)
       setDraft(null)
+    } catch (err) {
+      // 原来只有 try/finally：保存失败时按钮从「保存中…」复原，布局却没生效，
+      // 用户看不到任何反馈，且 `void saveLayout()` 处产生未处理的 Promise 拒绝
+      // （2026-11-29 ocr 审查 high）。
+      setSaveError(errorMessage(err))
     } finally {
       setSavingLayout(false)
     }
@@ -654,6 +667,7 @@ export function HomePage() {
           onCancel={closeLayoutEditor}
           onReset={() => setDraft(buildDraft(undefined))}
           saving={savingLayout}
+          saveError={saveError}
         />
       ) : null}
 
@@ -818,10 +832,12 @@ interface HomeLayoutEditorProps {
   onCancel: () => void
   onReset: () => void
   saving: boolean
+  /** 保存失败的原因（来自父组件的 saveLayout catch）。null 表示没有错误。 */
+  saveError: string | null
 }
 
 /** 首页自定义的编辑面板：拖动/箭头排序、眼睛显隐、添加自定义链接。 */
-function HomeLayoutEditor({ draft, onChange, onSave, onCancel, onReset, saving }: HomeLayoutEditorProps) {
+function HomeLayoutEditor({ draft, onChange, onSave, onCancel, onReset, saving, saveError }: HomeLayoutEditorProps) {
   const blocks = draft.blocks ?? []
   const quickLinks = draft.quickLinks ?? []
   const [newTitle, setNewTitle] = useState('')
@@ -1009,6 +1025,14 @@ function HomeLayoutEditor({ draft, onChange, onSave, onCancel, onReset, saving }
           </section>
         </div>
 
+        {saveError === null ? null : (
+          <p
+            className="text-destructive bg-destructive/5 border-destructive/20 mx-5 mb-2 rounded-md border px-3 py-2 text-xs"
+            data-testid="home-layout-save-error"
+          >
+            {saveError}
+          </p>
+        )}
         <div className="border-border flex items-center gap-2 border-t px-5 py-3">
           <Button type="button" variant="ghost" size="sm" onClick={onReset} data-testid="home-layout-reset">
             <RotateCcw className="size-3.5" />

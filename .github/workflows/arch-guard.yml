@@ -22,7 +22,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # 三个脚本只用 Node 标准库，不需要 pnpm install。
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.10.1
+      # check-diagrams.mjs 需要 jsdom + mermaid（从 frontend/package.json 解析），
+      # 所以必须先装前端依赖；另外两个脚本只用标准库。
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
       - name: Mermaid 语法
         run: node scripts/check-diagrams.mjs
       - name: 结构图与 README 计数漂移

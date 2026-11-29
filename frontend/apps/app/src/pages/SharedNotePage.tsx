@@ -17,16 +17,31 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { JSON_HEADERS, errorMessage } from '@paideia/core'
 
-/** 分享端点返回的形状。**没有作者、没有时间**——服务端就不给。 */
+/**
+ * 节点类型。收窄成联合类型是有意的：后端新增取值时这里会立刻编译不过，
+ * 而不是静默按"非目录"降级渲染。
+ */
+type SharedNodeKind = 'folder' | 'doc'
+
+/** 分享视图类型（整库 / 单篇）。 */
+type SharedViewType = 'note' | 'book'
+
+/**
+ * 分享端点返回的形状。**没有作者、没有时间**——服务端就不给。
+ *
+ * <p>{@code children} 按**可能缺失**处理：当前实现用 {@code List.of()} 填，Jackson 会输出
+ * {@code []}，但不保证永远如此（省流量、换序列化器都会让空数组整个消失）。这里是免登录页面，
+ * 一次 {@code undefined.length} 就是白屏，所以宁可防守。
+ */
 interface SharedDocNode {
-  kind: string
+  kind: SharedNodeKind | string
   title: string
   body: string | null
-  children: SharedDocNode[]
+  children?: SharedDocNode[]
 }
 
 interface SharedView {
-  type: string
+  type: SharedViewType | string
   title: string
   body: string | null
   entryId: number | null
@@ -39,30 +54,33 @@ function BookTree({ nodes }: { nodes: SharedDocNode[] }) {
   }
   return (
     <ul className="space-y-3" data-testid="share-book-tree">
-      {nodes.map((node, index) => (
-        <li key={`${node.title}-${index}`}>
-          {node.kind === 'folder' ? (
-            <details open>
-              <summary className="cursor-pointer font-medium">{node.title}</summary>
-              <div className="mt-2 pl-4">
-                <BookTree nodes={node.children} />
-              </div>
-            </details>
-          ) : (
-            <div>
-              <h3 className="font-medium">{node.title}</h3>
-              {node.body !== null && node.body !== '' ? (
-                <p className="mt-1 whitespace-pre-wrap text-sm">{node.body}</p>
-              ) : null}
-              {node.children.length > 0 ? (
+      {nodes.map((node, index) => {
+        const children = node.children ?? []
+        return (
+          <li key={`${node.title}-${index}`}>
+            {node.kind === 'folder' ? (
+              <details open>
+                <summary className="cursor-pointer font-medium">{node.title}</summary>
                 <div className="mt-2 pl-4">
-                  <BookTree nodes={node.children} />
+                  <BookTree nodes={children} />
                 </div>
-              ) : null}
-            </div>
-          )}
-        </li>
-      ))}
+              </details>
+            ) : (
+              <div>
+                <h3 className="font-medium">{node.title}</h3>
+                {node.body !== null && node.body !== '' ? (
+                  <p className="mt-1 whitespace-pre-wrap text-sm">{node.body}</p>
+                ) : null}
+                {children.length > 0 ? (
+                  <div className="mt-2 pl-4">
+                    <BookTree nodes={children} />
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }

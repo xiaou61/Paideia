@@ -195,14 +195,19 @@ export function PostmortemsPage() {
   })
 
   const approve = useMutation({
-    mutationFn: async (id: number) => {
-      // 先落库再确认：approve 只读库里现存内容，不先 PUT 会把编辑器里没保存的改动静默丢掉
-      await api.requestEnvelope<Postmortem>(`/api/v1/ops/admin/postmortems/${id}`, {
-        method: 'PUT',
-        headers: JSON_HEADERS,
-        body: JSON.stringify(payload()),
-      })
-      return api.requestEnvelope<Postmortem>(`/api/v1/ops/admin/postmortems/${id}/approve`, { method: 'POST' })
+    mutationFn: async (item: Postmortem) => {
+      // 先落库再确认：approve 只读库里现存内容，不先 PUT 会把编辑器里没保存的改动静默丢掉。
+      // 但**已归档**的复盘不能编辑——后端 PostmortemService.update() 对 ARCHIVED 直接抛
+      // CONFLICT，先 PUT 会让"已归档 → 已确认"永远失败，而 markApproved 本身是接受
+      // ARCHIVED 的（status IN ('DRAFT','ARCHIVED')）。所以只有可编辑状态才落库。
+      if (item.status !== 'ARCHIVED') {
+        await api.requestEnvelope<Postmortem>(`/api/v1/ops/admin/postmortems/${item.id}`, {
+          method: 'PUT',
+          headers: JSON_HEADERS,
+          body: JSON.stringify(payload()),
+        })
+      }
+      return api.requestEnvelope<Postmortem>(`/api/v1/ops/admin/postmortems/${item.id}/approve`, { method: 'POST' })
     },
     onSuccess: () => {
       toast.success('已确认，后续诊断会把它当作历史经验召回')
@@ -443,7 +448,7 @@ export function PostmortemsPage() {
                     size="sm"
                     variant="secondary"
                     disabled={current.status === 'APPROVED' || approve.isPending}
-                    onClick={() => approve.mutate(current.id)}
+                    onClick={() => approve.mutate(current)}
                     data-testid="postmortem-approve"
                   >
                     确认（进入知识库）

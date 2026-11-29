@@ -126,9 +126,21 @@ export function MarkdownField({
     }
   }
 
-  /** 用一段片段替换掉触发菜单的那个 `/`。 */
+  /**
+   * 用一段片段替换掉触发菜单的那个 `/`。
+   *
+   * <p>**为什么不是无条件 `slice(at + 1)`**：那个 `/` 是 `insertAtCursor('/')` 写进 `value`
+   * 的，而 `value` 是父层传下来的受控值——父层的 `onChange` 若被节流、或 React 还没把新值
+   * 回流到本次渲染的闭包里，`value` 里就并没有那个 `/`。此时再按 `at + 1` 切，会连光标处
+   * 原本的第一个真实字符一起吞掉（在 `abc` 的 `a` 前选「一级标题」得到 `# bc`）。
+   * 所以按"该位置到底是不是 `/`"决定吞一个字符还是零个，两种时序都对。
+   *
+   * <p>选区的情况本来就成立：`insertAtCursor` 把 `/` 插在选区**起点之前**、选中文本原样保留，
+   * 所以 `at` 位置就是那个 `/`，切掉它不会动到选中的字。
+   */
   const applyCommand = (at: number, snippet: string) => {
-    const next = `${value.slice(0, at)}${snippet}${value.slice(at + 1)}`
+    const swallow = value.charAt(at) === '/' ? 1 : 0
+    const next = `${value.slice(0, at)}${snippet}${value.slice(at + swallow)}`
     onChange(next)
     setSlash(null)
     requestAnimationFrame(() => {

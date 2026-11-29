@@ -46,4 +46,31 @@ describe('MarkdownField', () => {
     expect(await screen.findByTestId('md-test-upload-error')).toBeTruthy()
     expect(body.value).toBe('原正文')
   })
+
+  /**
+   * 受控值还没回流时选斜杠命令，不能吞掉光标处的真实字符。
+   *
+   * <p>用"onChange 不改 state"的受控组件精确复刻那个时序：`/` 已通过 onChange 报给父层，
+   * 但父层的新值还没回流到本次渲染的 `value`，所以 `value` 里并没有那个 `/`。
+   * 旧实现在这里无条件切 `at + 1`，`abc` 会变成 `# bc`。
+   */
+  it('slash command does not eat a real character when the controlled value lags', () => {
+    const seen: string[] = []
+    render(
+      <MarkdownField
+        value="abc"
+        onChange={(next) => seen.push(next)}
+        testIdPrefix="md-test"
+        slashCommands
+      />,
+    )
+    const body = screen.getByTestId('md-test-body') as HTMLTextAreaElement
+    body.setSelectionRange(0, 0)
+
+    fireEvent.keyDown(body, { key: '/' })
+    expect(seen.at(-1)).toBe('/abc')
+
+    fireEvent.click(screen.getByRole('option', { name: '一级标题' }))
+    expect(seen.at(-1)).toBe('# abc')
+  })
 })
