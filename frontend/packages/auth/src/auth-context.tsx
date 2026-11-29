@@ -12,6 +12,14 @@ import type { TokenStore } from './token-store'
 
 export type AuthStatus = 'loading' | 'signed-in' | 'signed-out'
 
+/**
+ * 登出时吊销服务端 refresh 的等待上限。
+ *
+ * <p>吊销是尽力而为：网络不通 / 网关慢时不能把用户卡在"正在退出"，本地清理必须在
+ * 有限时间内发生（见 `logout` 的 finally）。
+ */
+const LOGOUT_TIMEOUT_MS = 5_000
+
 export interface AuthContextValue {
   status: AuthStatus
   user: AuthUser | null
@@ -138,13 +146,23 @@ export function AuthProvider({
       logout: async () => {
         loginAttempt.current += 1
         const refreshToken = tokens.refresh()
-        clear()
-        if (refreshToken !== null) {
-          try {
-            await api.logout(refreshToken)
-          } catch {
-            // 登出失败不该把用户卡在已登录状态：本地已经清了，服务端那条 refresh 到期自然失效
+        // 顺序很关键：先吊销服务端的 refresh，再清本地。
+        // 反过来（先 clear 再 logout）会让 clear() 里 endPreviousSession() 触发
+        // sessionSignal().aborted = true，而 createAuthorizedFetch 在 send 前会
+        // signal.throwIfAborted()——登出请求自己就被 abort 掉，被下面的 catch 静默吞掉，
+        // 服务端那条 refresh 于是永远不吊销（2026-11-29 ocr 审查 high）。
+        try {
+          if (refreshToken !== null) {
+            // 加超时：吊销是尽力而为，不能让网络卡住导致用户退不出去
+            await Promise.race([
+              api.logout(refreshToken),
+              new Promise<void>((resolve) => globalThis.setTimeout(resolve, LOGOUT_TIMEOUT_MS)),
+            ])
           }
+        } catch {
+          // 吊销失败不该把用户卡在已登录状态：本地照样清，服务端那条 refresh 到期自然失效
+        } finally {
+          clear()
         }
       },
     }),

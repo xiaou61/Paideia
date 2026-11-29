@@ -116,4 +116,28 @@ class PaperScorerTest {
         assertEquals("hard", result.difficulties().get(1).label());
         assertEquals(0, result.difficulties().get(1).correct());
     }
+
+    @Test
+    void unansweredItemsDoNotCountAsWrong() {
+        // 交卷时空着的题不落 paper_answers，这里就不能把它们算进分母，否则
+        // 「一半没选」会显示成「一半答错」，与前端「没点选不算错」的约定矛盾
+        List<PaperScorer.PaperItemSnapshot> items = List.of(
+                item(1, 10L, "medium", 0),
+                item(2, 10L, "medium", 0),
+                item(3, 10L, "hard", 0));
+        Map<Long, Integer> answers = Map.of(1L, 0);
+
+        PaperScorer.ScoreResult result = PaperScorer.score(items, answers);
+
+        assertEquals(1, result.total());
+        assertEquals(1, result.correct());
+        // 概念分子分母都只算已作答的那一题，没有被未作答的题拉低答对率
+        assertEquals(1, result.concepts().get(0).total());
+        assertEquals(1, result.concepts().get(0).correct());
+        assertFalse(result.concepts().get(0).weak());
+        // 难度分布里根本不出现 hard：它是未作答，不是错题
+        assertEquals(1, result.difficulties().size());
+        assertEquals("medium", result.difficulties().get(0).label());
+        assertEquals(1, result.difficulties().get(0).total());
+    }
 }

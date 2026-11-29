@@ -64,6 +64,11 @@ class PatternSyncService {
         if (!running.compareAndSet(false, true)) {
             return 0; // 上一轮还没跑完：直接跳过，避免并发重复写同一窗口的桶
         }
+        // 每轮开始先把可信标记整体清掉（2026-11-29 修）：之前只在成功进入循环才 put，
+        // 本轮若被跳过、或中途抛异常，上一轮残留的 true 会被检测端继续当成「Loki 当时可信」，
+        // 在 Loki 真的没数据时把整批模板误判成 DISAPPEARED —— 与这段标记要防的方向相反。
+        // 清空是安全方向：未同步完的单位一律按 false（宁可漏报也不误报）。
+        unitUsable.clear();
         try {
             int windowMinutes = Math.max(1, cfg.getWindowMinutes());
             long lookbackMinutes = Math.max(windowMinutes, cfg.getLookbackMinutes());

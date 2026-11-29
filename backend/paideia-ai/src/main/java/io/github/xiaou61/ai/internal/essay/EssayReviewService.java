@@ -143,8 +143,10 @@ public class EssayReviewService {
         if (categoryId == null) {
             return;
         }
+        // 两侧都是 Long 包装类型：`==` 比的是引用，超出 Integer 缓存（-128~127）的 id 即使分类
+        // 真实存在也会被判成"不存在"，合法采纳被误拒。必须按数值比较。
         boolean exists = knowledge.listCategories().stream()
-                .anyMatch(node -> node.id() == categoryId);
+                .anyMatch(node -> categoryId.equals(node.id()));
         if (!exists) {
             throw new BizException(ErrorCode.INVALID_ARGUMENT,
                     "分类已不存在（id=" + categoryId + "），请先在知识库里选一个分类再采纳");

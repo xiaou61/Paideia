@@ -141,13 +141,26 @@ public class PasswordResetService {
         // 发信挪到后台：① 请求耗时不再随 SMTP 快慢浮动（否则仍可用响应时间判断邮箱是否存在）；
         // ② 旧令牌在发信成功之后才作废——发信失败时用户手上还有一条能用的旧链接，
         //    而不是"旧的被作废、新的没收到"。
+        //
+        // 发信失败不再静默（2026-11-29 修）：原来的 catch 只 log 一行就返回成功，用户等一封
+        // 永远不会来的邮件、也不会重试，功能性上是回归（注册流程同样是失败向上抛）。这里做两件事：
+        // ① 把这枚没送出去的令牌作废——否则库里留着一枚谁也不知道、却真实可用的重置链接；
+        // ② 清掉该邮箱的限流窗口，让用户能立刻重新申请，而不是被「60 秒内只能发一次」再挡一次。
         mailSender.execute(() -> {
             try {
                 mailPort.sendPasswordReset(user.getEmail(), link(requestBaseUrl, rawToken), TOKEN_TTL);
-                tokens.invalidateOthersForUser(user.getId(), tokenHash, Instant.now());
+                // 按「保留最新一枚」作废而不是「保留我这枚」：与请求到达顺序无关，幂等
+                tokens.invalidateOlderForUser(user.getId(), Instant.now());
             } catch (RuntimeException failure) {
-                log.error("密码重置邮件发送失败（userId={}）：旧链接保持可用，用户可稍后重新申请",
+                log.error("密码重置邮件发送失败（userId={}）：已作废本次令牌并解除限流，可立即重试",
                         user.getId(), failure);
+                try {
+                    tokens.invalidateByHash(tokenHash, Instant.now());
+                } catch (RuntimeException cleanupFailure) {
+                    log.error("作废未送达的重置令牌失败（userId={}）", user.getId(), cleanupFailure);
+                }
+                // 只清「发送间隔」这一档：每小时上限仍要留着，否则失败重试就成了绕过配额的手段
+                rateLimiter.clear("password-reset:" + emailKey);
             }
         });
         awaitResponseFloor(startedAt);

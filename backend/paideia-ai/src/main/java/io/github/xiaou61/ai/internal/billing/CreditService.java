@@ -167,6 +167,15 @@ public class CreditService {
         if (!billing.isEnabled() || reserved <= 0) {
             return 0;
         }
+        // roundId 与 reserved 来自两个独立入参：reserveRound 在「计费关闭 / amount<=0」时给的正是
+        // (null, 0) 这个组合，但公共重载允许调用方自行拼参数。roundId 为 null 时 lockByRoundId 走
+        // `WHERE round_id = NULL`——永不匹配、静默返回 0，于是「钱预扣了、结算流水没写」这种漏账
+        // 没有任何痕迹。这里显式拦下并留痕。
+        if (roundId == null) {
+            log.warn("ai.credit.settle_round.missing_round_id userId={} reserved={} kind={}",
+                    userId, reserved, kind);
+            return 0;
+        }
         CreditReservation row = reservations.lockByRoundId(roundId);
         if (row == null || !CreditReservation.STATUS_RESERVED.equals(row.getStatus())) {
             return 0;

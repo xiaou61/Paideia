@@ -39,16 +39,28 @@ public final class PaperScorer {
                               List<DifficultyStat> difficulties, List<Long> weakConceptIds) {
     }
 
+    /**
+     * 判分。
+     *
+     * <p><b>未作答的题不计入任何分母</b>（2026-11-29 修）：交卷时 {@code PaperService} 对未作答的题
+     * 不落 {@code paper_answers}（{@code choice_index} 非空），学习侧数据也不记——那这里就不能把
+     * 它们塞进 {@code total}，否则「空着一半题交卷」会显示成「一半答错」，与「没点选不算错」的
+     * 约定矛盾，还会把难度分布里未作答的题算成错题。{@code total} 因此是**已作答**的题数。
+     */
     public static ScoreResult score(List<PaperItemSnapshot> items, Map<Long, Integer> answersByItemId) {
         List<PaperItemSnapshot> list = items == null ? List.of() : items;
         Map<Long, Integer> answers = answersByItemId == null ? Map.of() : answersByItemId;
-        int total = list.size();
+        int total = 0;
         int correctAll = 0;
         Map<Long, int[]> byConcept = new LinkedHashMap<>();
         Map<String, int[]> byDifficulty = new LinkedHashMap<>();
         for (PaperItemSnapshot item : list) {
             Integer answer = answers.get(item.itemId());
-            boolean ok = answer != null && answer == item.answerIndex();
+            if (answer == null) {
+                continue; // 未作答：不进分母、不进概念/难度统计
+            }
+            boolean ok = answer == item.answerIndex();
+            total++;
             if (ok) {
                 correctAll++;
             }

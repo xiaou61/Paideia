@@ -26,18 +26,37 @@ public interface PasswordResetTokenMapper {
                @Param("expiresAt") Instant expiresAt);
 
     /**
-     * 作废除刚签发那枚之外的其余令牌。
+     * 作废某一枚令牌（用于"这封邮件没发出去"的失败回滚）。
      *
-     * <p>发信成功之后才调用：发信失败时旧链接必须继续可用，否则用户手上既没有新链接、
-     * 旧的也被作废，只能等 60 秒限流窗口过去再申请一次。
+     * <p>与 {@link #invalidateOlderForUser} 方向相反：只动指定的那一枚。发信失败时新的那枚
+     * 令牌用户根本没见过，留着只会变成一枚永远躺在库里、谁也不知道的可用链接。
      */
     @Update("""
             UPDATE password_reset_tokens SET used_at = #{usedAt}
-            WHERE user_id = #{userId} AND used_at IS NULL AND token_hash <> #{keepTokenHash}
+            WHERE token_hash = #{tokenHash} AND used_at IS NULL
             """)
-    int invalidateOthersForUser(@Param("userId") long userId,
-                                @Param("keepTokenHash") String keepTokenHash,
-                                @Param("usedAt") Instant usedAt);
+    int invalidateByHash(@Param("tokenHash") String tokenHash, @Param("usedAt") Instant usedAt);
+
+    /**
+     * 作废该用户除「最新一枚」之外的所有未用令牌。
+     *
+     * <p><b>为什么是「保留最新」而不是「保留传入的这一枚」</b>（2026-11-29 修）：原来写的是
+     * {@code token_hash <> #{keepTokenHash}}，而调用点在后台发信任务里——单线程队列的执行顺序
+     * 与请求到达顺序并不严格一致。两个请求交叉时，"后执行的任务"可能最早那次申请的，于是
+     * 最终出现两枚同时有效（或把最新那枚作废、留下旧的）。改成按 {@code MAX(id)} 保留，
+     * 语句本身就是幂等的：谁先谁后跑，收敛到的都是同一个状态。
+     *
+     * <p>放在发信成功之后调用，语义不变：发信失败时旧链接继续可用，用户手上始终有一条能用。
+     */
+    @Update("""
+            UPDATE password_reset_tokens t
+            JOIN (SELECT MAX(id) AS keep_id FROM password_reset_tokens
+                  WHERE user_id = #{userId} AND used_at IS NULL) m
+              ON t.id <> m.keep_id
+            SET t.used_at = #{usedAt}
+            WHERE t.user_id = #{userId} AND t.used_at IS NULL
+            """)
+    int invalidateOlderForUser(@Param("userId") long userId, @Param("usedAt") Instant usedAt);
 
     /**
      * 原子消费一枚令牌：只有"未使用且未过期"才会被改成已使用，返回 1 的那次才算抢到。

@@ -54,6 +54,15 @@ class PatternSyncServiceTest {
             }
             return series;
         }
+
+        /**
+         * 必须覆写：生产实现会真的发 HTTP 到 127.0.0.1:3100（本机一般没有 Loki，超时 1s）。
+         * 序列为空时 syncOnce 会探一次可达性，不覆写会让单测变慢且依赖网络。
+         */
+        @Override
+        boolean reachable() {
+            return true;
+        }
     }
 
     /** 一个模板 + 若干采样点；`at` 是采样时间，`count` 是该 10 秒格的条数。 */
