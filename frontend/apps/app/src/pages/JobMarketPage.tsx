@@ -29,11 +29,12 @@ const money = (value: number | null) => {
  * <p><b>为什么把日期摆在页头</b>：数据是一次抓取的快照（见 `job-market-data.ts`）。不写日期，
  * 读者会把它当成实时值，然后在半年后拿它做决定。
  *
- * <p><b>为什么要列「还没抓的方向」</b>：现在只有六个方向。如果不写，看到页面只有这六栏
- * 会以为这个产品只服务这几种人，而不是「其余六个方向的接口被限流、还没抓」。
+ * <p><b>为什么要把来源写出来</b>：语料来自两个站，口径不一样——一个有薪资和学历字段、
+ * 正文分「职责 / 要求」两段，另一个只有一个正文字段。混成一行「N 条 JD」再报百分比，
+ * 读者会以为所有数字同源同准。哪个方向算不了必备率，就在那个方向上说算不了。
  */
 export function JobMarketPage() {
-  const { directions, sharedSkills, pendingDirections, postings, fetchedAt } = JOB_MARKET
+  const { directions, sharedSkills, pendingDirections, postings, fetchedAt, sources } = JOB_MARKET
   /** 各方向覆盖的城市不一样（后端没抓到成都、数据只覆盖 4 城），页头要的是并集而不是第一个方向。 */
   const cities = [...new Set(directions.flatMap((item) => item.cities))]
 
@@ -55,6 +56,18 @@ export function JobMarketPage() {
         <Stat icon={<Banknote />} label="抓取日期" value={fetchedAt} hint="快照，不随后续招聘变动更新" />
       </dl>
 
+      {/* 来源单独一行：两个站的口径不同，混进上面四个数里就没人看得见了。 */}
+      <p className="text-muted-foreground mt-3 text-xs leading-6" data-testid="job-market-sources">
+        语料来源：
+        {sources.map((source, index) => (
+          <span key={source.name}>
+            {index > 0 ? ' · ' : ''}
+            {source.name} {source.postings} 条
+          </span>
+        ))}
+        。两个站能提供的字段不一样，缺字段的统计方式在各方向卡片上单独说明。
+      </p>
+
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         {directions.map((direction) => (
           <DirectionCard key={direction.key} direction={direction} />
@@ -70,7 +83,7 @@ export function JobMarketPage() {
       >
         <h2 className="text-base font-semibold">多个方向都点名的技能</h2>
         <p className="text-muted-foreground mt-1 text-sm leading-6">
-          出现在两个以上方向的任职要求里的技能。还在犹豫选哪个方向的话，先把这些学了，换方向时不算白学。
+          在多个方向的 JD 里都被点名的技能。还在犹豫选哪个方向的话，先把这些学了，换方向时不算白学。
         </p>
         <ul className="mt-4 flex flex-wrap gap-2">
           {sharedSkills.map((skill) => (
@@ -104,8 +117,15 @@ export function JobMarketPage() {
             但能看出一个技能在招聘方嘴里出现得有多频繁。
           </li>
           <li>
+            <span className="text-foreground font-medium">有些方向只有「提及率」这两个字</span>
+            ：腾讯招聘的公开接口只有一个正文字段，职责和要求混在一段里、没有小标题，
+            分不出哪句是硬门槛。这种方向的卡片上不写「必备」，榜单按「多少比例的岗位提到」排——
+            给一个算不出来的数比不给更糟。
+          </li>
+          <li>
             <span className="text-foreground font-medium">薪资</span>
             取的是原帖写明的月薪中位数，写「面议」的岗位不计入；能算出薪资的条数列在卡片底部。
+            只有前程无忧的条目带薪资字段，所以没有薪资的方向显示「—」，不是「薪资很低」。
           </li>
           <li>
             <span className="text-foreground font-medium">学历里的「未写」</span>
@@ -121,9 +141,9 @@ export function JobMarketPage() {
 
       {/* 没抓到的方向。这是这个页面当前最大的局限，不能藏在角落。 */}
       <p className="text-muted-foreground mt-4 text-xs leading-6" data-testid="job-market-pending">
-        目前只统计了 {directions.length} 个方向。{pendingDirections.join(' / ')} 这
-        {pendingDirections.length} 个方向还没抓到——招聘站点的列表接口按 IP 限流，抓完一阵要等它放开。
-        「这里没有」不等于「市场上没有需求」。
+        {pendingDirections.length > 0
+          ? `目前统计了 ${directions.length} 个方向。${pendingDirections.join(' / ')} 这 ${pendingDirections.length} 个方向还没抓到——招聘站点的列表接口按 IP 限流，抓完一阵要等它放开。「这里没有」不等于「市场上没有需求」。`
+          : `目前统计了 ${directions.length} 个方向，覆盖了计划内的全部方向。样本量少的方向（卡片上 JD 条数低于 50）结论要打折看。`}
       </p>
     </AppShell>
   )
@@ -215,24 +235,39 @@ function DirectionCard({ direction }: { direction: JobMarketDirection }) {
         <div className="flex items-baseline justify-between">
           <h3 className="text-sm font-semibold">被要求最多的技能</h3>
           <span className="text-muted-foreground text-xs">
-            <span className="mr-3">必备</span>加权
+            {direction.requiredAvailable ? (
+              <>
+                <span className="mr-3">必备</span>加权
+              </>
+            ) : (
+              '提及'
+            )}
           </span>
         </div>
         <ul className="mt-3 space-y-2.5" data-testid={`job-market-skills-${direction.key}`}>
           {direction.skills.map((skill) => (
-            <SkillRow key={skill.key} skill={skill} />
+            <SkillRow key={skill.key} skill={skill} showRequired={direction.requiredAvailable} />
           ))}
         </ul>
         <p className="text-muted-foreground mt-3 text-xs">
-          薪资样本 {direction.salarySamples} 条（写「面议」的不计入）。
+          {direction.salarySamples > 0
+            ? `薪资样本 ${direction.salarySamples} 条（写「面议」的不计入）。`
+            : '这批语料没有薪资字段，所以不算薪资。'}
+          {direction.requiredAvailable
+            ? ` 能分清职责与要求的样本 ${direction.requiredSamples} 条。`
+            : ` 其中 ${direction.requiredSamples} 条能分清职责与要求，不足以算必备率。`}
         </p>
       </div>
     </article>
   )
 }
 
-/** 一条技能：名称 + 加权需求条 + 两个比例。 */
-function SkillRow({ skill }: { skill: JobMarketSkill }) {
+/** 一条技能：名称 + 提及率条 + 比例。 */
+function SkillRow({ skill, showRequired }: { skill: JobMarketSkill; showRequired: boolean }) {
+  /**
+   * 条形长度一律用提及率，不用加权需求：加权需求在「分不清段落」的语料上会被统一
+   * 折算成 0.35，两个方向并排放时条形长短就不再可比。
+   */
   return (
     <li className="flex items-center gap-3" data-testid={`job-market-skill-${skill.key}`}>
       <span className="w-32 shrink-0 truncate text-sm" title={skill.name}>
@@ -241,14 +276,16 @@ function SkillRow({ skill }: { skill: JobMarketSkill }) {
       <span className="bg-muted h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
         <span
           className="bg-primary block h-full rounded-full"
-          style={{ width: `${Math.max(2, Math.round(skill.demand * 100))}%` }}
+          style={{ width: `${Math.max(2, Math.round(skill.present * 100))}%` }}
         />
       </span>
-      <span className="text-muted-foreground w-9 shrink-0 text-right text-xs tabular-nums">
-        {pct(skill.required)}
-      </span>
+      {showRequired ? (
+        <span className="text-muted-foreground w-9 shrink-0 text-right text-xs tabular-nums">
+          {pct(skill.required ?? 0)}
+        </span>
+      ) : null}
       <span className="w-9 shrink-0 text-right text-sm font-semibold tabular-nums">
-        {pct(skill.demand)}
+        {pct(showRequired ? skill.demand : skill.present)}
       </span>
     </li>
   )

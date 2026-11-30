@@ -24,9 +24,20 @@ test.describe('岗位画像', () => {
     await expect(page.getByRole('heading', { name: '岗位画像', level: 1 })).toBeVisible()
     await expect(page.getByTestId('job-market-overview')).toBeVisible()
 
-    // 六个方向。加方向就改这一行——技能榜空着不报错，只会安静地少一屏内容，
+    // 加方向就改这一行——技能榜空着不报错，只会安静地少一屏内容，
     // 这正是需要断言「条数」而不是「卡片存在」的原因。
-    const directions = ['backend', 'frontend', 'algorithm', 'test', 'ops', 'data']
+    const directions = [
+      'backend',
+      'frontend',
+      'client',
+      'algorithm',
+      'test',
+      'ops',
+      'data',
+      'security',
+      'product',
+      'design',
+    ]
     for (const key of directions) {
       await expect(page.getByTestId(`job-market-direction-${key}`)).toBeVisible()
       const skills = page.getByTestId(`job-market-skills-${key}`).locator('li')
@@ -38,7 +49,13 @@ test.describe('岗位画像', () => {
     await page.goto('/#/jobs')
 
     await expect(page.getByTestId('job-market-method')).toContainText('必备')
-    // 只统计了两个方向这件事必须显式写在页面上：两栏看起来"齐全"，局限不写就会被当成全集。
+    // 语料来自两个字段口径不同的站，来源必须写在页面上，不能混成一行「N 条 JD」。
+    await expect(page.getByTestId('job-market-sources')).toContainText('51job')
+    // 分不出职责/要求的方向只能给提及率。这条断言防的是「为了整齐把必备率算出来」——
+    // 算得出来的那天，这个卡片就会重新出现「必备」两个字，测试会先红。
+    await expect(page.getByTestId('job-market-direction-product')).toContainText('提及')
+    await expect(page.getByTestId('job-market-direction-backend')).toContainText('必备')
+    // 没抓全这件事必须显式写在页面上：一排卡片看起来"齐全"，局限不写就会被当成全集。
     await expect(page.getByTestId('job-market-pending')).toContainText('还没抓到')
   })
 })
