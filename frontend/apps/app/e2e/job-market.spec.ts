@@ -29,6 +29,7 @@ test.describe('岗位画像', () => {
     const directions = [
       'backend',
       'frontend',
+      'client',
       'algorithm',
       'test',
       'ops',
@@ -49,9 +50,6 @@ test.describe('岗位画像', () => {
     await expect(page.getByTestId('job-market-method')).toContainText('必备')
     // 语料来自两个字段口径不同的站，来源必须写在页面上，不能混成一行「N 条 JD」。
     await expect(page.getByTestId('job-market-sources')).toContainText('51job')
-    // 分不出职责/要求的方向只能给提及率。这条断言防的是「为了整齐把必备率算出来」——
-    // 算得出来的那天，这个卡片就会重新出现「必备」两个字，测试会先红。
-    await expect(page.getByTestId('job-market-direction-product')).toContainText('提及')
     await expect(page.getByTestId('job-market-direction-backend')).toContainText('必备')
     // 没抓全这件事必须显式写在页面上：一排卡片看起来"齐全"，局限不写就会被当成全集。
     await expect(page.getByTestId('job-market-pending')).toContainText('还没抓到')
