@@ -13,9 +13,10 @@ name: tests
 #   frontend-budget     改前端时的产物体积预算（防止悄悄涨 1MB）
 #   content-gates       改 content/** 或热点文件时的人味门禁与拆分提醒
 #
-# 这 5 个 job 连同 arch-guard.yml 的 arch-guard / modularity，已于 2026-11-30 在 master 的
-# 分支保护里设为 required status checks（共 7 个）：PR 合并前必须全绿，红叉不再只是装饰。
-# 直接 push 到 master 不受影响——不过 PR、只拦合并，是有意的取舍（本仓日常是直推）。
+# 注意：本文件存在 ≠ 能拦住合并。要真正拦截，需仓库 owner 在 GitHub 分支保护里把这些 job
+# 设为 required status checks；否则失败只是红叉。这条和 arch-guard.yml 里写的是同一件事。
+# （2026-11-30 曾设过，同日按用户判断撤掉：本仓日常直推 master、几乎不走 PR，
+#  见 .agent/rules/always.md 的「master 不设分支保护」。）
 #
 # 不做什么：不跑 e2e（33 个 spec 依赖种子账号与后端、单端全量 2 分 36 秒，属于发布前动作）、
 # 不跑桌面端打包（近 20 分钟）、不在 CI 里跑全量后端测试（留给交接与发版）。
