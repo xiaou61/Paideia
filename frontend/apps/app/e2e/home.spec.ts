@@ -118,6 +118,10 @@ test('登录后从页头就能进入知识库，不必手输地址', async ({ pa
  *
  * <p>这两条都只能"点着走"才验得到，所以这里从首页卡片一路点进笔记页，并断言
  * **三页共用同一套外壳**（页脚那句是 AppShell 独有的，三页都该有）。
+ *
+ * <p>2026-11-30：`/notes` 现在是**知识库列表**（WORK-089 重做，旧的扁平笔记页挪到 `/notes/all`），
+ * 所以这里断言的是「我的知识库」标题而不是 `notes-create`。这条用例 2026-11-30 之前一直是红的
+ * ——不是产品坏了，是断言停在重做前，而 e2e 只在有人手动跑时才验。
  */
 test('首页有去处；笔记页与知识库页共用同一套外壳', async ({ page }) => {
   await signIn(page)
@@ -127,10 +131,10 @@ test('首页有去处；笔记页与知识库页共用同一套外壳', async ({
   const shellFooter = page.getByText('Paideia · 千人千面的 AI 个性化学习平台')
   await expect(shellFooter).toBeVisible()
 
-  // 从首页卡片进笔记页（不是手输地址）
+  // 从首页卡片进知识库列表（不是手输地址）
   await page.getByTestId('home-entry-notes').click()
   await expect(page).toHaveURL(/#\/notes$/)
-  await expect(page.getByTestId('notes-create')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '我的知识库' })).toBeVisible()
   // 同一个外壳：页脚还在（自己拼 div 的那版没有它）
   await expect(shellFooter).toBeVisible()
 

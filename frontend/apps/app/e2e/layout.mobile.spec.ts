@@ -51,7 +51,9 @@ const ROUTES = [
   { path: '/#/', name: '首页' },
   { path: '/#/knowledge', name: '知识分类' },
   { path: '/#/knowledge/entries', name: '条目列表' },
-  { path: '/#/notes', name: '我的笔记' },
+  // 2026-11-30：`/notes` 现在是知识库列表（WORK-089），旧的扁平笔记页在 `/notes/all`。
+  { path: '/#/notes', name: '我的知识库' },
+  { path: '/#/notes/all', name: '我的笔记（旧扁平列表）' },
   { path: '/#/notes/new', name: '新建笔记' },
   { path: '/#/my-assessments', name: '我的自评' },
   // 简历（WORK-018）：这三页在手机上也要能打开且不撑破布局。
