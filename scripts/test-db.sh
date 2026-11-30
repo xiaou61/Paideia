@@ -18,6 +18,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# 路径给 java 用时要转成宿主形态：MSYS/Git Bash 下 cygpath 负责生成 F:\... 这种路径，
+# Linux（CI 的 ubuntu runner）没有 cygpath，原样返回即可——否则删库那一步在 CI 上必然报
+# "cygpath: command not found"，而它被 `|| true` 吞掉，就成了"每轮 CI 都在容器里留一个库"。
+winpath() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
+}
 ENV_FILE="$ROOT/backend/config/remote-db.local.env"
 
 # 读配置，但**不覆盖调用者显式传进来的 URL**——否则"指向远程就拒绝"这条检查永远测不到，
@@ -52,7 +59,7 @@ public class DropDb {
     }
 }
 JAVA
-  PAIDEIA_TEST_DB_URL="$PAIDEIA_TEST_DB_URL" java -cp "$(cygpath -w "$driver")" "$(cygpath -w "$tmp/DropDb.java")" "$2"
+  PAIDEIA_TEST_DB_URL="$PAIDEIA_TEST_DB_URL" java -cp "$(winpath "$driver")" "$(winpath "$tmp/DropDb.java")" "$2"
   exit 0
 fi
 

@@ -1,0 +1,27 @@
+{
+  "$comment": "学习者端产物体积预算（scripts/check-bundle-budget.mjs 读它，CI 的 frontend-budget job 跑）。单位见键名，chunkCount 是 js 文件个数。上限不是目标值，是涨到就该解释的门槛；调整必须和引起变化的改动同一个提交，并写明为什么值这个大小。",
+  "$baseline": {
+    "measuredAt": "2026-11-30",
+    "dist": "frontend/apps/app/dist",
+    "totalMB": 17.48,
+    "jsTotalMB": 16.45,
+    "entryKB": 1241,
+    "largestChunkKB": 1336,
+    "cssKB": 173,
+    "chunkCount": 422,
+    "$notes": [
+      "入口 assets/index-*.js 1241KB / gzip 约 370KB：框架 + 路由 + 全部首屏页面的同步依赖，是首访 LCP 的主要成本。",
+      "最大块 assets/3d-force-graph-*.js 1336KB：已按需加载（GraphCanvas3D.tsx 里 import('3d-force-graph')），不在首屏路径上。",
+      "emacs-lisp / cpp 等 700KB 级的 shiki 语法包按语言懒加载，只在源码解读页用到该语言时才取。",
+      "预算按原始字节判定，不用 gzip：gzip 结果随 Node 的 zlib 版本浮动，同一份产物在不同环境会算出不同数字。"
+    ]
+  },
+  "budgets": {
+    "totalMB": 20,
+    "jsTotalMB": 18,
+    "entryKB": 1350,
+    "largestChunkKB": 1450,
+    "cssKB": 200,
+    "chunkCount": 460
+  }
+}
