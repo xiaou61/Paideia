@@ -232,3 +232,7 @@ jobs:
       # 热点提醒：30 天内改 ≥3 次且 >25KB 的文件——拆之前先看改的频率，别按体积瞎拆。
       - name: 热点文件清单
         run: node scripts/check-hotspots.mjs --since 30 --min-changes 3 --size 25
+      # 免登录试读页的样张是生成产物（正文内联进前端）。改了 content/ 的样张正文或清单却忘了
+      # 重新生成，线上试读就会静静停在旧版本，所以这里逐字节比对；--check 不写文件。
+      - name: 试读样张与 content/ 一致
+        run: node scripts/gen-preview-samples.mjs --check

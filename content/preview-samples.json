@@ -1,0 +1,8 @@
+{
+  "$comment": "免登录试读页（/#/preview）展示的样张。改这里之后跑 node scripts/gen-preview-samples.mjs 重新生成前端模块；路径相对 content/，必须是 status: published 的长文（courses 里的关卡带练习块，依赖登录态与沙箱，不适合做样张）。",
+  "samples": [
+    "reading/architecture/01-边界先于分层.md",
+    "reading/architecture/03-端口与适配器.md",
+    "reading/architecture/05-事件.md"
+  ]
+}

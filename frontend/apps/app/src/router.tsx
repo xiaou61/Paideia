@@ -1,4 +1,6 @@
 import { RequireAuth } from '@paideia/auth'
+import { Spinner } from '@paideia/ui'
+import { Suspense, lazy } from 'react'
 import { createHashRouter } from 'react-router'
 
 import { HomePage } from './pages/HomePage'
@@ -49,11 +51,22 @@ import { PaperResultPage } from './pages/PaperResultPage'
 import { WrongBookPage } from './pages/WrongBookPage'
 
 /**
+ * 免登录试读页（`/#/preview`）。**整仓唯一一处页面级 `lazy()`**：它内联了三篇样张正文
+ * （约 40KB），只服务未登录访客；让已经登录的人每次进站都下载这三篇没有道理。
+ * 其余页面都很轻，拆出去只是多一次请求，所以保持静态 import。
+ */
+const PreviewPage = lazy(() =>
+  import('./pages/PreviewPage').then((module) => ({ default: module.PreviewPage })),
+)
+
+/**
  * 使用 Hash 路由：桌面壳从自定义协议加载页面，基于浏览器历史的路径路由在那种来源下会失效。
  * Hash 路由让同一套路由同时服务 Web 与桌面端，不必为两端维护两份路由配置。
  *
- * <p>学习者端**整体要求登录**：内容页统一包在 `RequireAuth` 里，登录页与注册页是仅有的两个
- * 不需要登录的路由。公开页不在本应用里——它是独立的 apps/public。
+ * <p>学习者端**整体要求登录**：内容页统一包在 `RequireAuth` 里。不包 `RequireAuth` 的只有几处，
+ * 每一处都在自己的路由上写明了理由：登录/注册、忘记与重置密码（凭据是邮件令牌）、第三方登录
+ * 回调，以及给站外的人看的两页——分享页 `/#/share/:id` 与免登录试读 `/#/preview`。
+ * 公开页不在本应用里（独立的 apps/public），但当前部署并不服务它，线上根路径就是本应用。
  *
  * <p>这条守卫只做界面分流，**不是授权边界**：真正的拦截在后端每个接口上。
  *
@@ -69,6 +82,23 @@ export const router = createHashRouter([
     // （apps/public 在当前部署里并没有被服务，线上根路径就是学习者端）。
     path: '/share/:shareId',
     element: <SharedNotePage />,
+  },
+  {
+    // 免登录试读：未登录访客的落点是登录页（一张表单说不清这站里有什么），
+    // 这里给出三篇能整篇读完的真实文章。与分享页一样**不包 RequireAuth / RequireGuest**
+    // ——已登录时逛进来也不该被弹走。
+    path: '/preview',
+    element: (
+      <Suspense
+        fallback={
+          <div className="grid min-h-screen place-items-center">
+            <Spinner />
+          </div>
+        }
+      >
+        <PreviewPage />
+      </Suspense>
+    ),
   },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },

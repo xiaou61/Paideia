@@ -50,6 +50,17 @@ export function LoginPage() {
           </Alert>
         )}
         <LoginForm onSuccess={() => navigate(redirectTarget(location.search), { replace: true })} />
+        {/* 未登录访客的落点就是这里，而表单答不了「这站里到底有什么」。
+            试读页放三篇能整篇读完的文章，读完再决定要不要注册（2026-11-30）。 */}
+        <p className="text-muted-foreground mt-6 text-center text-sm">
+          <a
+            href="#/preview"
+            className="text-foreground underline underline-offset-4"
+            data-testid="login-preview-link"
+          >
+            先看三篇样张，再决定要不要注册 →
+          </a>
+        </p>
       </AuthLayout>
     </RequireGuest>
   )
