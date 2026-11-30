@@ -3,7 +3,7 @@
  *
  * <p>来源：51job 列表接口 + 腾讯招聘公开接口的实时岗位数据，按关键词 × 城市抓取后
  * 离线算出来的需求画像。
- * 抓取日期 2026-11-30，覆盖 3033 条 JD（语料共 3044 条，余下的没进任何方向或没有全文）。
+ * 抓取日期 2026-11-30，覆盖 2980 条 JD（语料共 3044 条，余下的没进任何方向或没有全文）。
  * 改口径要回那边改，不要在这里补数字——手改一次之后这份文件就和真实数据对不上了。
  *
  * <p><b>为什么是快照而不是接口</b>：这是「只做展示」的看板，数字本身是某一天的截面，
@@ -46,10 +46,14 @@ export interface JobMarketDirection {
   salarySamples: number
   /** 经验要求的中位数，单位年。 */
   yearsMedian: number | null
-  /** 「无需经验 / 经验不限」占比。 */
-  noExperienceRatio: number
+  /** 写明经验要求的条数。为 0 时经验中位数与「无需经验」都给不出。 */
+  yearsSamples: number
+  /** 「无需经验 / 经验不限」占比。没有写明经验要求的语料下为 null。 */
+  noExperienceRatio: number | null
   /** 本科及以上占比（本科 + 硕士 + 博士）。 */
-  bachelorAbove: number
+  bachelorAbove: number | null
+  /** 写明了学历的条数。为 0 时「本科及以上」不能算成 0%。 */
+  degreeSamples: number
   degrees: JobMarketDegree[]
   /** 能不能算「必备率」。false 时页面只显示提及率，不给必备列。 */
   requiredAvailable: boolean
@@ -76,7 +80,7 @@ export interface JobMarketSnapshot {
 /** 岗位画像快照。 */
 export const JOB_MARKET: JobMarketSnapshot = {
   fetchedAt: '2026-11-30',
-  postings: 3033,
+  postings: 2980,
   sources: [
     { name: '前程无忧 51job', postings: 1954 },
     { name: '腾讯招聘', postings: 1090 },
@@ -90,8 +94,10 @@ export const JOB_MARKET: JobMarketSnapshot = {
       salaryMedian: 15500,
       salarySamples: 200,
       yearsMedian: 3,
-      noExperienceRatio: 0.106,
+      yearsSamples: 556,
+      noExperienceRatio: 0.043,
       bachelorAbove: 0.947,
+      degreeSamples: 207,
       requiredAvailable: true,
       requiredSamples: 175,
       degrees: [
@@ -194,8 +200,10 @@ export const JOB_MARKET: JobMarketSnapshot = {
       salaryMedian: 14500,
       salarySamples: 307,
       yearsMedian: 3,
-      noExperienceRatio: 0.099,
+      yearsSamples: 334,
+      noExperienceRatio: 0.096,
       bachelorAbove: 0.832,
+      degreeSamples: 321,
       requiredAvailable: true,
       requiredSamples: 275,
       degrees: [
@@ -291,107 +299,6 @@ export const JOB_MARKET: JobMarketSnapshot = {
       ],
     },
     {
-      key: 'client',
-      name: '客户端/移动端',
-      postings: 31,
-      cities: ['深圳', '上海', '广州', '杭州', '成都'],
-      salaryMedian: null,
-      salarySamples: 0,
-      yearsMedian: null,
-      noExperienceRatio: 0,
-      bachelorAbove: 0,
-      requiredAvailable: false,
-      requiredSamples: 0,
-      degrees: [
-      ],
-      skills: [
-        {
-          key: 'pm',
-          name: '项目管理',
-          required: null,
-          present: 0.355,
-          demand: 0.124,
-        },
-        {
-          key: 'responsive',
-          name: '响应式与兼容',
-          required: null,
-          present: 0.323,
-          demand: 0.113,
-        },
-        {
-          key: 'interaction',
-          name: '交互设计',
-          required: null,
-          present: 0.258,
-          demand: 0.09,
-        },
-        {
-          key: 'motion',
-          name: '动效',
-          required: null,
-          present: 0.194,
-          demand: 0.068,
-        },
-        {
-          key: 'teamwork',
-          name: '沟通与协作',
-          required: null,
-          present: 0.194,
-          demand: 0.068,
-        },
-        {
-          key: 'arch',
-          name: '架构设计',
-          required: null,
-          present: 0.161,
-          demand: 0.056,
-        },
-        {
-          key: 'agent',
-          name: 'Agent / 应用编排',
-          required: null,
-          present: 0.161,
-          demand: 0.056,
-        },
-        {
-          key: 'appperf',
-          name: '客户端性能优化',
-          required: null,
-          present: 0.161,
-          demand: 0.056,
-        },
-        {
-          key: 'monitor',
-          name: '监控与可观测',
-          required: null,
-          present: 0.129,
-          demand: 0.045,
-        },
-        {
-          key: 'linux',
-          name: 'Linux 与 Shell',
-          required: null,
-          present: 0.129,
-          demand: 0.045,
-        },
-        {
-          key: 'prototype',
-          name: '原型与工具',
-          required: null,
-          present: 0.097,
-          demand: 0.034,
-        },
-        {
-          key: 'sre',
-          name: 'SRE / 稳定性',
-          required: null,
-          present: 0.097,
-          demand: 0.034,
-        },
-      ],
-    },
-    {
       key: 'algorithm',
       name: '算法工程师',
       postings: 684,
@@ -399,8 +306,10 @@ export const JOB_MARKET: JobMarketSnapshot = {
       salaryMedian: 24000,
       salarySamples: 397,
       yearsMedian: 3,
-      noExperienceRatio: 0.143,
+      yearsSamples: 630,
+      noExperienceRatio: 0.098,
       bachelorAbove: 0.967,
+      degreeSamples: 422,
       requiredAvailable: true,
       requiredSamples: 385,
       degrees: [
@@ -504,8 +413,10 @@ export const JOB_MARKET: JobMarketSnapshot = {
       salaryMedian: 13500,
       salarySamples: 417,
       yearsMedian: 3,
-      noExperienceRatio: 0.06,
+      yearsSamples: 477,
+      noExperienceRatio: 0.055,
       bachelorAbove: 0.837,
+      degreeSamples: 435,
       requiredAvailable: true,
       requiredSamples: 375,
       degrees: [
@@ -609,8 +520,10 @@ export const JOB_MARKET: JobMarketSnapshot = {
       salaryMedian: 11000,
       salarySamples: 340,
       yearsMedian: 3,
-      noExperienceRatio: 0.066,
+      yearsSamples: 379,
+      noExperienceRatio: 0.063,
       bachelorAbove: 0.658,
+      degreeSamples: 365,
       requiredAvailable: true,
       requiredSamples: 330,
       degrees: [
@@ -713,9 +626,11 @@ export const JOB_MARKET: JobMarketSnapshot = {
       cities: ['北京', '上海', '深圳', '杭州', '成都', '广州', '郑州', '厦门', '南京', '济南', '重庆', '武汉'],
       salaryMedian: 12500,
       salarySamples: 180,
-      yearsMedian: 2,
-      noExperienceRatio: 0.176,
+      yearsMedian: 3,
+      yearsSamples: 333,
+      noExperienceRatio: 0.102,
       bachelorAbove: 0.91,
+      degreeSamples: 188,
       requiredAvailable: true,
       requiredSamples: 173,
       degrees: [
@@ -783,9 +698,9 @@ export const JOB_MARKET: JobMarketSnapshot = {
         {
           key: 'pm',
           name: '项目管理',
-          required: 0.087,
-          present: 0.389,
-          demand: 0.169,
+          required: 0.081,
+          present: 0.228,
+          demand: 0.11,
         },
         {
           key: 'datagovernance',
@@ -811,128 +726,22 @@ export const JOB_MARKET: JobMarketSnapshot = {
       ],
     },
     {
-      key: 'security',
-      name: '安全工程师',
-      postings: 22,
-      cities: ['深圳', '上海'],
-      salaryMedian: null,
-      salarySamples: 0,
-      yearsMedian: null,
-      noExperienceRatio: 0,
-      bachelorAbove: 0,
-      requiredAvailable: false,
-      requiredSamples: 0,
-      degrees: [
-      ],
-      skills: [
-        {
-          key: 'pm',
-          name: '项目管理',
-          required: null,
-          present: 0.409,
-          demand: 0.145,
-        },
-        {
-          key: 'agent',
-          name: 'Agent / 应用编排',
-          required: null,
-          present: 0.227,
-          demand: 0.082,
-        },
-        {
-          key: 'compliance',
-          name: '合规与等保',
-          required: null,
-          present: 0.227,
-          demand: 0.08,
-        },
-        {
-          key: 'teamwork',
-          name: '沟通与协作',
-          required: null,
-          present: 0.182,
-          demand: 0.066,
-        },
-        {
-          key: 'compete',
-          name: '竞品与市场',
-          required: null,
-          present: 0.182,
-          demand: 0.066,
-        },
-        {
-          key: 'arch',
-          name: '架构设计',
-          required: null,
-          present: 0.182,
-          demand: 0.066,
-        },
-        {
-          key: 'growth',
-          name: '增长与商业化',
-          required: null,
-          present: 0.136,
-          demand: 0.048,
-        },
-        {
-          key: 'dataanalysis',
-          name: '数据分析方法',
-          required: null,
-          present: 0.136,
-          demand: 0.048,
-        },
-        {
-          key: 'visualdesign',
-          name: '视觉与规范',
-          required: null,
-          present: 0.091,
-          demand: 0.034,
-        },
-        {
-          key: 'responsive',
-          name: '响应式与兼容',
-          required: null,
-          present: 0.091,
-          demand: 0.034,
-        },
-        {
-          key: 'interaction',
-          name: '交互设计',
-          required: null,
-          present: 0.091,
-          demand: 0.034,
-        },
-        {
-          key: 'prototype',
-          name: '原型与工具',
-          required: null,
-          present: 0.091,
-          demand: 0.032,
-        },
-      ],
-    },
-    {
       key: 'product',
       name: '产品经理',
       postings: 75,
       cities: ['深圳', '武汉', '广州', '北京', '上海', '杭州'],
       salaryMedian: null,
       salarySamples: 0,
-      yearsMedian: 0,
-      noExperienceRatio: 1,
-      bachelorAbove: 0,
+      yearsMedian: 3,
+      yearsSamples: 61,
+      noExperienceRatio: 0.066,
+      bachelorAbove: null,
+      degreeSamples: 0,
       requiredAvailable: false,
       requiredSamples: 0,
       degrees: [
       ],
       skills: [
-        {
-          key: 'pm',
-          name: '项目管理',
-          required: null,
-          present: 0.627,
-          demand: 0.219,
-        },
         {
           key: 'dataanalysis',
           name: '数据分析方法',
@@ -948,13 +757,6 @@ export const JOB_MARKET: JobMarketSnapshot = {
           demand: 0.136,
         },
         {
-          key: 'driver',
-          name: '驱动与内核',
-          required: null,
-          present: 0.24,
-          demand: 0.093,
-        },
-        {
           key: 'monitor',
           name: '监控与可观测',
           required: null,
@@ -967,6 +769,13 @@ export const JOB_MARKET: JobMarketSnapshot = {
           required: null,
           present: 0.2,
           demand: 0.07,
+        },
+        {
+          key: 'pm',
+          name: '项目管理',
+          required: null,
+          present: 0.173,
+          demand: 0.061,
         },
         {
           key: 'compete',
@@ -1010,6 +819,13 @@ export const JOB_MARKET: JobMarketSnapshot = {
           present: 0.08,
           demand: 0.028,
         },
+        {
+          key: 'visualdesign',
+          name: '视觉与规范',
+          required: null,
+          present: 0.08,
+          demand: 0.028,
+        },
       ],
     },
     {
@@ -1019,9 +835,11 @@ export const JOB_MARKET: JobMarketSnapshot = {
       cities: ['成都', '深圳', '上海', '广州', '杭州'],
       salaryMedian: null,
       salarySamples: 0,
-      yearsMedian: 0,
-      noExperienceRatio: 1,
-      bachelorAbove: 0,
+      yearsMedian: 3,
+      yearsSamples: 31,
+      noExperienceRatio: 0.032,
+      bachelorAbove: null,
+      degreeSamples: 0,
       requiredAvailable: false,
       requiredSamples: 0,
       degrees: [
@@ -1047,13 +865,6 @@ export const JOB_MARKET: JobMarketSnapshot = {
           required: null,
           present: 0.25,
           demand: 0.088,
-        },
-        {
-          key: 'pm',
-          name: '项目管理',
-          required: null,
-          present: 0.225,
-          demand: 0.079,
         },
         {
           key: 'ux',
@@ -1084,8 +895,8 @@ export const JOB_MARKET: JobMarketSnapshot = {
           demand: 0.044,
         },
         {
-          key: 'driver',
-          name: '驱动与内核',
+          key: 'pm',
+          name: '项目管理',
           required: null,
           present: 0.1,
           demand: 0.035,
@@ -1111,35 +922,40 @@ export const JOB_MARKET: JobMarketSnapshot = {
           present: 0.075,
           demand: 0.026,
         },
+        {
+          key: 'figma',
+          name: 'Figma / Sketch',
+          required: null,
+          present: 0.05,
+          demand: 0.017,
+        },
       ],
     },
   ],
   sharedSkills: [
-    { key: 'pm', name: '项目管理', directions: 10 },
-    { key: 'teamwork', name: '沟通与协作', directions: 8 },
-    { key: 'dataanalysis', name: '数据分析方法', directions: 7 },
-    { key: 'linux', name: 'Linux 与 Shell', directions: 6 },
+    { key: 'dataanalysis', name: '数据分析方法', directions: 6 },
+    { key: 'teamwork', name: '沟通与协作', directions: 6 },
     { key: 'ownership', name: '责任心与自驱', directions: 6 },
     { key: 'python', name: 'Python', directions: 5 },
-    { key: 'arch', name: '架构设计', directions: 5 },
     { key: 'sql', name: 'SQL 与索引优化', directions: 5 },
-    { key: 'responsive', name: '响应式与兼容', directions: 5 },
-    { key: 'agent', name: 'Agent / 应用编排', directions: 5 },
-    { key: 'monitor', name: '监控与可观测', directions: 5 },
+    { key: 'linux', name: 'Linux 与 Shell', directions: 5 },
     { key: 'sre', name: 'SRE / 稳定性', directions: 5 },
+    { key: 'pm', name: '项目管理', directions: 5 },
     { key: 'docs', name: '文档与表达', directions: 5 },
-    { key: 'appperf', name: '客户端性能优化', directions: 4 },
-    { key: 'growth', name: '增长与商业化', directions: 4 },
-    { key: 'interaction', name: '交互设计', directions: 4 },
+    { key: 'responsive', name: '响应式与兼容', directions: 4 },
+    { key: 'monitor', name: '监控与可观测', directions: 4 },
     { key: 'ux', name: '用户体验', directions: 4 },
-    { key: 'driver', name: '驱动与内核', directions: 4 },
     { key: 'java', name: 'Java', directions: 3 },
     { key: 'highconcurrency', name: '高并发/高可用', directions: 3 },
+    { key: 'arch', name: '架构设计', directions: 3 },
     { key: 'redis', name: 'Redis 与缓存', directions: 3 },
     { key: 'mysql', name: 'MySQL', directions: 3 },
+    { key: 'agent', name: 'Agent / 应用编排', directions: 3 },
     { key: 'docker', name: 'Docker 与容器', directions: 3 },
+    { key: 'appperf', name: '客户端性能优化', directions: 3 },
     { key: 'prd', name: 'PRD 与需求文档', directions: 3 },
-    { key: 'compete', name: '竞品与市场', directions: 3 },
+    { key: 'growth', name: '增长与商业化', directions: 3 },
+    { key: 'interaction', name: '交互设计', directions: 3 },
     { key: 'cpp', name: 'C/C++', directions: 2 },
     { key: 'spring', name: 'Spring 生态', directions: 2 },
     { key: 'oracle', name: 'Oracle / 国产库', directions: 2 },
@@ -1148,12 +964,13 @@ export const JOB_MARKET: JobMarketSnapshot = {
     { key: 'llm', name: '大模型 / LLM', directions: 2 },
     { key: 'testplatform', name: '测试平台与效能', directions: 2 },
     { key: 'network', name: '网络与协议', directions: 2 },
+    { key: 'compete', name: '竞品与市场', directions: 2 },
     { key: 'visualdesign', name: '视觉与规范', directions: 2 },
-    { key: 'motion', name: '动效', directions: 2 },
-    { key: 'compliance', name: '合规与等保', directions: 2 },
     { key: 'patterns', name: '设计模式', directions: 2 },
   ],
   pendingDirections: [
+    '客户端/移动端',
+    '安全工程师',
     '嵌入式',
     '全栈工程师',
   ],

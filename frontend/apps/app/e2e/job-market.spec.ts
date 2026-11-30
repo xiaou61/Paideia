@@ -29,12 +29,10 @@ test.describe('岗位画像', () => {
     const directions = [
       'backend',
       'frontend',
-      'client',
       'algorithm',
       'test',
       'ops',
       'data',
-      'security',
       'product',
       'design',
     ]

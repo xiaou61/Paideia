@@ -11,6 +11,12 @@ import {
 /** 比例 → 百分比文案。四舍五入到整数，小数位在这个页面上没有意义。 */
 const pct = (ratio: number) => `${Math.round(ratio * 100)}%`
 
+/**
+ * 可能算不出来的比例。算不出来就显示破折号——「0%」和「没有数据」在页面上长得一样，
+ * 但读者对前者的理解是「这个行业不要本科」，对后者才是「我们不知道」。
+ */
+const pctOrDash = (ratio: number | null) => (ratio === null ? '—' : pct(ratio))
+
 /** 月薪中位数 → 「1.55 万」。低于 1 万的直接给元。 */
 const money = (value: number | null) => {
   if (value === null) {
@@ -182,7 +188,15 @@ function DirectionCard({ direction }: { direction: JobMarketDirection }) {
     >
       <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">{direction.name}</h2>
+          <h2 className="text-lg font-semibold">
+            {direction.name}
+            {/* 样本低于 100 条时先给一句提醒，避免读者把这些百分比当成行业结论。 */}
+            {direction.postings < 100 ? (
+              <Badge variant="secondary" className="ml-2 align-middle text-xs font-normal">
+                样本少
+              </Badge>
+            ) : null}
+          </h2>
           <p className="text-muted-foreground mt-1 text-xs">
             {direction.postings} 条 JD · {direction.cities.join(' / ')}
           </p>
@@ -202,13 +216,13 @@ function DirectionCard({ direction }: { direction: JobMarketDirection }) {
         <div>
           <dt className="text-muted-foreground text-xs">本科及以上</dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
-            {pct(direction.bachelorAbove)}
+            {pctOrDash(direction.bachelorAbove)}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground text-xs">无需经验</dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
-            {pct(direction.noExperienceRatio)}
+            {pctOrDash(direction.noExperienceRatio)}
           </dd>
         </div>
       </dl>
@@ -216,14 +230,20 @@ function DirectionCard({ direction }: { direction: JobMarketDirection }) {
       <div className="px-5 py-3">
         <h3 className="text-muted-foreground text-xs">学历要求</h3>
         <ul className="mt-2 flex flex-wrap gap-1.5" data-testid={`job-market-degrees-${direction.key}`}>
-          {direction.degrees.map((degree) => (
-            <li key={degree.label}>
-              <Badge variant="secondary" className="gap-1 font-normal">
-                {degree.label}
-                <span className="text-muted-foreground tabular-nums">{pct(degree.ratio)}</span>
-              </Badge>
+          {direction.degrees.length > 0 ? (
+            direction.degrees.map((degree) => (
+              <li key={degree.label}>
+                <Badge variant="secondary" className="gap-1 font-normal">
+                  {degree.label}
+                  <span className="text-muted-foreground tabular-nums">{pct(degree.ratio)}</span>
+                </Badge>
+              </li>
+            ))
+          ) : (
+            <li className="text-muted-foreground text-xs">
+              这批语料没有学历字段，看不出学历门槛。
             </li>
-          ))}
+          )}
         </ul>
       </div>
 
