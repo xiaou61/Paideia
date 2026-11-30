@@ -149,8 +149,6 @@ public class PasswordResetService {
         mailSender.execute(() -> {
             try {
                 mailPort.sendPasswordReset(user.getEmail(), link(requestBaseUrl, rawToken), TOKEN_TTL);
-                // 按「保留最新一枚」作废而不是「保留我这枚」：与请求到达顺序无关，幂等
-                tokens.invalidateOlderForUser(user.getId(), Instant.now());
             } catch (RuntimeException failure) {
                 log.error("密码重置邮件发送失败（userId={}）：已作废本次令牌并解除限流，可立即重试",
                         user.getId(), failure);
@@ -161,6 +159,16 @@ public class PasswordResetService {
                 }
                 // 只清「发送间隔」这一档：每小时上限仍要留着，否则失败重试就成了绕过配额的手段
                 rateLimiter.clear("password-reset:" + emailKey);
+                return;
+            }
+            // 作废旧令牌必须和「发信」分成两个 try：这一步失败时邮件已经投递成功，
+            // 不能因为清理 SQL 出错就走进上面的失败分支、把刚发出去的那枚令牌作废——
+            // 那样用户点开邮件只会看到「链接无效」，比旧链接仍可用更糟。
+            try {
+                // 按「保留最新一枚」作废而不是「保留我这枚」：与请求到达顺序无关，幂等
+                tokens.invalidateOlderForUser(user.getId(), Instant.now());
+            } catch (RuntimeException cleanupFailure) {
+                log.error("作废旧的重置令牌失败（userId={}），旧链接可能仍可用", user.getId(), cleanupFailure);
             }
         });
         awaitResponseFloor(startedAt);

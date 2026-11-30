@@ -49,11 +49,15 @@ interface NoteShareMapper {
      *
      * <p>一次 join 取回，不给"先查分享、再查笔记"留出中间窗口。产物里**没有** user_id、
      * 没有记忆、没有标记——那三样都不在这条 SQL 的 SELECT 里，所以不可能漏出去。
+     *
+     * <p>{@code n.deleted_at IS NULL} 与整库分享（{@link #findValidBook}）对齐：软删笔记时
+     * {@code NoteService.delete} 只置 {@code deleted_at}、不撤销分享，缺这一条免鉴权链接就还能
+     * 读到"已删除"的正文。
      */
     @Select("""
             SELECT n.title, n.body, n.entry_id
             FROM note_shares s
-            JOIN notes n ON n.id = s.target_id AND s.target_type = 'note'
+            JOIN notes n ON n.id = s.target_id AND s.target_type = 'note' AND n.deleted_at IS NULL
             WHERE s.share_id = #{shareId}
               AND s.revoked_at IS NULL
               AND s.expires_at > #{now}

@@ -128,6 +128,22 @@ class NoteShareIntegrationTest {
     }
 
     @Test
+    @DisplayName("笔记被软删后免鉴权链接也读不到——与整库分享同一条边界")
+    void deletedNoteShareIsGone() throws Exception {
+        long noteId = createNote(userA, null, "会被删掉", "正文");
+        String shareId = share(userA, noteId);
+        assertThat(mockMvc.perform(get("/api/v1/public/shares/" + shareId))
+                .andReturn().getResponse().getStatus()).isEqualTo(200);
+
+        assertThat(mockMvc.perform(delete("/api/v1/notes/" + noteId).header("Authorization", token(userA)))
+                .andReturn().getResponse().getStatus()).isEqualTo(200);
+
+        // 软删只置 deleted_at、不撤销分享：查询少一条 n.deleted_at IS NULL，链接就还能读到已删正文
+        assertThat(mockMvc.perform(get("/api/v1/public/shares/" + shareId))
+                .andReturn().getResponse().getStatus()).isEqualTo(404);
+    }
+
+    @Test
     @DisplayName("不能分享别人的笔记；匿名不能生成分享（401）")
     void shareRequiresOwnership() throws Exception {
         long mine = createNote(userA, null, "甲的笔记", "正文");
