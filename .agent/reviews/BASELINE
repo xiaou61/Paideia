@@ -4,6 +4,6 @@
 
 改这一行只能跟在一次真实审查之后——不要手写一个没审过的提交。
 
-reviewed_through: 6f01bbd
-reviewed_at: 2026-11-29 14:57
-last_report: .agent/reviews/2026-11-29-10274fc6..6f01bbd.md
+reviewed_through: dbfc1c3e
+reviewed_at: 2026-11-30 16:20
+last_report: .agent/reviews/2026-11-30-6f01bbd..dbfc1c3e.md
