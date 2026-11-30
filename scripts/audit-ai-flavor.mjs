@@ -17,29 +17,11 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const ROOT = process.cwd();
-const TEMPLATE_SECTIONS = [
-  ['常见误区', 3],
-  ['小结', 2],
-  ['这一课你要会', 2],
-  ['这一关在解决什么', 2],
-  ['先把结论摆出来', 2],
-  ['讲解', 1],
-  ['检查一下', 1],
-  ['动手', 1],
-  ['带走一句', 1],
-];
+// 规则（模板栏目权重、人味与硬证据信号）在 scripts/lib/ai-flavor-score.mjs 里，和
+// check-content-human.mjs 的门禁共用一份——否则"体检说 7 分、门禁算成 3 分"会立刻出现。
+import { scoreText } from './lib/ai-flavor-score.mjs';
 
-// 人味信号：有这些说明作者真在正文里出现过，扣分。
-const HUMAN_SIGNALS = [
-  [/我(第一次|当时|踩|试|遇到|以为|后来|自己|们线上|的项目)/g, 4],
-  [/踩坑|踩过|翻车|白做/g, 3],
-  [/实测|亲测|测过/g, 1],
-];
-const EVIDENCE_SIGNALS = [
-  [/\b[\w./-]+\.(ts|tsx|js|java|py|go|rs|sql|yml|yaml|toml|md):\d+/g, 3],
-  [/(Exception|Error:|error TS\d+|panic:|exit status \d|Caused by:)/g, 2],
-];
+const ROOT = process.cwd();
 
 function parseArgs(argv) {
   const options = { all: false, json: null, dir: 'content' };
@@ -60,41 +42,17 @@ async function* walk(dir) {
   }
 }
 
-function score(text) {
-  const reasons = [];
-  let value = 0;
-  for (const [needle, points] of TEMPLATE_SECTIONS) {
-    const hits = text.split(needle).length - 1;
-    if (hits > 0) {
-      value += points;
-      reasons.push(`+${points} ${needle}×${hits}`);
-    }
-  }
-  for (const [re, points] of HUMAN_SIGNALS) {
-    const hits = (text.match(re) ?? []).length;
-    if (hits > 0) value -= points;
-    reasons.push(`-${points} 人味命中${hits}`);
-  }
-  for (const [re, points] of EVIDENCE_SIGNALS) {
-    const hits = (text.match(re) ?? []).length;
-    if (hits > 0) value -= points;
-    reasons.push(`-${points} 硬证据${hits}`);
-  }
-  const headings = (text.match(/^##\s+/gm) ?? []).length;
-  return { value, headings, reasons };
-}
-
 const options = parseArgs(process.argv.slice(2));
 const files = [];
 for await (const file of walk(path.join(ROOT, options.dir))) {
   const text = await readFile(file, 'utf8');
-  const { value, headings, reasons } = score(text);
+  const { value, headings, reasons } = scoreText(text);
   files.push({
     file: path.relative(ROOT, file).replaceAll('\\', '/'),
     score: value,
     headings,
     bytes: Buffer.byteLength(text),
-    reasons: reasons.filter((reason) => !reason.endsWith('命中0')),
+    reasons,
   });
 }
 
