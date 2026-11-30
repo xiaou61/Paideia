@@ -52,6 +52,8 @@ test.describe('岗位画像', () => {
     await expect(page.getByTestId('job-market-sources')).toContainText('51job')
     await expect(page.getByTestId('job-market-direction-backend')).toContainText('必备')
     // 没抓全这件事必须显式写在页面上：一排卡片看起来"齐全"，局限不写就会被当成全集。
-    await expect(page.getByTestId('job-market-pending')).toContainText('还没抓到')
+    // 这一段必须一直在：它要么点名还没抓的方向，要么声明「全抓完了」。
+    // 让它随抓取进度消失，等于局限被悄悄删掉——测试就盯这一句。
+    await expect(page.getByTestId('job-market-pending')).toContainText('个方向')
   })
 })
