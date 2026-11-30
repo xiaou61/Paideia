@@ -16,6 +16,7 @@ import { CampListPage } from './pages/CampListPage'
 import { CategoryEntriesPage } from './pages/CategoryEntriesPage'
 import { DigestPage } from './pages/DigestPage'
 import { EssayPage } from './pages/EssayPage'
+import { JobMarketPage } from './pages/JobMarketPage'
 import { LearnPage } from './pages/LearnPage'
 import { TrackMapPage } from './pages/TrackMapPage'
 import { SqlPracticePage } from './pages/SqlPracticePage'
@@ -381,6 +382,16 @@ export const router = createHashRouter([
     element: (
       <RequireAuth>
         <EssayPage />
+      </RequireAuth>
+    ),
+  },
+  // 岗位画像（2026-11-30）：从真实招聘 JD 统计出来的需求断面，**只读**看板。
+  // 放在「求职」组：它回答的是"投哪个方向、补什么技能"这个前置问题。
+  {
+    path: '/jobs',
+    element: (
+      <RequireAuth>
+        <JobMarketPage />
       </RequireAuth>
     ),
   },

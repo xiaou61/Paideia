@@ -81,6 +81,11 @@ const NAV = [
   { key: 'practice' as const, group: 'practice' as const, to: '/practice', label: '刷题', testId: 'learner-nav-practice' },
   { key: 'papers' as const, group: 'practice' as const, to: '/papers', label: '试卷', testId: 'learner-nav-papers' },
   { key: 'wrong-book' as const, group: 'practice' as const, to: '/wrong-book', label: '错题本', testId: 'learner-nav-wrong-book' },
+  // 岗位画像（2026-11-30）：从真实招聘 JD 统计出来的需求断面，只读看板。
+  // 排在「求职」组第一位——它回答的正是"投哪个方向、补什么技能"这个前置问题，
+  // 面经与模拟面试都是选定方向之后的事。
+  // 不进 NAV_PREFERENCE —— 与 books / source 同理，靠组内排位。
+  { key: 'job-market' as const, group: 'job' as const, to: '/jobs', label: '岗位画像', testId: 'learner-nav-job-market' },
   // 面经题库（2026-11-10）：每天抓的牛客面经按岗位分四个方向。
   // 放进「求职」组而不是「知识」组——读者是在准备面试时才来刷它，和模拟面试、简历是同一趟事。
   // 不进 NAV_PREFERENCE —— 与 books / source 同理，靠组内排位。

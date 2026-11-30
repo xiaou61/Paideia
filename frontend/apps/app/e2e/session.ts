@@ -62,6 +62,7 @@ const NAV_GROUP_OF = {
   'learner-nav-practice': 'learner-nav-group-practice',
   'learner-nav-papers': 'learner-nav-group-practice',
   'learner-nav-wrong-book': 'learner-nav-group-practice',
+  'learner-nav-job-market': 'learner-nav-group-job',
   'learner-nav-essay': 'learner-nav-group-job',
   'learner-nav-interview': 'learner-nav-group-job',
   'learner-nav-resume': 'learner-nav-group-job',

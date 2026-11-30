@@ -54,6 +54,8 @@ const NAV_GROUPS = [
     testId: 'learner-nav-group-job',
     label: '求职',
     items: [
+      // 岗位画像（2026-11-30）：真实招聘 JD 的需求断面，只读看板。
+      { testId: 'learner-nav-job-market', label: '岗位画像' },
       // 面经题库（2026-11-10）。原来面经只有首页横幅一个入口，页头找不到它。
       { testId: 'learner-nav-essay', label: '面经题库' },
       { testId: 'learner-nav-interview', label: '模拟面试' },
