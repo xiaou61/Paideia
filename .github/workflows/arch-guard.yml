@@ -5,8 +5,8 @@ name: arch-guard
 # 只拦「机器能自动判定」的漂移：图语法、结构图与代码/README 计数漂移、内容检查、
 # 以及后端模块边界的 ModularityTest。人工评审类的架构判断不在这里。
 #
-# 注意：本文件存在 ≠ 能拦住合并。要真正拦截，需仓库 owner 在 GitHub 分支保护里把
-# 这两个 job（arch-guard / modularity）设为 required status checks；否则失败只是红叉。
+# 这两个 job（arch-guard / modularity）已于 2026-11-30 设为 master 的 required status checks
+# （与 tests.yml 的 5 个 job 合计 7 个）；PR 合并前必须全绿，直接直推不受影响。
 
 on:
   push:
