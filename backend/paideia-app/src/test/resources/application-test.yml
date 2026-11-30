@@ -105,3 +105,12 @@ management:
       cors:
         allowed-origins:
           - http://127.0.0.1:5310
+  health:
+    # 测试环境没有 Redis（见上面 knowledge.cache 的 enabled: false）。但 Boot 的 Redis
+    # 健康指示器是自动装配的，默认会去连 127.0.0.1:6379：连不上时整个 /actuator/health
+    # 聚合为 DOWN → 503，于是 AuthorizationIsolationTest.corsAllowsDesktopOriginOnHealth
+    # 在**有 Redis 的本机绿、没起 Redis 的 CI 红**（2026-11-30 实测，CI 日志里的
+    # RedisConnectionFailureException 就是它）。这里显式关掉这个指示器，让 health 的
+    # 语义与"测试不依赖 Redis"保持一致；数据库、磁盘等其它指示器仍然照常检查。
+    redis:
+      enabled: false
