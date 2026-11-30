@@ -96,7 +96,7 @@ export function PaperPage() {
       ) : null}
 
       {paper?.status === 'submitted' ? (
-        <p className="mb-4 rounded-lg bg-green-500/10 px-3 py-2 text-sm text-green-700">
+        <p className="mb-4 rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
           这份试卷已交卷，
           <button type="button" className="text-primary font-medium hover:underline" onClick={() => navigate(`/papers/${paper.id}/result`)}>
             查看成绩

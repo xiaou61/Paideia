@@ -60,9 +60,9 @@ export function PaperResultPage() {
                 className={
                   'rounded-full px-3 py-1 text-sm font-medium ' +
                   (percent >= 80
-                    ? 'bg-green-500/10 text-green-700'
+                    ? 'bg-success/10 text-success'
                     : percent >= 60
-                      ? 'bg-amber-500/10 text-amber-700'
+                      ? 'bg-warning/10 text-warning'
                       : 'bg-destructive/10 text-destructive')
                 }
               >
@@ -73,7 +73,7 @@ export function PaperResultPage() {
               <div
                 className={
                   'h-full rounded-full transition-all ' +
-                  (percent >= 80 ? 'bg-green-500' : percent >= 60 ? 'bg-amber-500' : 'bg-destructive')
+                  (percent >= 80 ? 'bg-success' : percent >= 60 ? 'bg-warning' : 'bg-destructive')
                 }
                 style={{ width: `${percent}%` }}
               />

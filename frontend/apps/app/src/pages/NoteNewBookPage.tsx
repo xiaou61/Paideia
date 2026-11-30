@@ -19,19 +19,8 @@ import {
 } from '@paideia/ui'
 
 import { LearnerHeader } from '../components/LearnerHeader'
+import { DEFAULT_NOTEBOOK_ACCENT, NOTEBOOK_ACCENTS } from '../note-accents'
 import { notes, type BookInput, type BookView } from '../notes-api'
-
-/** 预设主题色：足够区分多个知识库，又不至于刺眼。 */
-const ACCENTS = [
-  { value: '#6366f1', name: '靛蓝' },
-  { value: '#0ea5e9', name: '天蓝' },
-  { value: '#10b981', name: '翡翠' },
-  { value: '#f59e0b', name: '琥珀' },
-  { value: '#ef4444', name: '珊瑚' },
-  { value: '#ec4899', name: '玫瑰' },
-  { value: '#8b5cf6', name: '紫罗兰' },
-  { value: '#14b8a6', name: '青碧' },
-]
 
 /** 新建知识库：完整表单页（名称/描述/可见范围/主题色/标签）。 */
 export function NoteNewBookPage() {
@@ -39,7 +28,7 @@ export function NoteNewBookPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<'private' | 'public'>('private')
-  const [accentColor, setAccentColor] = useState<string>('#6366f1')
+  const [accentColor, setAccentColor] = useState<string>(DEFAULT_NOTEBOOK_ACCENT)
   const [tagInput, setTagInput] = useState('')
   const [tags, setTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -199,7 +188,7 @@ export function NoteNewBookPage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-3">
-              {ACCENTS.map((accent) => {
+              {NOTEBOOK_ACCENTS.map((accent) => {
                 const active = accentColor === accent.value
                 return (
                   <button
@@ -217,6 +206,7 @@ export function NoteNewBookPage() {
                       boxShadow: active ? `0 0 0 2px ${accent.value}` : undefined,
                     }}
                   >
+                    {/* tokens-allow: 勾选图标画在用户选的品牌色上，必须恒定为白色 */}
                     {active ? <Check className="h-4 w-4 text-white" /> : null}
                   </button>
                 )

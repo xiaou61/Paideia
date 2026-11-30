@@ -41,12 +41,15 @@ import {
 
 import { LearnerHeader } from '../components/LearnerHeader'
 import { KnowledgeSearchPalette } from '../components/notes/KnowledgeSearchPalette'
+import { DEFAULT_NOTEBOOK_ACCENT, NOTEBOOK_FALLBACK_ACCENTS } from '../note-accents'
 import { notes, type BookView } from '../notes-api'
 
-const FALLBACK_ACCENTS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
-
 function accentOf(book: BookView): string {
-  return book.accentColor ?? FALLBACK_ACCENTS[book.id % FALLBACK_ACCENTS.length] ?? '#6366f1'
+  return (
+    book.accentColor ??
+    NOTEBOOK_FALLBACK_ACCENTS[book.id % NOTEBOOK_FALLBACK_ACCENTS.length] ??
+    DEFAULT_NOTEBOOK_ACCENT
+  )
 }
 
 function formatDate(value: string | null): string {

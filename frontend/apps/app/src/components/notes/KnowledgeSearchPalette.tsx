@@ -59,15 +59,15 @@ function Kbd({ children }: { children: ReactNode }) {
 function MetaChips({ item }: { item: NoteSummary }) {
   const chips: { key: string; label: string; cls: string }[] = []
   if (item.docType === 'tutorial') {
-    chips.push({ key: 'dt', label: '教程', cls: 'bg-amber-100 text-amber-700' })
+    chips.push({ key: 'dt', label: '教程', cls: 'bg-warning/10 text-warning' })
   } else if (item.docType === 'gap_fill') {
-    chips.push({ key: 'dt', label: '查漏补缺', cls: 'bg-violet-100 text-violet-700' })
+    chips.push({ key: 'dt', label: '查漏补缺', cls: 'bg-info/10 text-info' })
   }
   if (item.category !== null && item.category !== undefined && item.category !== '') {
-    chips.push({ key: 'cat', label: item.category, cls: 'bg-sky-100 text-sky-700' })
+    chips.push({ key: 'cat', label: item.category, cls: 'bg-secondary text-secondary-foreground' })
   }
   if (item.level !== null && item.level !== undefined && item.level !== '') {
-    chips.push({ key: 'lv', label: item.level, cls: 'bg-slate-100 text-slate-700' })
+    chips.push({ key: 'lv', label: item.level, cls: 'border-border text-muted-foreground border' })
   }
   if (chips.length === 0) return null
   return (
@@ -168,14 +168,14 @@ export function KnowledgeSearchPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 px-4 pt-[9vh] backdrop-blur-[3px]"
+      className="bg-overlay fixed inset-0 z-[60] flex items-start justify-center px-4 pt-[9vh] backdrop-blur-[3px]"
       onMouseDown={() => onOpenChange(false)}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="搜索文档"
-        className="bg-card text-card-foreground border-border w-full max-w-[640px] overflow-hidden rounded-2xl border shadow-[0_24px_60px_-12px_rgba(0,0,0,0.35)] ring-1 ring-black/5"
+        className="bg-card text-card-foreground border-border ring-foreground/5 w-full max-w-[640px] overflow-hidden rounded-2xl border shadow-[0_24px_60px_-12px_rgba(0,0,0,0.35)] ring-1"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} label="搜索文档">

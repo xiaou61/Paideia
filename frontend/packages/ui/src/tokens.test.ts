@@ -32,6 +32,18 @@ function isExempt(relative: string): boolean {
   )
 }
 
+/**
+ * 允许的例外：颜色本身就是数据（用户选的封面品牌色、画在品牌色上的图标），
+ * 不随主题切换，也就没有对应的令牌。两种标注都必须写明理由：
+ *
+ * <pre>
+ *   // tokens-allow-file: 理由   整个文件豁免
+ *   // tokens-allow: 理由        只豁免本行与下一行
+ * </pre>
+ */
+const ALLOW_FILE = /tokens-allow-file[:：]\s*\S/
+const ALLOW_LINE = /tokens-allow[:：]\s*\S/
+
 function workspaceRoot(): string {
   let directory = path.resolve(process.cwd())
   for (let depth = 0; depth < 6; depth += 1) {
@@ -86,12 +98,20 @@ describe('令牌单一来源', () => {
           continue
         }
         scanned += 1
-        const content = readFileSync(file, 'utf8')
-        for (const { name, pattern } of FORBIDDEN) {
-          for (const match of content.matchAll(pattern)) {
-            offenders.push(`${relative} 出现${name}：${match[0].trim()}`)
-          }
+        const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+        if (lines.some((line) => ALLOW_FILE.test(line))) {
+          continue
         }
+        lines.forEach((line, index) => {
+          if (ALLOW_LINE.test(line) || ALLOW_LINE.test(lines[index - 1] ?? '')) {
+            return
+          }
+          for (const { name, pattern } of FORBIDDEN) {
+            for (const match of line.matchAll(pattern)) {
+              offenders.push(`${relative}:${index + 1} 出现${name}：${match[0].trim()}`)
+            }
+          }
+        })
       }
     }
 
