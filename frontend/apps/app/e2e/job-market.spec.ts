@@ -34,8 +34,11 @@ test.describe('岗位画像', () => {
       'test',
       'ops',
       'data',
+      'security',
       'product',
       'design',
+      'embedded',
+      'fullstack',
     ]
     for (const key of directions) {
       await expect(page.getByTestId(`job-market-direction-${key}`)).toBeVisible()
@@ -55,5 +58,36 @@ test.describe('岗位画像', () => {
     // 这一段必须一直在：它要么点名还没抓的方向，要么声明「全抓完了」。
     // 让它随抓取进度消失，等于局限被悄悄删掉——测试就盯这一句。
     await expect(page.getByTestId('job-market-pending')).toContainText('个方向')
+  })
+
+  /**
+   * 城市切换。
+   *
+   * <p>要断的是「切过去数字真的变了」，以及「没有数据的城市不会假装有」——
+   * 后者是这类筛选最容易出的错：查不到就回落到全国值，页面上看着有数，实际是别处的。
+   */
+  test('切到深圳后后端卡片换成深圳的数，没有样本的城市明说样本不足', async ({ page }) => {
+    await page.goto('/#/jobs')
+
+    await expect(page.getByTestId('job-market-direction-backend')).toContainText('条 JD')
+
+    await page.getByTestId('job-market-city-深圳').click()
+    await expect(page.getByTestId('job-market-direction-backend')).toContainText('296 条 JD · 深圳')
+
+    // 成都有 466 条，但后端只有 9 条——低于阈值就该整块不给数。
+    await page.getByTestId('job-market-city-成都').click()
+    await expect(page.getByTestId('job-market-direction-backend')).toContainText('样本不足')
+    await expect(page.getByTestId('job-market-direction-frontend')).toContainText('60 条 JD · 成都')
+
+    // 切回全国，数字必须回来。
+    await page.getByTestId('job-market-city-all').click()
+    await expect(page.getByTestId('job-market-direction-backend')).toContainText('626 条 JD')
+  })
+
+  test('简历对照的开关在，默认不请求', async ({ page }) => {
+    await page.goto('/#/jobs')
+    await expect(page.getByRole('button', { name: '对照我的简历' })).toBeVisible()
+    // 默认没开，卡片上就不该有对照块——页面首屏仍然是纯静态数据。
+    await expect(page.getByTestId('job-market-match-backend')).toHaveCount(0)
   })
 })
