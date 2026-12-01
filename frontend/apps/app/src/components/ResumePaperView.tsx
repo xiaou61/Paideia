@@ -8,7 +8,7 @@ import {
 } from '@paideia/resume'
 import { Button } from '@paideia/ui'
 import { ArrowLeft, Printer } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 /**
@@ -25,6 +25,7 @@ import { useNavigate } from 'react-router'
  */
 export function ResumePaperView({ data }: { data: ResumeData }) {
   const navigate = useNavigate()
+  useResumeDocumentTitle(data)
   const [template, setTemplate] = useState<ResumeTemplateId>(() => readResumeTemplate())
 
   return (
@@ -64,7 +65,7 @@ export function ResumePaperView({ data }: { data: ResumeData }) {
       </div>
 
       <p className="text-muted-foreground mx-auto mb-3 max-w-[210mm] px-4 text-xs" data-print-hide>
-        打印时在对话框里关掉「页眉和页脚」，日期和网址才不会被印上去。
+        打印时选「另存为 PDF」即可：纸张已按 A4 排好，边距由页面自己控制，不用在对话框里改。
       </p>
 
       {/* 纸张固定白底黑字：深色主题下打印不会变成白字白纸 */}
@@ -81,10 +82,12 @@ export function ResumePaperView({ data }: { data: ResumeData }) {
 
       <style>{`
         @media print {
-          @page { size: A4; margin: 12mm; }
+          /* 边距设成 0：Chrome 只有在这里留出空间时才画页眉页脚，
+             归零后日期、网址、页码都不会被印上去，边距改由纸面内边距自己给。 */
+          @page { size: A4; margin: 0; }
           body { background: var(--paper) !important; }
           [data-print-hide] { display: none !important; }
-          .resume-print { max-width: none; padding: 0 !important; box-shadow: none !important; }
+          .resume-print { max-width: none; padding: 12mm !important; box-shadow: none !important; }
           /* 版式里有中性灰（侧栏底、小节标题），统一压成黑白，任何主题与打印机都可读 */
           .resume-print, .resume-print * { color: var(--paper-ink) !important; background: transparent !important; border-color: var(--paper-line) !important; }
           .resume-entry { break-inside: avoid; }
@@ -92,4 +95,23 @@ export function ResumePaperView({ data }: { data: ResumeData }) {
       `}</style>
     </div>
   )
+}
+
+/**
+ * 把浏览器标题换成简历名字。
+ *
+ * <p>「另存为 PDF」的默认文件名取的就是标签页标题，不改的话每份都叫
+ * 「Paideia」。离开页面时恢复，免得在历史记录里留下别人的名字。
+ */
+function useResumeDocumentTitle(data: ResumeData) {
+  useEffect(() => {
+    const previous = document.title
+    const name = data.basics?.name?.trim() ?? ''
+    const role = data.intent?.role?.trim() ?? ''
+    const base = [name, role].filter((item) => item.length > 0).join(' - ')
+    document.title = base.length > 0 ? `${base} 简历` : previous
+    return () => {
+      document.title = previous
+    }
+  }, [data.basics?.name, data.intent?.role])
 }
