@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { themeInitPlugin } from '@paideia/ui/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, type PluginOption } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // 端口可覆写：同一台机器上并发跑多个会话时各挑一组，否则 e2e 的 reuseExistingServer
@@ -93,7 +93,9 @@ export default defineConfig(({ mode }) => ({
         ],
       },
     })),
-  ].filter(Boolean),
+    // 显式标注：数组里有 Plugin 与 null 两种，TS 在这里做深层比较会报
+    // Excessive stack depth；`.filter(Boolean)` 本来也只在运行时去 null。
+  ].filter(Boolean) as PluginOption[],
   server: {
     port: PORT,
     /**

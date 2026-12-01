@@ -7,7 +7,7 @@ import {
   type ResumeTemplateId,
 } from '@paideia/resume'
 import { Button } from '@paideia/ui'
-import { ArrowLeft, Printer } from 'lucide-react'
+import { ArrowLeft, Download, Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -27,6 +27,25 @@ export function ResumePaperView({ data }: { data: ResumeData }) {
   const navigate = useNavigate()
   useResumeDocumentTitle(data)
   const [template, setTemplate] = useState<ResumeTemplateId>(() => readResumeTemplate())
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+
+  /**
+   * 导出真 PDF：react-pdf 与 1.6 MB 中文字体都走动态 import，
+   * 不点这个按钮就不下载，首屏体积不受影响。
+   */
+  async function exportPdf() {
+    setExporting(true)
+    setExportError(null)
+    try {
+      const { downloadResumePdf } = await import('../resume-pdf')
+      await downloadResumePdf(data, template)
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : '导出失败，可以先用「打印 / 存为 PDF」')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="bg-background min-h-screen">
@@ -58,11 +77,28 @@ export function ResumePaperView({ data }: { data: ResumeData }) {
           ))}
         </div>
 
-        <Button onClick={() => window.print()}>
-          <Printer className="size-4" />
-          打印 / 存为 PDF
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={exporting}
+            data-testid="resume-export-pdf"
+            onClick={() => void exportPdf()}
+          >
+            <Download className="size-4" />
+            {exporting ? '正在生成…' : '导出 PDF'}
+          </Button>
+          <Button onClick={() => window.print()}>
+            <Printer className="size-4" />
+            打印 / 存为 PDF
+          </Button>
+        </div>
       </div>
+
+      {exportError !== null ? (
+        <p className="text-destructive mx-auto mb-2 max-w-[210mm] px-4 text-xs" role="alert" data-print-hide>
+          {exportError}
+        </p>
+      ) : null}
 
       <p className="text-muted-foreground mx-auto mb-3 max-w-[210mm] px-4 text-xs" data-print-hide>
         打印时选「另存为 PDF」即可：纸张已按 A4 排好，边距由页面自己控制，不用在对话框里改。

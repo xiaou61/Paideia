@@ -26,6 +26,7 @@
     "@paideia/resume": "workspace:*",
     "@paideia/sql-workbench": "workspace:*",
     "@paideia/ui": "workspace:*",
+    "@react-pdf/renderer": "^4.9.2",
     "@tanstack/react-query": "5.104.1",
     "cmdk": "^1.1.1",
     "graphology": "0.26.0",
