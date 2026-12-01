@@ -2,6 +2,8 @@ import type { ResumeData, ResumeTemplateId } from '@paideia/resume'
 import { Document, Font, Page, pdf, StyleSheet, Text, View } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 
+import fontUrl from './assets/noto-sans-sc-400.woff2?url'
+
 /**
  * 一键导出 PDF（WORK-018 后续）。
  *
@@ -10,8 +12,12 @@ import type { ReactNode } from 'react'
  * 自己排版，点一下直接落一个文件，页数、边距、字号都归我们管。
  *
  * <p><b>中文字体是这个方案唯一的成本</b>：react-pdf 读不到系统字体，必须给它
- * 字体文件。`public/fonts/noto-sans-sc-400.woff2` 是 1.6 MB 的 Noto Sans SC
+ * 字体文件。`src/assets/noto-sans-sc-400.woff2` 是 1.6 MB 的 Noto Sans SC
  * 子集（SIL OFL 1.1，见同目录 LICENSE），按需加载——不点导出就不下载。
+ *
+ * <p>字体走 Vite 的 `?url` 导入而不是放 `public/`：生产环境的 nginx 只放行
+ * `/assets/` 与少数几个根文件，`/fonts/...` 会被挡成 401（2026-12-01 实测），
+ * Vite 会把这份字体按内容哈希发到 `/assets/` 下，天然在线。
  *
  * <p><b>这个模块必须被动态 import</b>（`await import('../resume-pdf')`）：
  * react-pdf 体积不小，静态引入会拖累首屏，也会让「编辑器懒加载」那条守卫失守。
@@ -21,8 +27,8 @@ const FONT_FAMILY = 'NotoSansSC'
 let registered = false
 
 /**
- * 注册字体。路径按 `document.baseURI` 解析：站点是 `base: './'`，
- * 桌面壳又用自定义协议加载，写死 `/fonts/...` 在这两种情况下都会 404。
+ * 注册字体。`?url` 给的是相对路径（站点 `base: './'`），按 `document.baseURI`
+ * 解析一次，桌面壳的自定义协议下也能落到正确的绝对地址。
  */
 function ensureFont(): void {
   if (registered) {
@@ -30,7 +36,7 @@ function ensureFont(): void {
   }
   Font.register({
     family: FONT_FAMILY,
-    src: new URL('fonts/noto-sans-sc-400.woff2', document.baseURI).toString(),
+    src: new URL(fontUrl, document.baseURI).toString(),
   })
   registered = true
 }
