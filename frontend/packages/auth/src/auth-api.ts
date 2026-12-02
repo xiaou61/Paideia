@@ -69,9 +69,14 @@ export interface AuthApi {
    *
    * @param desktop 桌面壳里发起时传 true：成功后回到应用，而不是留在浏览器
    */
-  oauthStart(provider: string, desktop?: boolean): Promise<{ authorizeUrl: string }>
-  /** 用回调页给的一次性握手码换令牌。 */
-  oauthExchange(handoff: string): Promise<AuthTokens>
+  oauthStart(provider: string, desktop?: boolean): Promise<{ authorizeUrl: string; binding: string }>
+  /**
+   * 用回调页给的一次性握手码换令牌。
+   *
+   * @param binding 发起这次授权时本地保存的绑定密钥（见 `rememberOAuthBinding`）。服务端
+   *                用它确认"兑换的是同一次授权"，缺了或不对会被拒——这是防登录 CSRF 的关键
+   */
+  oauthExchange(handoff: string, binding: string): Promise<AuthTokens>
   oauthIdentities(): Promise<OAuthIdentities>
   oauthBindStart(provider: string): Promise<{ authorizeUrl: string }>
   oauthUnbind(provider: string): Promise<void>
@@ -104,13 +109,13 @@ export function createAuthApi(client: ApiClient): AuthApi {
       client.requestEnvelope<{ providers: OAuthProviderView[] }>('/api/v1/auth/oauth/providers'),
 
     oauthStart: (provider, desktop) =>
-      client.requestEnvelope<{ authorizeUrl: string }>(
+      client.requestEnvelope<{ authorizeUrl: string; binding: string }>(
         `/api/v1/auth/oauth/${provider}/start${desktop === true ? '?desktop=true' : ''}`,
         { method: 'POST' },
       ),
 
-    oauthExchange: (handoff) =>
-      client.requestEnvelope<AuthTokens>('/api/v1/auth/oauth/exchange', post({ handoff })),
+    oauthExchange: (handoff, binding) =>
+      client.requestEnvelope<AuthTokens>('/api/v1/auth/oauth/exchange', post({ handoff, binding })),
 
     oauthIdentities: () =>
       client.requestEnvelope<OAuthIdentities>('/api/v1/account/oauth/identities'),

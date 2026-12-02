@@ -13,6 +13,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -47,6 +49,8 @@ import org.springframework.web.bind.annotation.RestController;
 class OAuthController {
 
     private static final Logger log = LoggerFactory.getLogger(OAuthController.class);
+
+    private static final SecureRandom BINDING_RANDOM = new SecureRandom();
 
     private final OAuthProperties properties;
     private final OAuthStateStore states;
@@ -89,12 +93,15 @@ class OAuthController {
         OAuthProvider resolved = requireProvider(provider);
         // desktop 由请求方声明，但它只影响"成功后回哪儿"，不携带任何权限含义——
         // 冒充它最多让用户在自己浏览器里看到一句"请在应用内完成登录"
-        String state = states.issue(resolved, OAuthPurpose.LOGIN, null, desktop);
+        // 每个授权流程生成一个只有发起浏览器才持有的随机绑定；握手码兑换时必须带回来，
+        // 别人把自己的握手码发给受害者，受害者的浏览器也换不出令牌（防登录 CSRF）。
+        String binding = randomBinding();
+        String state = states.issue(resolved, OAuthPurpose.LOGIN, null, desktop, binding);
         String url = resolved.authorizeUrl(
                 properties.provider(resolved).clientId(),
                 properties.redirectUri(resolved),
                 state);
-        return ApiResponse.ok(new StartResponse(url));
+        return ApiResponse.ok(new StartResponse(url, binding));
     }
 
     /**
@@ -142,9 +149,21 @@ class OAuthController {
 
         try {
             AuthTokens issued = exchangeAndIssueTokens(resolved, pending, code);
-            String handoff = handoffs.issue(Long.parseLong(issued.user().id()));
+            if (pending.purpose() == OAuthPurpose.BIND) {
+                // 绑定完成不需要再换一次令牌：回到设置页刷新绑定列表即可。
+                // 因此绑定流程根本不签发握手码，也就不存在"握手码被搬去别的浏览器"的问题。
+                redirect(response, webBase() + "/#/profile?oauthBound=1");
+                return;
+            }
+            if (pending.binding() == null || pending.binding().isBlank()) {
+                // 没有发起方绑定就无法证明"兑换的是同一次授权"，拒绝签发握手码。
+                log.info("第三方登录回调缺少发起方绑定：provider={}", resolved.key());
+                redirect(response, errorUrl("failed"));
+                return;
+            }
+            String handoff = handoffs.issue(Long.parseLong(issued.user().id()), pending.binding());
             // 令牌不进 URL：地址里只有一个 60 秒有效、一次性的握手码
-            redirect(response, successUrl(handoff, pending.purpose(), pending.desktop()));
+            redirect(response, successUrl(handoff, pending.desktop()));
         } catch (BizException exception) {
             log.info("第三方回调失败：provider={} reason={}", resolved.key(), exception.getMessage());
             redirect(response, errorUrl("failed"));
@@ -154,7 +173,9 @@ class OAuthController {
     /** 前端用握手码换令牌。响应结构与 {@code /auth/login} 完全相同。 */
     @PostMapping("/exchange")
     ApiResponse<AuthTokens> exchange(@RequestBody ExchangeRequest body) {
-        Long userId = handoffs.consume(body == null ? null : body.handoff())
+        Long userId = handoffs.consume(
+                        body == null ? null : body.handoff(),
+                        body == null ? null : body.binding())
                 .orElseThrow(() -> new BizException(ErrorCode.INVALID_ARGUMENT, "登录链接已失效，请重新登录"));
         User user = users.findById(userId)
                 .orElseThrow(() -> new BizException(ErrorCode.UNAUTHENTICATED, "登录链接已失效，请重新登录"));
@@ -201,19 +222,16 @@ class OAuthController {
     }
 
     /**
-     * 成功后的去向。
+     * 登录成功后的去向（绑定不走这里：绑定完成直接回设置页，见 {@link #callback}）。
      *
-     * <p>绑定回账号设置页，登录回回调页；桌面壳发起的登录额外带 {@code desktop=1}，
-     * 由回调页把握手码转成 {@code paideia://} 交给应用。
+     * <p>桌面壳发起的登录额外带 {@code desktop=1}，由回调页把握手码转成
+     * {@code paideia://} 交给应用。
      *
      * <p><b>为什么不直接 302 到 {@code paideia://}</b>：浏览器会把"从 http 跳到自定义协议"
      * 当成不安全跳转拦掉，只有在真实页面里执行 {@code location.href} 才放行。
      * 所以必须先回到我们自己的页面，再由页面发起跳转。
      */
-    private String successUrl(String handoff, OAuthPurpose purpose, boolean desktop) {
-        if (purpose == OAuthPurpose.BIND) {
-            return webBase() + "/#/profile?oauthBound=1&handoff=" + encode(handoff);
-        }
+    private String successUrl(String handoff, boolean desktop) {
         String desktopFlag = desktop ? "&desktop=1" : "";
         return webBase() + "/#/oauth/callback?handoff=" + encode(handoff) + desktopFlag;
     }
@@ -227,15 +245,21 @@ class OAuthController {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
+    private static String randomBinding() {
+        byte[] bytes = new byte[32];
+        BINDING_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     record ProviderView(String key, String label) {
     }
 
     record ProvidersResponse(java.util.List<ProviderView> providers) {
     }
 
-    record StartResponse(String authorizeUrl) {
+    record StartResponse(String authorizeUrl, String binding) {
     }
 
-    record ExchangeRequest(String handoff) {
+    record ExchangeRequest(String handoff, String binding) {
     }
 }

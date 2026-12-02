@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 
 import { messageOf, useAuth } from './auth-context'
 import type { OAuthProviderView } from './auth-api'
-import { canOpenOAuthAuthorization, desktopOAuthHost, openOAuthAuthorization } from './oauth-navigation'
+import {
+  canOpenOAuthAuthorization,
+  desktopOAuthHost,
+  openOAuthAuthorization,
+  rememberOAuthBinding,
+} from './oauth-navigation'
 
 /**
  * 第三方登录按钮组（WORK-037）。
@@ -49,9 +54,14 @@ export function OAuthButtons({ mode = 'login' }: { mode?: 'login' | 'bind' }) {
     setBusy(provider)
     setError(null)
     try {
-      const { authorizeUrl } = mode === 'bind'
-        ? await api.oauthBindStart(provider)
-        : await api.oauthStart(provider, desktopOAuthHost() !== undefined)
+      if (mode === 'bind') {
+        const { authorizeUrl } = await api.oauthBindStart(provider)
+        await openOAuthAuthorization(authorizeUrl)
+        return
+      }
+      const { authorizeUrl, binding } = await api.oauthStart(provider, desktopOAuthHost() !== undefined)
+      // 先记住这次授权的绑定，回调页要用它证明"兑换的是同一次授权"——绝不放进 URL。
+      rememberOAuthBinding(binding)
       await openOAuthAuthorization(authorizeUrl)
     } catch (failure) {
       setError(messageOf(failure))

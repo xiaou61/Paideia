@@ -1,4 +1,4 @@
-import { AuthLayout, desktopOAuthHost, messageOf, useAuth } from '@paideia/auth'
+import { AuthLayout, clearOAuthBinding, desktopOAuthHost, messageOf, takeOAuthBinding, useAuth } from '@paideia/auth'
 import { Alert, AlertDescription, Spinner } from '@paideia/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -51,11 +51,21 @@ export function OAuthCallbackPage() {
       return
     }
 
-    void completeOAuth(handoff)
+    const binding = takeOAuthBinding()
+    if (binding === null) {
+      // 只有发起这次授权的那个浏览器才存着绑定；没有绑定说明这不是你发起的流程
+      // （或清过缓存）。别人把他的握手码塞给你时，这里会拒绝，而不是让你登进他的账号。
+      setError('登录状态已失效，请重新从登录页发起第三方登录。')
+      return
+    }
+
+    void completeOAuth(handoff, binding)
       .then(() => {
+        clearOAuthBinding()
         navigate('/', { replace: true })
       })
       .catch((failure) => {
+        clearOAuthBinding()
         setError(messageOf(failure))
       })
   }, [completeOAuth, navigate, params])

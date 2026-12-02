@@ -41,7 +41,7 @@ public final class OAuthStateStore {
      *                               state 等于把 CSRF 防线关掉
      */
     public String issue(OAuthProvider provider, OAuthPurpose purpose, Long userId) {
-        return issue(provider, purpose, userId, false);
+        return issue(provider, purpose, userId, false, null);
     }
 
     /**
@@ -51,8 +51,19 @@ public final class OAuthStateStore {
      * 令牌必须经自定义协议送回应用，而不是留在浏览器里。
      */
     public String issue(OAuthProvider provider, OAuthPurpose purpose, Long userId, boolean desktop) {
+        return issue(provider, purpose, userId, desktop, null);
+    }
+
+    /**
+     * 同 {@link #issue(OAuthProvider, OAuthPurpose, Long, boolean)}，但额外记下"发起那次授权的
+     * 浏览器持有的随机绑定"。登录用途必填，回调据此把它写进一次性握手记录，兑换时校验。
+     *
+     * @param binding 发起方本地持有的随机串；绑定时传 null（绑定完成后不需要再换令牌）
+     */
+    public String issue(OAuthProvider provider, OAuthPurpose purpose, Long userId, boolean desktop,
+                        String binding) {
         String state = randomToken();
-        if (!store.put(state, new OAuthState(provider, purpose, userId, desktop), TTL)) {
+        if (!store.put(state, new OAuthState(provider, purpose, userId, desktop, binding), TTL)) {
             throw new IllegalStateException("第三方登录 state 存储已满，拒绝继续发起授权");
         }
         return state;

@@ -1,4 +1,4 @@
-import { AuthProvider, useAuth } from '@paideia/auth'
+import { AuthProvider, clearOAuthBinding, takeOAuthBinding, useAuth } from '@paideia/auth'
 import { ThemeProvider } from '@paideia/ui'
 import '@paideia/ui/styles.css'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -70,12 +70,21 @@ function DesktopOauthBridge() {
       if (status === 'signed-in' || lastHandoff.current === handoff) {
         return
       }
+      // 桌面端发起时同样把绑定存在应用本地。取不到说明这次授权不是本机发起的，
+      // 不能拿别人的握手码登录（否则会被登录 CSRF 到攻击者账号）。
+      const binding = takeOAuthBinding()
+      if (binding === null) {
+        return
+      }
       // StrictMode 的订阅清理与重建可能都收到同一个冷启动握手码，只交换一次。
       lastHandoff.current = handoff
-      void completeOAuth(handoff).catch(() => {
-        // 失败时不弹窗：码过期是常见情况，用户重试即可。
-        // 静默失败在这里是安全的——没有登录态就是没有登录态，界面停在登录页。
-      })
+      void completeOAuth(handoff, binding)
+        .then(() => clearOAuthBinding())
+        .catch(() => {
+          clearOAuthBinding()
+          // 失败时不弹窗：码过期是常见情况，用户重试即可。
+          // 静默失败在这里是安全的——没有登录态就是没有登录态，界面停在登录页。
+        })
     })
   }, [completeOAuth, status])
   return null

@@ -84,6 +84,11 @@ class OAuthEndpointsIntegrationTest {
         return MockMvcBodies.body(result);
     }
 
+    /** 组装兑换请求体：handoff + 发起方绑定，两者兑换时都必须带上。 */
+    private static String exchangeBody(String handoff, String binding) {
+        return "{\"handoff\":\"" + handoff + "\",\"binding\":\"" + binding + "\"}";
+    }
+
     // ---------------------------------------------------------------- 放行与形状
 
     @Test
@@ -106,6 +111,9 @@ class OAuthEndpointsIntegrationTest {
         assertThat(url).contains("state=");
         assertThat(url).contains(
                 "redirect_uri=http%3A%2F%2Flocalhost%3A8081%2Fapi%2Fv1%2Fauth%2Foauth%2Fgithub%2Fcallback");
+        // 每个流程都会下发一个只有发起浏览器持有的绑定
+        String binding = JsonPath.read(json, "$.data.binding");
+        assertThat(binding).isNotBlank();
         // client secret 绝不能出现在任何下发给浏览器的内容里
         assertThat(json).doesNotContain("test-client-secret");
     }
@@ -189,6 +197,7 @@ class OAuthEndpointsIntegrationTest {
         String json = body(mvc.perform(post("/api/v1/auth/oauth/github/start")).andReturn());
         String url = JsonPath.read(json, "$.data.authorizeUrl");
         String state = url.substring(url.indexOf("state=") + "state=".length());
+        String binding = JsonPath.read(json, "$.data.binding");
 
         MvcResult callback = mvc.perform(get("/api/v1/auth/oauth/github/callback")
                 .param("code", "good-code").param("state", state)).andReturn();
@@ -200,7 +209,7 @@ class OAuthEndpointsIntegrationTest {
         String handoff = location.substring(location.indexOf("handoff=") + "handoff=".length());
         String exchanged = body(mvc.perform(post("/api/v1/auth/oauth/exchange")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"handoff\":\"" + handoff + "\"}")).andReturn());
+                .content(exchangeBody(handoff, binding))).andReturn());
 
         assertThat(exchanged).contains("accessToken").contains("refreshToken");
         assertThat(((Number) JsonPath.read(exchanged, "$.code")).intValue()).isZero();
@@ -208,8 +217,46 @@ class OAuthEndpointsIntegrationTest {
         // 握手码一次性：同一个再用一次必须失败
         String again = body(mvc.perform(post("/api/v1/auth/oauth/exchange")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"handoff\":\"" + handoff + "\"}")).andReturn());
+                .content(exchangeBody(handoff, binding))).andReturn());
         assertThat(((Number) JsonPath.read(again, "$.code")).intValue()).isEqualTo(40000);
+    }
+
+    @Test
+    @DisplayName("缺发起方绑定：握手码兑换被拒（防跨浏览器重放登录 CSRF）")
+    void exchangeWithoutBindingIsRejected() throws Exception {
+        stubUser(uniqueSubject(), "nobind");
+        String json = body(mvc.perform(post("/api/v1/auth/oauth/github/start")).andReturn());
+        String url = JsonPath.read(json, "$.data.authorizeUrl");
+        String state = url.substring(url.indexOf("state=") + "state=".length());
+        String location = mvc.perform(get("/api/v1/auth/oauth/github/callback")
+                .param("code", "c").param("state", state)).andReturn()
+                .getResponse().getHeader("Location");
+        String handoff = location.substring(location.indexOf("handoff=") + "handoff=".length());
+
+        String rejected = body(mvc.perform(post("/api/v1/auth/oauth/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"handoff\":\"" + handoff + "\"}")).andReturn());
+        assertThat(((Number) JsonPath.read(rejected, "$.code")).intValue())
+                .as("没有绑定也能换令牌，等于握手码可以被搬到任意浏览器重放")
+                .isEqualTo(40000);
+    }
+
+    @Test
+    @DisplayName("绑定不符：握手码兑换被拒（受害者浏览器换不出攻击者的码）")
+    void exchangeRejectsWrongBinding() throws Exception {
+        stubUser(uniqueSubject(), "wrongbind");
+        String json = body(mvc.perform(post("/api/v1/auth/oauth/github/start")).andReturn());
+        String url = JsonPath.read(json, "$.data.authorizeUrl");
+        String state = url.substring(url.indexOf("state=") + "state=".length());
+        String location = mvc.perform(get("/api/v1/auth/oauth/github/callback")
+                .param("code", "c").param("state", state)).andReturn()
+                .getResponse().getHeader("Location");
+        String handoff = location.substring(location.indexOf("handoff=") + "handoff=".length());
+
+        String rejected = body(mvc.perform(post("/api/v1/auth/oauth/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(exchangeBody(handoff, "some-other-browser"))).andReturn());
+        assertThat(((Number) JsonPath.read(rejected, "$.code")).intValue()).isEqualTo(40000);
     }
 
     @Test
@@ -220,13 +267,14 @@ class OAuthEndpointsIntegrationTest {
         String json = body(mvc.perform(post("/api/v1/auth/oauth/github/start")).andReturn());
         String url = JsonPath.read(json, "$.data.authorizeUrl");
         String state = url.substring(url.indexOf("state=") + "state=".length());
+        String binding = JsonPath.read(json, "$.data.binding");
         String location = mvc.perform(get("/api/v1/auth/oauth/github/callback")
                 .param("code", "c").param("state", state)).andReturn()
                 .getResponse().getHeader("Location");
         String handoff = location.substring(location.indexOf("handoff=") + "handoff=".length());
         String tokens = body(mvc.perform(post("/api/v1/auth/oauth/exchange")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"handoff\":\"" + handoff + "\"}")).andReturn());
+                .content(exchangeBody(handoff, binding))).andReturn());
         String bearer = "Bearer " + JsonPath.read(tokens, "$.data.accessToken").toString();
 
         String identities = body(mvc.perform(get("/api/v1/account/oauth/identities")
@@ -276,13 +324,14 @@ class OAuthEndpointsIntegrationTest {
         String startJson = body(mvc.perform(post("/api/v1/auth/oauth/github/start")).andReturn());
         String startUrl = JsonPath.read(startJson, "$.data.authorizeUrl");
         String loginState = startUrl.substring(startUrl.indexOf("state=") + "state=".length());
+        String binding = JsonPath.read(startJson, "$.data.binding");
         String loc = mvc.perform(get("/api/v1/auth/oauth/github/callback")
                 .param("code", "c").param("state", loginState)).andReturn()
                 .getResponse().getHeader("Location");
         String handoff = loc.substring(loc.indexOf("handoff=") + "handoff=".length());
         String tokens = body(mvc.perform(post("/api/v1/auth/oauth/exchange")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"handoff\":\"" + handoff + "\"}")).andReturn());
+                .content(exchangeBody(handoff, binding))).andReturn());
         String bearer = "Bearer " + JsonPath.read(tokens, "$.data.accessToken").toString();
 
         // 再发起绑定
@@ -298,6 +347,8 @@ class OAuthEndpointsIntegrationTest {
         assertThat(callback.getResponse().getHeader("Location"))
                 .contains("/#/profile")
                 .contains("oauthBound=1");
+        // 绑定不再签发握手码：地址里不该出现 handoff
+        assertThat(callback.getResponse().getHeader("Location")).doesNotContain("handoff");
     }
 
     @Test

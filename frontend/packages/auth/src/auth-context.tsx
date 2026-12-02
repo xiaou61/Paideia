@@ -32,8 +32,8 @@ export interface AuthContextValue {
     password: string
     code: string
   }): Promise<void>
-  /** 用第三方回调页给的一次性握手码完成登录（WORK-037）。 */
-  completeOAuth(handoff: string): Promise<void>
+  /** 用第三方回调页给的一次性握手码完成登录（WORK-037）。binding 证明是同一浏览器发起的授权。 */
+  completeOAuth(handoff: string, binding: string): Promise<void>
   logout(): Promise<void>
   /** 供 `createAuthorizedFetch` 使用：用 refresh 换新令牌，成功返回 true。 */
   refreshSession(): Promise<boolean>
@@ -142,7 +142,7 @@ export function AuthProvider({
       refreshSession,
       login: (identifier, password) => signIn(() => api.login(identifier, password)),
       register: (input) => signIn(() => api.register(input)),
-      completeOAuth: (handoff) => signIn(() => api.oauthExchange(handoff)),
+      completeOAuth: (handoff, binding) => signIn(() => api.oauthExchange(handoff, binding)),
       logout: async () => {
         loginAttempt.current += 1
         const refreshToken = tokens.refresh()

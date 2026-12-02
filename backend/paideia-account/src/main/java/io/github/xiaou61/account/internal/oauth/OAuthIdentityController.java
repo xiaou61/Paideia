@@ -80,7 +80,8 @@ class OAuthIdentityController {
                 properties.provider(resolved).clientId(),
                 properties.redirectUri(resolved),
                 state);
-        return ApiResponse.ok(new OAuthController.StartResponse(url));
+        // 绑定不需要握手码，也就不需要发起方绑定：回调直接回设置页刷新即可。
+        return ApiResponse.ok(new OAuthController.StartResponse(url, null));
     }
 
     /**
