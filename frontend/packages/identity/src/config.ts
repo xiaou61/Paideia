@@ -16,6 +16,7 @@ export type NavKey =
   | 'digest'
   | 'progress'
   | 'essay'
+  | 'assistant'
 
 /**
  * 导航与首页入口的推荐顺序（`interview` 与 `digest` 在前）。

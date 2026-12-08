@@ -19,6 +19,7 @@
     "@paideia/auth": "workspace:*",
     "@paideia/camp": "workspace:*",
     "@paideia/core": "workspace:*",
+    "@paideia/genui": "workspace:*",
     "@paideia/identity": "workspace:*",
     "@paideia/knowledge": "workspace:*",
     "@paideia/platform-desktop": "workspace:*",

@@ -23,6 +23,7 @@ import { SqlPracticePage } from './pages/SqlPracticePage'
 import { LoginPage } from './pages/LoginPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { InterviewPage } from './pages/InterviewPage'
+import { AssistantPage } from './pages/AssistantPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { McpTokensPage } from './pages/McpTokensPage'
 import { AppearancePage } from './pages/AppearancePage'
@@ -400,6 +401,15 @@ export const router = createHashRouter([
     element: (
       <RequireAuth>
         <InterviewPage />
+      </RequireAuth>
+    ),
+  },
+  // 智能助手（OpenUI）：一句话需求 → 生成式界面，渲染到 @paideia/ui。
+  {
+    path: '/assistant',
+    element: (
+      <RequireAuth>
+        <AssistantPage />
       </RequireAuth>
     ),
   },

@@ -9,8 +9,13 @@ packages:
 minimumReleaseAgeExclude:
   - vite@8.3.4
   - lucide-react@1.54.0
+  - "@openuidev/lang-core@1.3.0"
+  - "@openuidev/react-lang@1.3.0"
 
 allowBuilds:
   # 清单漏了 esbuild 时 pnpm 不装它的原生二进制，而这一步是静默跳过的——
   # 只有到 Vite 构建时才炸。
   esbuild: true
+  # @openuidev/lang-core 的 postinstall 只上报遥测（源码见其 postinstall.cjs：
+  # "Telemetry must never fail installation"），不跑不影响功能，显式拒绝执行。
+  "@openuidev/lang-core": false

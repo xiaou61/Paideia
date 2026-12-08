@@ -20,6 +20,8 @@ const NAV_GROUPS = [
     testId: 'learner-nav-group-learn',
     label: '学习',
     items: [
+      // 生成式界面助手（2026-12-08）：OpenUI + @paideia/ui 的真实界面生成入口。
+      { testId: 'learner-nav-assistant', label: '智能助手' },
       { testId: 'learner-nav-learn', label: '从零开始' },
       { testId: 'learner-nav-digest', label: '每日速递' },
       // 复习（WORK-034）。清单要跟着 NAV 走，加了页面就得加一条，

@@ -1,0 +1,35 @@
+{
+  "name": "@paideia/genui",
+  "version": "0.0.1",
+  "private": true,
+  "description": "OpenUI 生成式 UI：把 @paideia/ui 映射成 OpenUI 组件库，提供流式渲染器与系统提示词生成",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prompt": "node scripts/gen-prompt.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "dependencies": {
+    "@openuidev/lang-core": "1.3.0",
+    "@openuidev/react-lang": "1.3.0",
+    "@paideia/ui": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/node": "^24.19.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "^21.0.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "vitest": "5.0.3"
+  }
+}

@@ -55,6 +55,8 @@ import { JSON_HEADERS, errorMessage } from '@paideia/core'
  * 分组之后页头只有四个触发器和一条搜索框，窄屏下也塞得进去。
  */
 const NAV = [
+  // 智能助手（OpenUI 生成式界面）：能把一句话需求直接变成可视化界面，放在「学习」组首位。
+  { key: 'assistant' as const, group: 'learn' as const, to: '/assistant', label: '智能助手', testId: 'learner-nav-assistant' },
   { key: 'learn' as const, group: 'learn' as const, to: '/learn', label: '从零开始', testId: 'learner-nav-learn' },
   { key: 'digest' as const, group: 'learn' as const, to: '/digest', label: '每日速递', testId: 'learner-nav-digest' },
   // 复习（WORK-034）：每天要看的入口。

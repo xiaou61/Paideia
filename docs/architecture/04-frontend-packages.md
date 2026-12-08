@@ -6,7 +6,7 @@
 
 # 前端包依赖
 
-由 `frontend/` 的 17 个 workspace 包生成（`packages/*` 是库，`apps/*` 是可运行端）。
+由 `frontend/` 的 18 个 workspace 包生成（`packages/*` 是库，`apps/*` 是可运行端）。
 只画**包之间**的依赖，外部依赖（React、Vite 等）不画。箭头方向是**依赖方 → 被依赖方**。
 
 ```mermaid
@@ -16,6 +16,7 @@ flowchart TB
     auth["auth"]
     camp["camp"]
     core["core"]
+    genui["genui"]
     identity["identity"]
     knowledge["knowledge"]
     patterns["patterns"]
@@ -38,6 +39,7 @@ flowchart TB
   auth --> ui
   camp --> core
   camp --> ui
+  genui --> ui
   identity --> core
   knowledge --> core
   knowledge --> ui
@@ -56,6 +58,7 @@ flowchart TB
   app --> auth
   app --> camp
   app --> core
+  app --> genui
   app --> identity
   app --> knowledge
   app --> platform_desktop
@@ -77,6 +80,7 @@ flowchart TB
 | `@paideia/auth` | `packages` | `@paideia/core`、`@paideia/ui` |
 | `@paideia/camp` | `packages` | `@paideia/core`、`@paideia/ui` |
 | `@paideia/core` | `packages` | （无） |
+| `@paideia/genui` | `packages` | `@paideia/ui` |
 | `@paideia/identity` | `packages` | `@paideia/core` |
 | `@paideia/knowledge` | `packages` | `@paideia/core`、`@paideia/ui` |
 | `@paideia/patterns` | `packages` | `@paideia/ui` |
@@ -86,7 +90,7 @@ flowchart TB
 | `@paideia/sql-workbench` | `packages` | `@paideia/ui` |
 | `@paideia/ui` | `packages` | （无） |
 | `@paideia/admin` | `apps` | `@paideia/auth`、`@paideia/core`、`@paideia/knowledge`、`@paideia/patterns`、`@paideia/platform-web`、`@paideia/ui` |
-| `@paideia/app` | `apps` | `@paideia/assistant`、`@paideia/auth`、`@paideia/camp`、`@paideia/core`、`@paideia/identity`、`@paideia/knowledge`、`@paideia/platform-desktop`、`@paideia/platform-web`、`@paideia/resume`、`@paideia/sql-workbench`、`@paideia/ui` |
+| `@paideia/app` | `apps` | `@paideia/assistant`、`@paideia/auth`、`@paideia/camp`、`@paideia/core`、`@paideia/genui`、`@paideia/identity`、`@paideia/knowledge`、`@paideia/platform-desktop`、`@paideia/platform-web`、`@paideia/resume`、`@paideia/sql-workbench`、`@paideia/ui` |
 | `@paideia/desktop` | `apps` | （无） |
 | `@paideia/public` | `apps` | `@paideia/ui` |
 | `@paideia/ui-kit` | `apps` | `@paideia/patterns`、`@paideia/platform-web`、`@paideia/ui` |

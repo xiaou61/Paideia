@@ -32,7 +32,16 @@ public enum Harness {
     /** 编程课导师（WORK-020）：先要思路、分级提示、默认不给完整答案。 */
     TUTOR("tutor"),
     /** 学习规划（WORK-053）：看着学习记录快照先反问、再给具体建议；只能建议，不能替用户写。 */
-    PLANNER("planner");
+    PLANNER("planner"),
+
+    /**
+     * 生成式界面（OpenUI）：把用户的一句话需求直接变成一段界面描述（OpenUI Lang），
+     * 由前端用 {@code @paideia/ui} 渲染成真实组件。
+     *
+     * <p><b>工具集为空</b>：这一套行为只做"需求 → 界面程序"的翻译，不需要读库、不调用任何工具，
+     * 否则会在一次调用里混入工具调用，拖慢首字并增加歧义。
+     */
+    GENUI("genui");
 
     private final String key;
 

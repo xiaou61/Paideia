@@ -32,6 +32,7 @@ public final class HarnessPrompts {
             case REVIEW -> ReviewPrompt.system();
             case TUTOR -> TutorPrompt.system();
             case PLANNER -> PlannerPrompt.system();
+            case GENUI -> GenUiPrompt.system();
         };
     }
 
@@ -51,6 +52,7 @@ public final class HarnessPrompts {
             case REVIEW -> ReviewPrompt.VERSION;
             case TUTOR -> TutorPrompt.version();
             case PLANNER -> PlannerPrompt.version();
+            case GENUI -> GenUiPrompt.version();
         };
     }
 }

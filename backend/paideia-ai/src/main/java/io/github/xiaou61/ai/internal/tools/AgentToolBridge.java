@@ -96,6 +96,8 @@ public class AgentToolBridge {
             // 规划场景只多一个 planner 组（生成类工具，仍然只读：产出草稿、不落库）。
             // 学习记录快照由页面经 page-context 送进来，不靠工具去查。
             case PLANNER -> Set.of("knowledge", "learning", "assessment", "assistant", "planner");
+            // 生成式界面：只把需求翻译成界面程序，不读库、不调工具。
+            case GENUI -> Set.of();
         };
     }
 
