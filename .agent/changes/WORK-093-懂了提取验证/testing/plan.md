@@ -7,13 +7,13 @@ status: verified
 
 ## 范围
 
-- 后端：迁移三件守卫、`SelfAssessmentCheckPickerTest`（纯函数）、注销级联（`AccountDeletionCascadeIntegrationTest`）、`ApiContractTest`/`ApiSurfaceTest`（新端点必须声明访问级别）。
+- 后端：迁移三件守卫、`SelfAssessmentCheckPickerTest`（纯函数）、`SelfAssessmentCheckIntegrationTest`（真库走两个端点：答错/答对/冷却/无题/身份对不上/响应不含答案）、注销级联（`AccountDeletionCascadeIntegrationTest`）、`ApiContractTest`/`ApiSurfaceTest`（新端点必须声明访问级别）。
 - 前端：typecheck、生产构建、两个 e2e 文件（新 spec + 被改动行为的 `knowledge.spec.ts`）。
 
 ## 命令
 
 - `scripts/test-db.sh mvn -B -T 1C -pl '!paideia-app' test`
-- `scripts/test-db.sh mvn -B -pl paideia-app -am -Dtest=ModularityTest,MigrationVersionFormatTest,MigrationChecksumTest,MigrationSeedOverlapTest,ApiSurfaceTest,ApiContractTest,AuthorizationIsolationTest,AccountDeletionCascadeIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`
+- `scripts/test-db.sh mvn -B -pl paideia-app -am -Dtest=ModularityTest,MigrationVersionFormatTest,MigrationChecksumTest,MigrationSeedOverlapTest,ApiSurfaceTest,ApiContractTest,AuthorizationIsolationTest,SelfAssessmentCheckIntegrationTest,AccountDeletionCascadeIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`
 - `pnpm --filter @paideia/app typecheck`
 - `pnpm --filter @paideia/app build`
 - `E2E_CHANNEL=chrome PAIDEIA_BACKEND_PORT=8083 PAIDEIA_APP_PORT=5185 scripts/test-db.sh pnpm --filter @paideia/app test:e2e e2e/self-assessment-check.spec.ts e2e/knowledge.spec.ts`
@@ -40,6 +40,9 @@ status: verified
 - e2e：第一次 **2 红**（`POST …/self-assessment/check` 404，根因是 jar 还是 11-30 的旧产物）→ 重新打包后
   **13 passed（1.6 分钟）**：`knowledge.spec.ts` 12 条 + `self-assessment-check.spec.ts` 1 条。
 - 结构图：`gen-arch-diagram.mjs --check` 8 项全绿；`check-diagrams.mjs` 14 个 mermaid 图块全部可解析。
+- 补测（补 AC-004 的缺口）：新增 `SelfAssessmentCheckIntegrationTest` **6 条 0 失败**；与守卫三件、迁移三件、注销级联同跑
+  **45 条 0 失败**（BUILD SUCCESS）。它钉住了 e2e 断言不到的那条分支：答错后标记仍是 `understood`、
+  `reviewScheduled=true`、`learning_progress.review_due_at` 落在明天、账本 `correct=0`，且两张账本 `fingerprint` 一致。
 - **未覆盖**：出题请求失败（`startCheck.isError`）那条新提示没有 e2e——它要靠接口打桩才能稳定复现，本轮只做了人工读码。
 
 ## 不做的事

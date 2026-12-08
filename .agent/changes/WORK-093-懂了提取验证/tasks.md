@@ -40,3 +40,14 @@ approver_role: CTO
 
 - 重新生成 `docs/architecture/05-database-tables.md`（80 张表）与 `06-api-surface.md`（238 个端点），并把 `docs/architecture/README.md` 的计数改成 79→80、236→238。
 - 验证：`node scripts/gen-arch-diagram.mjs --check` 8 项全绿、`node scripts/check-diagrams.mjs` 14 个图块可解析。
+
+## TASK-006 | done | 补 AC-004 的集成测试
+
+- 对应：AC-002、AC-003、AC-004、AC-005
+- 新建：`backend/paideia-app/src/test/java/io/github/xiaou61/SelfAssessmentCheckIntegrationTest.java`（6 条）
+- 为什么补：e2e 只断言了「作答后 `level` 是 understood」，没有强制答错，`reviewScheduled` 与
+  `learning_progress.review_due_at` 一直没人断言——AC-004 的「答错→排进复习」那条分支等于没验。
+- 钉死三条：答错不覆盖标记但排进明天复习（并验 `ensureRow` 对「从没点过练习的人」确实补了行）；
+  答对不排复习；出题不落标记、题目身份对不上时整笔回滚不留半截状态。
+- 顺带补上：两张账本 `fingerprint` 一致（join 断言）、出题响应不含答案、原有 `PUT` 直接标记仍可用。
+- 验证：`cd backend && ../scripts/test-db.sh mvn -B -pl paideia-app -am -Dtest=ModularityTest,MigrationVersionFormatTest,MigrationChecksumTest,MigrationSeedOverlapTest,ApiSurfaceTest,ApiContractTest,AuthorizationIsolationTest,SelfAssessmentCheckIntegrationTest,AccountDeletionCascadeIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`

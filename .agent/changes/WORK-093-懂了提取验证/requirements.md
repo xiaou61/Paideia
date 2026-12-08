@@ -52,12 +52,22 @@ approver_role: CTO
 
 ## 验收标准
 
-- [ ] AC-001 迁移新增 `self_assessment_checks`，只建结构、不插业务数据；迁移三件守卫通过。
-- [ ] AC-002 点「懂了」先出题，作答后才落标记；判分与掌握度复用 `QuestionAttemptService`，账本与 `question_attempts` 同一 `fingerprint`。
-- [ ] AC-003 冷却期内或条目没有自带题时不弹题，直接落标记（行为与上线前一致）。
-- [ ] AC-004 答错不覆盖标记，`level` 仍为 `understood`，且条目被排进复习。
-- [ ] AC-005 出题响应不含答案；注销账号时该表数据被删除（守卫测试真种一行）。
-- [ ] AC-006 后端切片测试 + 前端 typecheck/build + 两个 e2e 文件通过。
+- [x] AC-001 迁移新增 `self_assessment_checks`，只建结构、不插业务数据；迁移三件守卫通过。
+- [x] AC-002 点「懂了」先出题，作答后才落标记；判分与掌握度复用 `QuestionAttemptService`，账本与 `question_attempts` 同一 `fingerprint`。
+- [x] AC-003 冷却期内或条目没有自带题时不弹题，直接落标记（行为与上线前一致）。
+- [x] AC-004 答错不覆盖标记，`level` 仍为 `understood`，且条目被排进复习。
+- [x] AC-005 出题响应不含答案；注销账号时该表数据被删除（守卫测试真种一行）。
+- [x] AC-006 后端切片测试 + 前端 typecheck/build + 两个 e2e 文件通过。
+
+## 验收证据（2026-12-08 实测）
+
+- AC-001：`MigrationVersionFormatTest`/`MigrationChecksumTest`/`MigrationSeedOverlapTest` 全绿；迁移文件里只有 `CREATE TABLE`，没有 `INSERT`。
+- AC-002：`SelfAssessmentCheckIntegrationTest` 断言「出题后、作答前」标记表与验证账本都是空的，作答后才各有一行；两张账本用 join 断言 `fingerprint` 相等。
+- AC-003：同上的集成测试覆盖 `reason=cooldown`（7 天内再验）与 `reason=no_question`（条目没有 quiz 围栏）两种跳过，且都不落标记；原有 `PUT …/self-assessment` 直接标记仍返回 200。
+- AC-004：集成测试强制答错——`level` 仍是 `understood`、`reviewScheduled=true`、`self_assessment_checks.correct=0`、`learning_progress.review_due_at` 落在明天（并验 `ensureRow` 给「从没点过练习的用户」补了行）。
+- AC-005：出题响应 `doesNotContain("answerIndex")`；`AccountDeletionCascadeIntegrationTest` 真种一行 `self_assessment_checks` 并断言注销后被删（4 条 0 失败）。
+- AC-006：后端 `!paideia-app` 内环 + 守卫/集成 45 条 0 失败；前端 `typecheck` exit 0、`build` exit 0；e2e 两个文件 **13 passed**。
+- 仍然没验的只有一条：出题请求失败（`startCheck.isError`）那条新提示没有 e2e（要接口打桩才能稳定复现）。
 
 ## 待确认问题
 
