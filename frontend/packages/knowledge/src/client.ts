@@ -8,6 +8,9 @@ import type {
   EntryDetail,
   EntrySummary,
   PageResult,
+  SelfAssessmentCheck,
+  SelfAssessmentCheckAnswer,
+  SelfAssessmentCheckResult,
   SelfAssessmentLevel,
 } from './types'
 
@@ -66,6 +69,18 @@ export interface KnowledgeApi {
   clearSelfAssessment(entryId: number): Promise<null>
   /** 我标记过的条目。**只可能是自己的**。 */
   myAssessments(level?: SelfAssessmentLevel): Promise<AssessedItem[]>
+  /**
+   * 「懂了」提取验证：出一道题（WORK-093）。
+   *
+   * <p>`skipped=true`（冷却期内或条目没有自带题）时前端直接落标记，不再弹题。
+   * 响应体里没有答案——判定在服务端。
+   */
+  checkSelfAssessment(entryId: number, force?: boolean): Promise<SelfAssessmentCheck>
+  /** 提交验证答案：判分、记账、落标记一次做完（不拆成两次请求，中间失败会留下半截状态）。 */
+  answerSelfAssessmentCheck(
+    entryId: number,
+    input: SelfAssessmentCheckAnswer,
+  ): Promise<SelfAssessmentCheckResult>
   /** 代码执行能力与今日用量（WORK-015）。不可用时 `ready=false`，界面据此不显示「运行」。 */
   sandboxStatus(): Promise<SandboxStatus>
   /** 执行一次练习代码。**服务端只回实际输出，判定在客户端**。 */
@@ -308,6 +323,18 @@ export function createKnowledgeApi(client: ApiClient): KnowledgeApi {
     myAssessments: (level) =>
       client.requestEnvelope<AssessedItem[]>(
         `/api/v1/knowledge/self-assessments${level === undefined ? '' : `?level=${level}`}`,
+      ),
+
+    checkSelfAssessment: (entryId, force = false) =>
+      client.requestEnvelope<SelfAssessmentCheck>(
+        `/api/v1/knowledge/entries/${entryId}/self-assessment/check${force ? '?force=true' : ''}`,
+        { method: 'POST' },
+      ),
+
+    answerSelfAssessmentCheck: (entryId, input) =>
+      client.requestEnvelope<SelfAssessmentCheckResult>(
+        `/api/v1/knowledge/entries/${entryId}/self-assessment/check/answer`,
+        { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(input) },
       ),
 
     sandboxStatus: () => client.requestEnvelope<SandboxStatus>('/api/v1/sandbox/status'),

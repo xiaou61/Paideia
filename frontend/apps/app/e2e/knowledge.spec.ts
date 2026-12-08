@@ -261,6 +261,14 @@ test('自评标记刷新后仍在，并出现在「我标记过的内容」里',
   }
 
   await understood.click()
+  // WORK-093 起点「懂了」可能先弹一道验证题：作答后才落标记；没有自带题或冷却期内则直接落
+  const checkDialog = page.getByTestId('self-assessment-check-dialog')
+  await checkDialog.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => undefined)
+  if (await checkDialog.isVisible()) {
+    await page.getByTestId('self-assessment-check-option-0').click()
+    await expect(page.getByTestId('self-assessment-check-result')).toBeVisible()
+    await page.getByTestId('self-assessment-check-close').click()
+  }
   await expect(understood).toHaveAttribute('aria-pressed', 'true')
 
   // 刷新后仍在——这条才证明标记真的落库了，而不是只存在内存里

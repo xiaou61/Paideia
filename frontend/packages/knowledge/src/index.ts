@@ -159,5 +159,8 @@ export type {
   EntryRef,
   EntrySummary,
   PageResult,
+  SelfAssessmentCheck,
+  SelfAssessmentCheckAnswer,
+  SelfAssessmentCheckResult,
   SelfAssessmentLevel,
 } from './types'

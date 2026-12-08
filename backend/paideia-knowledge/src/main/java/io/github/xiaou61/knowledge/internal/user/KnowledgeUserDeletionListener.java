@@ -21,6 +21,8 @@ class KnowledgeUserDeletionListener {
 
     private static final String[][] USER_TABLES = {
             {"knowledge_self_assessments", "user_id"},
+            // 「懂了」提取验证账本（WORK-093）：自评与实测的配对样本，没有外键，注销必须显式删
+            {"self_assessment_checks", "user_id"},
             // 学习记录（WORK-020）：外键只指向 entry_id，注销不会级联到它
             {"learning_progress", "user_id"},
             // 浏览记录（WORK-021）：同上，外键只指向 entry_id

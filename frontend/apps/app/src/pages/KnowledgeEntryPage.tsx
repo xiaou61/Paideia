@@ -12,6 +12,10 @@ import {
   stripDuplicateTitle,
 } from '@paideia/knowledge'
 import type { EntryRef, SelfAssessmentLevel } from '@paideia/knowledge'
+import type {
+  SelfAssessmentCheck,
+  SelfAssessmentCheckResult,
+} from '@paideia/knowledge'
 import {
   Alert,
   AlertTitle,
@@ -360,6 +364,60 @@ export function KnowledgeEntryPage() {
     },
   })
 
+  // 「懂了」提取验证（WORK-093）：点了「懂了」先出一道这条内容自带的题，作答后才落标记。
+  // 只验 understood：「还不懂」已经承认不会，验证没有信息量，只是摩擦。
+  const [check, setCheck] = useState<SelfAssessmentCheck | null>(null)
+  const [checkChoice, setCheckChoice] = useState<number | null>(null)
+  const [checkResult, setCheckResult] = useState<SelfAssessmentCheckResult | null>(null)
+  const checkStartedAt = useRef(0)
+
+  const startCheck = useMutation({
+    mutationFn: () => knowledge.checkSelfAssessment(entryId),
+    onSuccess: (view) => {
+      if (view.skipped) {
+        // 冷却期内或这条没有自带题：不出题，直接落标记——行为与验证上线前完全一致
+        assess.mutate('understood')
+        return
+      }
+      setCheckChoice(null)
+      setCheckResult(null)
+      setCheck(view)
+      checkStartedAt.current = Date.now()
+    },
+  })
+
+  const submitCheck = useMutation({
+    mutationFn: (choice: number) =>
+      knowledge.answerSelfAssessmentCheck(entryId, {
+        blockKey: check?.blockKey ?? '',
+        questionKey: check?.questionKey ?? '',
+        choice,
+        latencyMs: Date.now() - checkStartedAt.current,
+      }),
+    onSuccess: async (result) => {
+      setCheckResult(result)
+      await queryClient.invalidateQueries({ queryKey: ['knowledge-entry', entryId] })
+      await queryClient.invalidateQueries({ queryKey: ['my-assessments'] })
+      // 这次作答也进了学习记录：进度与"上次选的答案"都要跟着刷新
+      await queryClient.invalidateQueries({ queryKey: ['learning-entry', entryId] })
+      await queryClient.invalidateQueries({ queryKey: ['learning-answers', entryId] })
+    },
+  })
+
+  const handleAssess = (next: SelfAssessmentLevel | null) => {
+    if (next === 'understood') {
+      startCheck.mutate()
+      return
+    }
+    assess.mutate(next)
+  }
+
+  const closeCheck = () => {
+    setCheck(null)
+    setCheckChoice(null)
+    setCheckResult(null)
+  }
+
   return (
     <AppShell title="Paideia" actions={<LearnerHeader />} wide>
       {/*
@@ -396,8 +454,8 @@ export function KnowledgeEntryPage() {
             <SelfAssessmentButtons
               variant="bar"
               current={entry.data.selfAssessment}
-              disabled={assess.isPending}
-              onChange={(next) => assess.mutate(next)}
+              disabled={assess.isPending || startCheck.isPending || submitCheck.isPending}
+              onChange={handleAssess}
             />
           </div>
         </div>
@@ -694,9 +752,21 @@ export function KnowledgeEntryPage() {
             <div className="mt-10">
               <SelfAssessmentButtons
                 current={entry.data.selfAssessment}
-                disabled={assess.isPending}
-                onChange={(next) => assess.mutate(next)}
+                disabled={assess.isPending || startCheck.isPending || submitCheck.isPending}
+                onChange={handleAssess}
               />
+              {/*
+                出题请求失败时不能装作没事：按钮点了没反应，用户只会以为页面坏了。
+                也不在这里偷偷落标记——绕过验证直接记「懂了」，这个功能就白做了。
+              */}
+              {startCheck.isError ? (
+                <p
+                  className="text-destructive mt-2 text-xs"
+                  data-testid="self-assessment-check-start-error"
+                >
+                  {errorMessage(startCheck.error)}（「懂了」没有记上，请重试）
+                </p>
+              ) : null}
             </div>
               </>
             )}
@@ -782,6 +852,78 @@ export function KnowledgeEntryPage() {
                 <p className="text-muted-foreground text-sm leading-6" data-testid="entry-quiz-explain">
                   {quizChoice === aiQuiz.data.answer ? '答对了。' : '不对。'} {aiQuiz.data.explain}
                 </p>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/*
+        「懂了」提取验证（WORK-093）。题来自这条内容本身，不是 AI 现场出的：
+        判分、掌握度、复习调度全部复用既有实现，这里只负责把题面摆出来、把答案送回去。
+      */}
+      <Dialog
+        open={check !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeCheck()
+          }
+        }}
+      >
+        <DialogContent data-testid="self-assessment-check-dialog">
+          <DialogHeader>
+            <DialogTitle>懂了？先做一道题</DialogTitle>
+          </DialogHeader>
+          {check === null ? null : (
+            <div className="space-y-3">
+              <p className="text-muted-foreground text-xs">
+                答完才记「懂了」。答错不会改掉你的标记，只会把这条排进复习。
+              </p>
+              <p className="text-sm font-medium" data-testid="self-assessment-check-question">
+                {check.stem}
+              </p>
+              <div className="grid gap-1.5">
+                {check.options.map((option, index) => (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={submitCheck.isPending || checkResult !== null}
+                    data-testid={`self-assessment-check-option-${index}`}
+                    onClick={() => {
+                      setCheckChoice(index)
+                      submitCheck.mutate(index)
+                    }}
+                    className={`min-h-11 rounded-md border px-3 py-2 text-left text-sm transition-colors ${
+                      checkChoice === index
+                        ? 'border-foreground bg-muted'
+                        : 'border-border bg-background hover:bg-muted'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+              {submitCheck.isError ? (
+                <p className="text-destructive text-sm" data-testid="self-assessment-check-error">
+                  {errorMessage(submitCheck.error)}
+                </p>
+              ) : null}
+              {checkResult === null ? null : (
+                <div className="space-y-2" data-testid="self-assessment-check-result">
+                  <p className="text-sm">
+                    {checkResult.correct
+                      ? '答对了，已记下「懂了」。'
+                      : '这题没答对。你的标记仍然是「懂了」，但这条已经排进复习。'}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-testid="self-assessment-check-close"
+                    onClick={closeCheck}
+                  >
+                    知道了
+                  </Button>
+                </div>
               )}
             </div>
           )}

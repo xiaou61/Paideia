@@ -61,6 +61,39 @@ export interface AssessedItem {
   updatedAt: string
 }
 
+/**
+ * 「懂了」提取验证的一道题（WORK-093）。
+ *
+ * <p>**没有答案字段**：判定在服务端，前端只负责把选项点出去。
+ * `skipped` 为 true 时其余字段为空，`reason` 说明为什么不出题（冷却期内 / 条目没有自带题）。
+ */
+export interface SelfAssessmentCheck {
+  skipped: boolean
+  reason: 'cooldown' | 'no_question' | null
+  blockKey: string | null
+  questionKey: string | null
+  stem: string | null
+  options: string[]
+  source: string | null
+}
+
+/** 提交验证答案。题目身份必须与出题时一致，服务端会按正文重新解析。 */
+export interface SelfAssessmentCheckAnswer {
+  blockKey: string
+  questionKey: string
+  choice: number
+  latencyMs: number
+}
+
+export interface SelfAssessmentCheckResult {
+  correct: boolean
+  fingerprint: string
+  /** 最终落库的标记。答错也不改用户的标记，所以目前只会是 understood。 */
+  level: SelfAssessmentLevel
+  /** 这次答错已把条目排进复习队列。 */
+  reviewScheduled: boolean
+}
+
 export interface EntryDetail {
   id: number
   title: string

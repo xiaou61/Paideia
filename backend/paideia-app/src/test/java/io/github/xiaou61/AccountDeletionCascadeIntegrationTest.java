@@ -90,6 +90,8 @@ class AccountDeletionCascadeIntegrationTest {
             {"mcp_access_tokens", "user_id"},
             // 知识库自评（"我对哪些条目懂／不懂"）：本项目第一张用户私有业务数据表
             {"knowledge_self_assessments", "user_id"},
+            // 「懂了」提取验证账本（WORK-093）：自评与实测的配对样本，没有外键，注销必须一并删
+            {"self_assessment_checks", "user_id"},
             // 学习记录与浏览记录（WORK-020 / WORK-021）：外键都只指向 entry_id，不靠级联
             {"learning_progress", "user_id"},
             {"knowledge_entry_views", "user_id"},
@@ -380,6 +382,14 @@ class AccountDeletionCascadeIntegrationTest {
                         (user_id, entry_id, block_key, question_key, fingerprint,
                          choice_index, correct, latency_ms, judged_by, created_at)
                     VALUES (?, ?, 'quiz-1', 'quiz-1#0', REPEAT('a', 64), 0, 1, 1000, 'server', UTC_TIMESTAMP(3))
+                    """, owner, entryId);
+            // 「懂了」提取验证账本（WORK-093）：同样必须真种一行，否则新断言只会命中空表
+            jdbcTemplate.update("""
+                    INSERT INTO self_assessment_checks
+                        (user_id, entry_id, level_at_check, block_key, question_key, fingerprint,
+                         source, correct, latency_ms, judged_by, created_at)
+                    VALUES (?, ?, 'understood', 'quiz-1', 'quiz-1#0', REPEAT('a', 64),
+                            'embedded', 1, 1000, 'server', UTC_TIMESTAMP(3))
                     """, owner, entryId);
             var conceptIds = jdbcTemplate.queryForList(
                     "SELECT id FROM knowledge_concepts LIMIT 1", Long.class);

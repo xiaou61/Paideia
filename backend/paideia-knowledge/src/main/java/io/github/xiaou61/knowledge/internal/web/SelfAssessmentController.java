@@ -1,15 +1,18 @@
 package io.github.xiaou61.knowledge.internal.web;
 
 import io.github.xiaou61.knowledge.internal.assessment.SelfAssessmentService;
+import io.github.xiaou61.knowledge.internal.assessment.SelfAssessmentCheckService;
 import io.github.xiaou61.platform.ApiAccess;
 import io.github.xiaou61.platform.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,9 +32,12 @@ import org.springframework.web.bind.annotation.RestController;
 class SelfAssessmentController {
 
     private final SelfAssessmentService selfAssessmentService;
+    private final SelfAssessmentCheckService selfAssessmentCheckService;
 
-    SelfAssessmentController(SelfAssessmentService selfAssessmentService) {
+    SelfAssessmentController(SelfAssessmentService selfAssessmentService,
+                              SelfAssessmentCheckService selfAssessmentCheckService) {
         this.selfAssessmentService = selfAssessmentService;
+        this.selfAssessmentCheckService = selfAssessmentCheckService;
     }
 
     @PutMapping("/entries/{id}/self-assessment")
@@ -55,5 +61,38 @@ class SelfAssessmentController {
     }
 
     record MarkRequest(@NotBlank @Size(max = 16) String level) {
+    }
+
+    /**
+     * 「懂了」提取验证：出一道题（WORK-093）。
+     *
+     * <p>响应体里**没有答案**。冷却期内或条目没有自带题时返回 {@code skipped}，
+     * 前端据此直接落标记，不再弹题。
+     */
+    @PostMapping("/entries/{id}/self-assessment/check")
+    ApiResponse<SelfAssessmentCheckService.CheckView> check(
+            @PathVariable("id") long id,
+            @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        return ApiResponse.ok(selfAssessmentCheckService.check(CurrentUserId.require(), id, force));
+    }
+
+    /**
+     * 提交验证答案：判分、记账、落标记一次做完。
+     *
+     * <p>不拆成「前端先调 attempts 再调标记」：那样两处都可能写账本，
+     * 中间失败还会留下「判了分但没标记」的状态。
+     */
+    @PostMapping("/entries/{id}/self-assessment/check/answer")
+    ApiResponse<SelfAssessmentCheckService.AnswerResult> answer(
+            @PathVariable("id") long id, @Valid @RequestBody AnswerRequest body) {
+        return ApiResponse.ok(selfAssessmentCheckService.answer(CurrentUserId.require(), id,
+                new SelfAssessmentCheckService.AnswerCommand(body.blockKey(), body.questionKey(),
+                        body.choice(), body.latencyMs())));
+    }
+
+    record AnswerRequest(@NotBlank @Size(max = 64) String blockKey,
+                         @NotBlank @Size(max = 128) String questionKey,
+                         @Min(0) int choice,
+                         @Min(0) int latencyMs) {
     }
 }
