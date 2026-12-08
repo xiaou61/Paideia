@@ -6,7 +6,7 @@
 
 # API 端点清单
 
-由后端 56 个 Controller 生成：**236 个端点**，分布在 9 个模块。
+由后端 56 个 Controller 生成：**238 个端点**，分布在 9 个模块。
 
 这是**结构性的清单**，不是手写文档——端点加一个这里就多一行，
 所以它不会像手写的接口文档那样过期。真正的授权规则在 `SecurityConfiguration`，
@@ -41,7 +41,7 @@
 | `paideia-knowledge` | `/api/v1/knowledge` | `EntryViewController` | 登录即可 | 1 |
 | `paideia-knowledge` | `/api/v1/knowledge` | `KnowledgeFileController` | 登录即可 | 2 |
 | `paideia-knowledge` | `/api/v1/knowledge` | `KnowledgeReadController` | 登录即可 | 5 |
-| `paideia-knowledge` | `/api/v1/knowledge` | `SelfAssessmentController` | 登录即可 | 3 |
+| `paideia-knowledge` | `/api/v1/knowledge` | `SelfAssessmentController` | 登录即可 | 5 |
 | `paideia-knowledge` | `/api/v1/knowledge/admin` | `KnowledgeAdminController` | 仅管理员 | 20 |
 | `paideia-knowledge` | `/api/v1/learn` | `LearnTrackController` | 登录即可 | 2 |
 | `paideia-knowledge` | `/api/v1/learning` | `LearningController` | 登录即可 | 10 |
@@ -76,7 +76,7 @@
 | 方法 | 数量 |
 | --- | --- |
 | `GET` | 109 |
-| `POST` | 86 |
+| `POST` | 88 |
 | `DELETE` | 21 |
 | `PUT` | 17 |
 | `PATCH` | 3 |

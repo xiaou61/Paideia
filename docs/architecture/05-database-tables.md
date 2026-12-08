@@ -6,8 +6,8 @@
 
 # 数据库表
 
-由 `backend/paideia-app/src/main/resources/db/migration/` 的 67 个迁移生成：
-共 **79 张表**，其中只有 **16 条外键**。
+由 `backend/paideia-app/src/main/resources/db/migration/` 的 68 个迁移生成：
+共 **80 张表**，其中只有 **16 条外键**。
 
 外键少是**刻意的**，不是遗漏：跨模块的关联（比如 `ai_memories_structured.user_id` → `users.id`）
 由应用层保证，不交给数据库。所以下面这张图只画**有真实外键约束**的关系，
@@ -124,6 +124,7 @@ flowchart LR
 | `resume_proposals` | `V15__create_resume_tables` | （无） |
 | `resume_versions` | `V15__create_resume_tables` | （无） |
 | `review_sessions` | `V20261023120000__create_review_sessions` | （无） |
+| `self_assessment_checks` | `V20261208170500__create_self_assessment_checks` | （无） |
 | `sql_dataset_reports` | `V20261023110000__create_sql_dataset_tables` | （无） |
 | `sql_datasets` | `V20261023110000__create_sql_dataset_tables` | （无） |
 | `user_home_layout` | `V20261125100000__create_user_home_layout` | （无） |

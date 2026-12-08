@@ -278,6 +278,9 @@ git branch -d <分支>                       # 合并后 -d 安全；未合并�
 - **`pnpm -r test:e2e` 会把桌面端也跑起来**，而它的验收需要已构建的 Tauri 产物（`pnpm --filter @paideia/desktop smoke`，走 WebView2 调试端口，不是 Playwright）。用 `pnpm test:e2e:all`（已排除桌面端）。
 - **管道会吃掉退出码**：`cmd | head` 的退出码是 `head` 的；判断成败不要走管道，或显式取 `${PIPESTATUS[0]}`。
 - **写断言前先读数据**：写 e2e 断言时凭印象假设种子内容，连错两次（条目只有一个标题所以没有目录、种子里的已发布条目各占一个分类所以没有上下篇），每次都要完整跑一轮 e2e 才发现。读一次文件比跑两轮便宜得多。
+- **改完后端跑 e2e 前必须重新打包 jar**：e2e 拉起的后端不是 `spring-boot:run`，而是 `java -jar paideia-app/target/paideia-app-0.0.1-SNAPSHOT.jar`（`frontend/apps/app/playwright.config.ts:6-8` 写了这条前置）。2026-12-08 实测：加了新端点直接跑 e2e，`POST …/self-assessment/check` 返回 **404**、两条用例红；`cd backend && mvn -B -DskipTests package`（**54 秒**）后同一批 **13 条全绿（1.6 分钟）**。症状是"新端点 404 / 新表不存在"，不是代码写错。
+- **改完已跟踪文件先看 `git diff --stat` 有没有虚高**：本仓库 index 存 LF（`.gitattributes` 只钉 `*.sh` 与 `deploy/ops/*.conf`，`core.autocrlf` 未设），用补丁/整file写入工具改完后整份文件会变成 CRLF。2026-12-08 实测 9 个文件从真实的 **258 行**虚高到 **2362 行**。修法：`sed -i 's/\r$//' <file>`，用 `grep -c $'\r' <file>` 确认为 0，再看 stat 是否收敛；新建文件同样要确认是 LF。
+- **表或端点变了不要手改 `docs/architecture/05-database-tables.md` / `06-api-surface.md`**：它们由 `node scripts/gen-arch-diagram.mjs` 生成。改完代码跑一次重新生成，再按 `node scripts/gen-arch-diagram.mjs --check` 的提示改 `docs/architecture/README.md` 里的计数，最后 `node scripts/check-diagrams.mjs`。2026-12-08 实测：新增 1 张表 + 2 个端点 → 68 个迁移 / 80 张表 / 238 个端点，README 计数 79→80、236→238。
 
 ## 提交节奏的理由
 
