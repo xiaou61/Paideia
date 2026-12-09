@@ -46,7 +46,7 @@
       AWS SDK v2（对象存储用）。与 flyway 同一做法：版本写在属性里、由 BOM 统一解析，
       子模块只依赖 artifactId。它比 Boot BOM 里的任何东西都独立，所以必须自己管版本。
     -->
-    <awssdk.version>2.31.0</awssdk.version>
+    <awssdk.version>2.60.2</awssdk.version>
     <!--
       PDFBox（WORK-018 简历识别用）。同样是"项目自带属性 + 子模块只写 artifactId"：
       它不在 Boot BOM 里，且 3.x 与 2.x 是**不兼容的大版本**（`PDDocument.load` 换成了
