@@ -65,6 +65,15 @@
       渲染成 HTML 时默认转义原始 HTML，正好是"不可信文本"该走的路径。
     -->
     <commonmark.version>0.33.0</commonmark.version>
+    <!--
+      OTel incubator 对齐（2026-12-09 部署踩坑）：Spring Boot 4.2.0 的 otel starter 把
+      api/sdk 抬到 1.68.0，但其传递进来的 opentelemetry-instrumentation-api:2.27.0 仍依赖老的
+      opentelemetry-api-incubator:1.61.0-alpha；SDK 1.68 的 SdkConfigProvider 会调用 incubator 的
+      DeclarativeConfigProperties，而 1.61.0-alpha 里的该类引用了 api 1.68 已不存在的
+      io.opentelemetry.api.internal.ConfigUtil，启动即 NoClassDefFoundError。把 incubator 钉到
+      1.68.0-alpha，与 api/sdk 同版即可消除。
+    -->
+    <opentelemetry-api-incubator.version>1.68.0-alpha</opentelemetry-api-incubator.version>
   </properties>
 
   <dependencyManagement>
@@ -83,6 +92,12 @@
         <version>${spring-modulith.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <!-- 见 properties 里的说明：对齐 Boot 4.2.0 引入的 OTel 1.68.0 与老 incubator 的版本错配 -->
+      <dependency>
+        <groupId>io.opentelemetry</groupId>
+        <artifactId>opentelemetry-api-incubator</artifactId>
+        <version>${opentelemetry-api-incubator.version}</version>
       </dependency>
       <dependency>
         <groupId>org.commonmark</groupId>
