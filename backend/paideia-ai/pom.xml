@@ -21,8 +21,8 @@
     第一个真实的跨模块调用，也是 KNOWLEDGE 那边"等第一个真实方法出现再建实现类"的时点。
 
     AgentScope 只在本模块的实现里出现：端口签名不含它的类型，将来换实现或升级框架都不动
-    业务代码（D-09 的要求）。版本刻意取 2.0.0 而不是更新的 2.0.4：本地仓库里 OpenAI 扩展
-    只有 2.0.0，核心与扩展取同一版本号才能保证二进制一致与离线可构建。
+    业务代码（D-09 的要求）。核心与 OpenAI 扩展取同一版本号（2.0.5），以保证二进制一致；
+    升级到 2.1.0-beta 属预发，暂不采用。
   -->
   <dependencies>
     <dependency>
@@ -63,12 +63,12 @@
     <dependency>
       <groupId>io.agentscope</groupId>
       <artifactId>agentscope-core</artifactId>
-      <version>2.0.4</version>
+      <version>2.0.5</version>
     </dependency>
     <dependency>
       <groupId>io.agentscope</groupId>
       <artifactId>agentscope-extensions-model-openai</artifactId>
-      <version>2.0.4</version>
+      <version>2.0.5</version>
     </dependency>
 
     <!--

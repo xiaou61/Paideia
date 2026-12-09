@@ -7,7 +7,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.1</version>
+    <version>4.2.0</version>
     <relativePath/>
   </parent>
 
@@ -35,13 +35,13 @@
 
   <properties>
     <java.version>25</java.version>
-    <spring-modulith.version>2.1.1</spring-modulith.version>
+    <spring-modulith.version>2.2.0</spring-modulith.version>
     <!--
       Flyway 刻意钉在高于 Boot BOM 的版本（BOM 当前给 12.4.0）。写在属性里而不是在子模块的
       dependency 上硬编码，是为了只留一处：BOM 的 dependencyManagement 正是按这个属性名解析的，
       在这里覆盖等于"有意识地抬版本"，而子模块里写 <version> 就成了绕过统一管理的散点。
     -->
-    <flyway.version>13.10.0</flyway.version>
+    <flyway.version>13.13.0</flyway.version>
     <!--
       AWS SDK v2（对象存储用）。与 flyway 同一做法：版本写在属性里、由 BOM 统一解析，
       子模块只依赖 artifactId。它比 Boot BOM 里的任何东西都独立，所以必须自己管版本。
@@ -52,7 +52,7 @@
       它不在 Boot BOM 里，且 3.x 与 2.x 是**不兼容的大版本**（`PDDocument.load` 换成了
       `Loader.loadPDF`），把版本钉在一处比散在模块里更不容易踩错。
     -->
-    <pdfbox.version>3.0.7</pdfbox.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
     <!--
       MCP SDK（WORK-019）。**不是新依赖**：agentscope-core 已经把 0.17.2 传进来，这里显式 pin
       同一版本，防止依赖调解把它换掉——换掉之后 AgentScope 的 MCP 客户端会在运行期
@@ -64,7 +64,7 @@
       自己写渲染器等于重新实现一遍表格/强调/转义规则并留下 XSS 面；这个库 0 依赖、纯解析、
       渲染成 HTML 时默认转义原始 HTML，正好是"不可信文本"该走的路径。
     -->
-    <commonmark.version>0.24.0</commonmark.version>
+    <commonmark.version>0.33.0</commonmark.version>
   </properties>
 
   <dependencyManagement>
