@@ -2,7 +2,7 @@
   "name": "paideia-frontend",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.10.1",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "dev": "pnpm --filter @paideia/app dev",
     "dev:admin": "pnpm --filter @paideia/admin dev",
@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "jsdom": "^30.1.3",
-    "mermaid": "^12.2.0",
+    "mermaid": "^12.4.1",
     "subset-font": "^2.9.0",
     "typescript": "7.0.2"
   }

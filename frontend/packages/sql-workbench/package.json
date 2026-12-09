@@ -23,15 +23,15 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@paideia/ui": "workspace:*",
-    "lucide-react": "1.54.0"
+    "lucide-react": "1.89.0"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "happy-dom": "^21.0.3",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "vitest": "5.0.3"
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vitest": "5.1.2"
   }
 }

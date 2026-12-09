@@ -14,7 +14,7 @@
     "check:lazy": "node scripts/check-lazy-editor.mjs"
   },
   "dependencies": {
-    "3d-force-graph": "1.80.1",
+    "3d-force-graph": "1.80.3",
     "@paideia/assistant": "workspace:*",
     "@paideia/auth": "workspace:*",
     "@paideia/camp": "workspace:*",
@@ -28,24 +28,24 @@
     "@paideia/sql-workbench": "workspace:*",
     "@paideia/ui": "workspace:*",
     "@react-pdf/renderer": "^4.9.2",
-    "@tanstack/react-query": "5.104.1",
+    "@tanstack/react-query": "5.108.7",
     "cmdk": "^1.1.1",
     "graphology": "0.26.0",
     "graphology-layout-forceatlas2": "0.10.1",
-    "lucide-react": "1.54.0",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "react-router": "8.4.0"
+    "lucide-react": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.3"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.0",
-    "@tailwindcss/vite": "4.3.3",
-    "@types/node": "26.6.4",
-    "@types/react": "19.3.0",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.1.2",
-    "vite": "8.3.4",
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.2",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }
