@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import fontUrl from './assets/noto-sans-sc-400.woff2?url'
 
+// tokens-allow-file: PDF 导出（react-pdf）用固定印刷墨色，不随主题切换，也没有 CSS 令牌可引用
 /**
  * 一键导出 PDF（WORK-018 后续）。
  *

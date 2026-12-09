@@ -40,6 +40,15 @@ const NOT_A_COLOR = new Set([
   'inherit',
   'auto',
   'none',
+  // 文本对齐的逻辑值：`text-start` / `text-end` 是 text-align，不是颜色
+  'start',
+  'end',
+  // 边框宽度（逻辑边 s/e/l/r/x）：`border-w-*` 是尺寸工具，不是颜色
+  'w-s',
+  'w-e',
+  'w-l',
+  'w-r',
+  'w-x',
 ])
 
 /** `border-b-2`、`border-l-4` 这类是**边框宽度**，名字以数字结尾，不是颜色。 */
