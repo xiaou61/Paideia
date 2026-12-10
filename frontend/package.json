@@ -16,6 +16,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --workspace-concurrency=8 test",
     "test:serial": "pnpm -r --workspace-concurrency=1 test",
+    "test:changed": "pnpm --filter \"[origin/master]\" --filter \"!paideia-frontend\" test",
     "ui:manifest": "node scripts/gen-ui-manifest.mjs",
     "ui:manifest:check": "node scripts/gen-ui-manifest.mjs --check",
     "test:e2e": "pnpm --filter @paideia/app test:e2e",

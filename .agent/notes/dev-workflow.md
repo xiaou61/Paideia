@@ -755,3 +755,4 @@ cd /tmp && curl -O https://arthas.aliyun.com/arthas-boot.jar && /opt/jdk25/bin/j
 - `frontend/package.json` 的 `test` 已改为 `pnpm -r --workspace-concurrency=8 test`，热跑约 **42–57 秒**（13 包 801 条全绿）；保留 `test:serial`（并发 1 路）供排障。
 - 热点在 `@paideia/ui`（约 32 秒，其中 environment/happy-dom 建环境占 ~60%）与 `@paideia/knowledge`（~19 秒，environment 89%）。提高 `--maxWorkers`（8→16）反而更慢（CPU 争抢），不要再调大；`--no-isolate` 对本仓无收益（environment 仍逐文件重建）。
 - 内环只跑受影响包：`pnpm --filter @paideia/ui test`（约 21s）、`pnpm --filter @paideia/app test`（约 8s），不必跑全量。
+- 自动选包：`pnpm test:changed` 用 `--filter "[origin/master]"` 只选自 `origin/master` 起改动的工作区包（`--filter "!paideia-frontend"` 排除根聚合脚本防递归）；实测改 ui 时只跑 ui（22s），无改动时 1 秒空过、exit 0。
