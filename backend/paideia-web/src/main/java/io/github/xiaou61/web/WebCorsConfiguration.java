@@ -1,7 +1,13 @@
 package io.github.xiaou61.web;
 
+import java.util.List;
+
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -57,5 +63,32 @@ public class WebCorsConfiguration implements WebMvcConfigurer {
         // 注意：Actuator 的端点由它自己的 HandlerMapping 处理，这里的注册对它们无效。
         // 健康检查的跨域必须用 Boot 的 management.endpoints.web.cors.* 配置，
         // 两处都要配，否则前端能调 /api 却调不通 /actuator/health。
+    }
+
+    /**
+     * 暴露 {@link UrlBasedCorsConfigurationSource}，让 Spring Security 自动接管 CORS。
+     *
+     * <p>Spring Framework 7.1 起移除了 {@code HandlerMappingIntrospector} 对**普通（非预检）**
+     * 请求的隐式 CORS 处理，{@code PreFlightRequestFilter} 对非预检请求也是 no-op；同时
+     * Spring Security 7 **只有检测到 {@code UrlBasedCorsConfigurationSource} 类型的 bean 时**
+     * 才会自动配置 CORS。仅靠上面 MVC 的 {@code addCorsMappings} 不再生效——升级前很多请求
+     * 的 CORS 头是"碰巧"由旧机制加上的，升级后会静默丢失（桌面壳跨域直接失败）。
+     *
+     * <p>只在配置了来源时登记 {@code /api/**}，与 {@link #addCorsMappings} 保持"空列表 = 不开跨域"
+     * 的语义一致；Actuator 的跨域仍由 {@code management.endpoints.web.cors.*} 单独负责。
+     */
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        if (!properties.allowedOrigins().isEmpty()) {
+            CorsConfiguration configuration = new CorsConfiguration();
+            configuration.setAllowedOrigins(properties.allowedOrigins());
+            configuration.setAllowedMethods(
+                    List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+            configuration.setAllowedHeaders(List.of("*"));
+            configuration.setMaxAge(3600L);
+            source.registerCorsConfiguration("/api/**", configuration);
+        }
+        return source;
     }
 }
