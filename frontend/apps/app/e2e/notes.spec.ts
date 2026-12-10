@@ -178,7 +178,10 @@ test('分享：链接免登录可读，撤回后立刻失效', async ({ page, br
   await expect(guest.getByTestId('share-missing')).toBeVisible()
 
   await anonymous.close()
-  await page.keyboard.press('Escape')
+  // 用弹层自带的关闭按钮收起分享对话框：此前靠 Escape，在匿名页刚关闭后偶尔不生效，
+  // 遮罩会一直盖住下面的删除按钮，note-delete 的点击被 dialog-overlay 拦截而超时。
+  await page.getByTestId('note-share-dialog').locator('[data-slot="dialog-close"]').click()
+  await expect(page.getByTestId('note-share-dialog')).toBeHidden()
   // 收尾：删掉这条笔记（种子账号的数据是持久的）
   await page.getByTestId('note-delete').click()
   await page.getByTestId('note-confirm').click()

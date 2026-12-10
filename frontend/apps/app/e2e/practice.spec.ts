@@ -19,8 +19,9 @@ test('刷题页加载：标题与筛选项可见，且给出题目或空态', as
   await signIn(page)
   await page.goto('/#/practice')
   await expect(page.getByTestId('practice-title')).toHaveText('刷题')
-  await expect(page.getByText('只刷未做')).toBeVisible()
-  await expect(page.getByText('只刷错题')).toBeVisible()
+  // exact：空态文案里也含「只刷未做 / 只刷错题」字样，不加 exact 会 strict 撞到两个元素
+  await expect(page.getByText('只刷未做', { exact: true })).toBeVisible()
+  await expect(page.getByText('只刷错题', { exact: true })).toBeVisible()
   await expect(
     page.getByTestId('practice-question').or(page.getByTestId('practice-empty')),
   ).toBeVisible()

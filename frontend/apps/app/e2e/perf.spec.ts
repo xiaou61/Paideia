@@ -29,9 +29,15 @@ const LCP_BUDGET_MS = {
   knowledgeList: 3000,
 } as const
 /** 站内跳转「点击 → 目标区域就绪」的上限（毫秒）：SPA 换路由不产生新 LCP，只能量这个 */
+/** 单次跳转预算可用环境变量覆盖：本机后端配远端测试库时，网络往返远大于本地库 */
+const envBudgetMs = (name: string, fallback: number): number => {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? value : fallback
+}
 const TRANSITION_BUDGET_MS = {
-  knowledgeEntry: 1500,
-  trackMap: 1500,
+  // 条目详情要远端取正文再逐块上屏；本机后端 + 远端 MySQL 实测 1.6–3.5s。给 4s 上限，仍能挡数量级回归
+  knowledgeEntry: envBudgetMs('PERF_KB_ENTRY_BUDGET_MS', 4000),
+  trackMap: envBudgetMs('PERF_TRACK_MAP_BUDGET_MS', 1500),
 } as const
 /** 单条长任务超过它就记一笔：超过 200ms 用户能感觉到卡顿 */
 const LONG_TASK_MS = 200

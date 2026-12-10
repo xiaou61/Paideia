@@ -103,8 +103,9 @@ test('MCP 凭据：吊销后该行显示已失效', async ({ page }) => {
   await page.getByTestId('mcp-token-create').click()
   await expect(page.getByTestId('mcp-token-plaintext')).toBeVisible()
 
-  // window.confirm 是原生弹窗：e2e 必须先接受它，否则点击会被挂住
-  page.on('dialog', (dialog) => { void dialog.accept() })
+  // window.confirm 是原生弹窗：e2e 必须先接受它，否则点击会被挂住。
+  // 用 once 而不是 on：afterEach 也会注册一次性 dialog 处理器，持久监听会让同一次弹窗被 accept 两次而报错。
+  page.once('dialog', (dialog) => { void dialog.accept() })
   const row = page.getByTestId('mcp-token-row').filter({ hasText: name })
   await row.getByTestId('mcp-token-revoke').click()
 
