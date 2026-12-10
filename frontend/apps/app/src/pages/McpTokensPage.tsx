@@ -19,7 +19,7 @@ import { useState } from 'react'
 
 import { api } from '../api'
 import { LearnerHeader } from '../components/LearnerHeader'
-import { createMcpTokensApi } from '../mcp-tokens-api'
+import { createMcpTokensApi, type McpToken } from '../mcp-tokens-api'
 import { errorMessage } from '@paideia/core'
 
 const tokens = createMcpTokensApi(api)
@@ -83,22 +83,42 @@ export function McpTokensPage() {
   const [createError, setCreateError] = useState<string | null>(null)
 
   const createToken = useMutation({
-    mutationFn: () =>
+    mutationFn: (submittedName: string) =>
       tokens.create({
-        name: name.trim(),
+        name: submittedName,
         scopes: ['read', ...(write ? ['write'] : []), ...(isAdmin && adminScope ? ['admin'] : [])],
         toolsets,
         expiresInDays: neverExpires ? 0 : 90,
         // 空串与 0 都表示不限：服务端把 0 归一成 null
         dailyCallLimit: dailyLimit.trim() === '' ? 0 : Number(dailyLimit),
       }),
-    onSuccess: async (result) => {
+    onSuccess: async (result, submittedName) => {
       setCreated(result.token)
       setCopyState('idle')
       setName('')
       setDailyLimit('')
       setCreateError(null)
-      await queryClient.invalidateQueries({ queryKey: ['mcp-tokens'] })
+      // 乐观插入新行：紧接着的列表重取在本机后端 + 远端库上可能读到写前快照（read-after-write miss），
+      // 单靠 invalidateQueries 会出现"创建成功却查不到这一行"。先在本地落地，行必然出现，刷新再以服务端为准。
+      const row: McpToken = {
+        id: result.id,
+        name: submittedName,
+        prefix: result.prefix,
+        scopes: result.scopes,
+        toolsets: result.toolsets,
+        dailyCallLimit: result.dailyCallLimit,
+        callsToday: 0,
+        totalCalls: 0,
+        totalErrors: 0,
+        expiresAt: result.expiresAt,
+        lastUsedAt: null,
+        revokedAt: null,
+        createdAt: null,
+        active: true,
+      }
+      queryClient.setQueryData<McpToken[]>(['mcp-tokens'], (old) =>
+        old === undefined ? [row] : [row, ...old.filter((token) => token.id !== result.id)],
+      )
     },
     onError: (cause: unknown) => {
       // 不动 created：上一份明文可能还没被复制，而服务端不留它——清掉等于永久丢一把仍有效的钥匙
@@ -108,8 +128,15 @@ export function McpTokensPage() {
 
   const revokeToken = useMutation({
     mutationFn: (id: number) => tokens.revoke(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['mcp-tokens'] })
+    onSuccess: async (_data, id) => {
+      // 同理：吊销后不依赖重取，直接把该行标为失效，避免读到写前快照导致"点了没反应"
+      queryClient.setQueryData<McpToken[]>(['mcp-tokens'], (old) =>
+        old === undefined
+          ? old
+          : old.map((token) =>
+              token.id === id ? { ...token, revokedAt: new Date().toISOString(), active: false } : token,
+            ),
+      )
     },
   })
 
@@ -271,7 +298,7 @@ export function McpTokensPage() {
               <Button
                 data-testid="mcp-token-create"
                 disabled={createToken.isPending || nameMissing}
-                onClick={() => { createToken.mutate() }}
+                onClick={() => { createToken.mutate(name.trim()) }}
               >
                 {createToken.isPending ? '创建中…' : '创建凭据'}
               </Button>
