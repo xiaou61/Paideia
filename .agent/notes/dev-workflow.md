@@ -748,3 +748,10 @@ cd /tmp && curl -O https://arthas.aliyun.com/arthas-boot.jar && /opt/jdk25/bin/j
 - **阈值单一来源**：`deploy/ops/ops-thresholds.conf` → `install-ops.sh` 渲染 Grafana 占位符 + 写 systemd drop-in。仓库检查 `node scripts/check-ops-thresholds.mjs`。改完要重启 `paideia` 与 `grafana-server`，否则两侧不一致。
 - **证据 `<context>`**：历史同类（同指纹 3 条，不足补同告警名 2 条）与同期 OPEN 事件（5 条），≤2000 字符；提示词升到 `ops-diagnosis-v4`。历史只带结论首行与评分，不带全文。
 - **测试库共享的坑**：mapper 用例不要断言「全表最新一条」——别的用例会插 `now+180s` 的事件。用 2100+ 的未来时间戳并显式给上界（`beforeLastSeen`）隔离。
+
+## 前端单测速度（2026-12-10 实测）
+
+- `pnpm -r test` 冷跑（首次、transform 缓存空）约 **211 秒**；热跑约 **69 秒**（默认并发 4 路）。所以「3 分半」多半是冷启动，第二次就快。
+- `frontend/package.json` 的 `test` 已改为 `pnpm -r --workspace-concurrency=8 test`，热跑约 **42–57 秒**（13 包 801 条全绿）；保留 `test:serial`（并发 1 路）供排障。
+- 热点在 `@paideia/ui`（约 32 秒，其中 environment/happy-dom 建环境占 ~60%）与 `@paideia/knowledge`（~19 秒，environment 89%）。提高 `--maxWorkers`（8→16）反而更慢（CPU 争抢），不要再调大；`--no-isolate` 对本仓无收益（environment 仍逐文件重建）。
+- 内环只跑受影响包：`pnpm --filter @paideia/ui test`（约 21s）、`pnpm --filter @paideia/app test`（约 8s），不必跑全量。
