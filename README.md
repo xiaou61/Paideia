@@ -17,13 +17,19 @@ backend/                  Java 25 + Spring Boot 4.1.1，Maven 11 模块
   plugento-web/           REST / SSE / 鉴权 / 静态托管
   plugento-extension-sdk-java/  Java 扩展 SDK
   plugento-app/           启动、Flyway、守卫测试、集成测试
-frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）、packages/core（API/SSE/类型）、packages/ui（基础样式）
+frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）、packages/core（API/SSE/类型）、
+                          packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝企业主题组件库）
 plugins/                  工具插件：excel（对账）、text-tools（示例）、_template（模板）
 sdk/plugin-sdk-python/    Python 插件 SDK
 docs/                     插件开发指南等产品文档
 .agent/notes/             架构与规划笔记（含 SVG 图）
 scripts/                  本地测试辅助脚本
 ```
+
+## 前端组件库
+
+- 组件库统一放在 `@plugento/ui`（`frontend/packages/ui`），基于 **Ant Design 6**、**Ant Design X 2**（对话组件：Bubble / Sender / Conversations / ThoughtChain / Welcome）和 **Ant Design ProComponents 3**（ProLayout / ProTable / ModalForm），全部 MIT 协议。
+- 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；白蓝主题 token、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
 
 ## 环境
 

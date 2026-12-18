@@ -1,5 +1,5 @@
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
-import type { FileView, LoginResult, Message, Session, SessionDetail, Skill, User } from '@plugento/core';
+import { useEffect, useRef, useState } from 'react';
+import type { FileView, Message, Session, SessionDetail, Skill, User } from '@plugento/core';
 import {
   apiLogin,
   apiRequest,
@@ -9,6 +9,41 @@ import {
   streamSse,
   uploadForm,
 } from '@plugento/core';
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Bubble,
+  Button,
+  Card,
+  CheckOutlined,
+  Conversations,
+  DownloadOutlined,
+  Empty,
+  ExclamationCircleOutlined,
+  Flex,
+  Form,
+  Input,
+  Layout,
+  List,
+  LockOutlined,
+  LogoutOutlined,
+  MessageOutlined,
+  PaperClipOutlined,
+  PlusOutlined,
+  RobotOutlined,
+  Sender,
+  Space,
+  Tag,
+  ThoughtChain,
+  Tooltip,
+  Typography,
+  Upload,
+  UserOutlined,
+  Welcome,
+  theme,
+  type ThoughtChainItemType,
+} from '@plugento/ui';
 
 type UploadedFile = FileView;
 
@@ -28,6 +63,8 @@ type PendingConfirmation = {
 
 type Artifact = { fileId: number; name: string; mimeType?: string; size?: number };
 
+type LoginValues = { username: string; password: string };
+
 function formatSize(size?: number): string {
   if (!size && size !== 0) return '';
   if (size < 1024) return `${size} B`;
@@ -36,18 +73,18 @@ function formatSize(size?: number): string {
 }
 
 export default function App() {
+  const { token: antdToken } = theme.useToken();
   const [token, setToken] = useState<string | null>(() => readToken());
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(token));
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [selectedSkillKey, setSelectedSkillKey] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const [uploadingCount, setUploadingCount] = useState(0);
   const [input, setInput] = useState('');
   const [streamingText, setStreamingText] = useState('');
   const [toolCards, setToolCards] = useState<ToolCard[]>([]);
@@ -55,7 +92,9 @@ export default function App() {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const uploading = uploadingCount > 0;
 
   useEffect(() => {
     if (!token) {
@@ -77,7 +116,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, streamingText, toolCards, pendingConfirmation]);
 
   async function loadSessions(activeToken: string) {
@@ -108,21 +147,22 @@ export default function App() {
     setMessages(detail.messages);
   }
 
-  async function handleLogin(event: FormEvent) {
-    event.preventDefault();
+  async function handleLogin(values: LoginValues) {
     setError('');
+    setLoggingIn(true);
     try {
-      const result = await apiLogin(username, password);
+      const result = await apiLogin(values.username, values.password);
       storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
-      setPassword('');
       const [list] = await Promise.all([loadSessions(result.accessToken), loadSkills(result.accessToken)]);
       if (list.length > 0) {
         await openSession(list[0].id, result.accessToken);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : '登录失败');
+    } finally {
+      setLoggingIn(false);
     }
   }
 
@@ -140,23 +180,20 @@ export default function App() {
     }
   }
 
-  async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    if (!token || files.length === 0) return;
-    setUploading(true);
+  async function uploadFile(file: File) {
+    if (!token) return;
+    setUploadingCount((count) => count + 1);
     setError('');
-    for (const file of files) {
-      try {
-        const form = new FormData();
-        form.append('file', file);
-        const uploaded = await uploadForm<UploadedFile>('/api/v1/files', token, form);
-        setAttachments((prev) => [...prev, uploaded]);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : '上传失败');
-      }
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const uploaded = await uploadForm<UploadedFile>('/api/v1/files', token, form);
+      setAttachments((prev) => [...prev, uploaded]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '上传失败');
+    } finally {
+      setUploadingCount((count) => count - 1);
     }
-    setUploading(false);
   }
 
   function toggleSkill(skill: Skill) {
@@ -167,10 +204,9 @@ export default function App() {
     }
   }
 
-  async function sendMessage(event: FormEvent) {
-    event.preventDefault();
-    if (!token || !currentSessionId || busy || !input.trim()) return;
-    const content = input.trim();
+  async function submitMessage(message: string) {
+    if (!token || !currentSessionId || busy || !message.trim()) return;
+    const content = message.trim();
     const attachmentIds = attachments.map((item) => item.id);
     const skillKey = selectedSkillKey;
     setInput('');
@@ -295,178 +331,309 @@ export default function App() {
     setCurrentSessionId(null);
   }
 
+  const currentSession = sessions.find((session) => session.id === currentSessionId);
+
   if (checking) {
-    return <div className="center">加载中…</div>;
+    return (
+      <Flex align="center" justify="center" style={{ height: '100%', color: antdToken.colorTextSecondary }}>
+        加载中…
+      </Flex>
+    );
   }
 
   if (!token || !user) {
     return (
-      <div className="login-page">
-        <form className="login-card" onSubmit={handleLogin}>
-          <h1>Plugento</h1>
-          <p className="hint">插件化的企业 Agent 工作台</p>
-          <label>
-            用户名
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-          </label>
-          <label>
-            密码
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-            />
-          </label>
-          {error && <div className="error">{error}</div>}
-          <button type="submit">登录</button>
-          <p className="hint">开发环境种子账号：admin / plugento-dev</p>
-        </form>
+      <div className="plugento-login-page">
+        <Card className="plugento-login-card" styles={{ body: { padding: 32 } }}>
+          <Flex vertical gap={20}>
+            <Flex align="center" gap={12}>
+              <Avatar shape="square" size={40} style={{ background: 'linear-gradient(135deg, #3b82f6, #1d4ed8)' }}>
+                P
+              </Avatar>
+              <div>
+                <Typography.Title level={4} style={{ margin: 0 }}>
+                  Plugento
+                </Typography.Title>
+                <Typography.Text type="secondary">插件化的企业 Agent 工作台</Typography.Text>
+              </div>
+            </Flex>
+            <Form<LoginValues>
+              layout="vertical"
+              initialValues={{ username: 'admin' }}
+              onFinish={(values) => void handleLogin(values)}
+              requiredMark={false}
+            >
+              <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
+                <Input prefix={<UserOutlined />} autoComplete="username" />
+              </Form.Item>
+              <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
+                <Input.Password prefix={<LockOutlined />} autoComplete="current-password" />
+              </Form.Item>
+              {error && (
+                <Form.Item>
+                  <Alert type="error" showIcon message={error} />
+                </Form.Item>
+              )}
+              <Button type="primary" htmlType="submit" block size="large" loading={loggingIn}>
+                登录
+              </Button>
+            </Form>
+            {import.meta.env.DEV && (
+              <Typography.Text type="secondary" style={{ textAlign: 'center', fontSize: 12 }}>
+                开发环境种子账号：admin / plugento-dev
+              </Typography.Text>
+            )}
+          </Flex>
+        </Card>
       </div>
     );
   }
 
+  const toolChainItems: ThoughtChainItemType[] = toolCards.map((card) => ({
+    key: String(card.stepId),
+    title: card.toolName,
+    description: card.status === 'running' ? '执行中…' : card.status === 'done' ? '完成' : '失败',
+    status: card.status === 'running' ? 'loading' : card.status === 'done' ? 'success' : 'error',
+    content: card.argumentsJson ? <pre className="plugento-tool-args">{card.argumentsJson}</pre> : undefined,
+  }));
+
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <strong>Plugento</strong>
-          <button className="link" onClick={logout}>
-            退出
-          </button>
-        </div>
-        <div className="user-line">
-          {user.displayName}（{user.role}）
-        </div>
-        <button className="new-session" onClick={createSession}>
-          + 新会话
-        </button>
-        <div className="session-list">
-          {sessions.map((session) => (
-            <button
-              key={session.id}
-              className={session.id === currentSessionId ? 'session active' : 'session'}
-              onClick={() => openSession(session.id)}
-            >
-              {session.title}
-            </button>
-          ))}
-          {sessions.length === 0 && <div className="empty">还没有会话</div>}
-        </div>
-      </aside>
+    <Layout style={{ height: '100vh' }}>
+      <Layout.Sider
+        width={264}
+        theme="light"
+        style={{ borderRight: `1px solid ${antdToken.colorBorder}`, overflow: 'hidden' }}
+      >
+        <Flex vertical gap={12} style={{ height: '100%', padding: '16px 12px' }}>
+          <Flex align="center" justify="space-between" style={{ padding: '0 4px' }}>
+            <Flex align="center" gap={10}>
+              <Avatar shape="square" size={32} style={{ background: 'linear-gradient(135deg, #3b82f6, #1d4ed8)' }}>
+                P
+              </Avatar>
+              <Typography.Text strong style={{ fontSize: 16 }}>
+                Plugento
+              </Typography.Text>
+            </Flex>
+            <Button type="text" size="small" icon={<LogoutOutlined />} onClick={() => void logout()}>
+              退出
+            </Button>
+          </Flex>
+          <Flex
+            align="center"
+            gap={8}
+            style={{ padding: '7px 10px', background: '#f8fafc', border: `1px solid ${antdToken.colorBorder}`, borderRadius: 8 }}
+          >
+            <Avatar size={24} icon={<UserOutlined />} />
+            <Typography.Text ellipsis style={{ fontSize: 12 }}>
+              {user.displayName} · {user.role}
+            </Typography.Text>
+          </Flex>
+          <Button type="primary" block icon={<PlusOutlined />} onClick={() => void createSession()}>
+            新会话
+          </Button>
+          <div className="plugento-conversations">
+            {sessions.length > 0 ? (
+              <Conversations
+                items={sessions.map((session) => ({
+                  key: String(session.id),
+                  label: session.title,
+                  icon: <MessageOutlined />,
+                }))}
+                activeKey={currentSessionId ? String(currentSessionId) : undefined}
+                onActiveChange={(key) => void openSession(Number(key))}
+              />
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有会话" />
+            )}
+          </div>
+        </Flex>
+      </Layout.Sider>
 
-      <main className="chat">
-        <header className="chat-header">会话</header>
-        <section className="messages">
-          {messages.length === 0 && !streamingText && toolCards.length === 0 && (
-            <div className="empty">新建会话后，上传文件并发第一条消息。</div>
-          )}
-          {messages.map((message) => (
-            <div key={message.id} className={message.role === 'USER' ? 'bubble user' : 'bubble assistant'}>
-              {message.content}
+      <Layout style={{ minWidth: 0 }}>
+        <Layout.Header
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            lineHeight: 1.5,
+            borderBottom: `1px solid ${antdToken.colorBorder}`,
+          }}
+        >
+          <div>
+            <Typography.Text strong style={{ fontSize: 15 }}>
+              {currentSession?.title ?? '智能会话'}
+            </Typography.Text>
+            <div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                企业 Agent 工作台 · 工具调用与确认过程可见
+              </Typography.Text>
             </div>
-          ))}
-          {toolCards.map((card) => (
-            <div key={card.stepId} className="tool-card">
-              <div className="tool-card-head">
-                <span className="tool-name">{card.toolName}</span>
-                <span className={`tool-status ${card.status}`}>
-                  {card.status === 'running' ? '执行中…' : card.status === 'done' ? '完成' : '失败'}
-                </span>
-              </div>
-              {card.argumentsJson && <pre className="tool-args">{card.argumentsJson}</pre>}
-            </div>
-          ))}
-          {pendingConfirmation && (
-            <div className="confirm-card">
-              <div className="tool-card-head">
-                <span className="tool-name">需要确认：{pendingConfirmation.toolName}</span>
-              </div>
-              <p className="hint">该工具会修改或生成文件，确认后才执行：</p>
-              <pre className="tool-args">{pendingConfirmation.argumentsJson}</pre>
-              <div className="confirm-actions">
-                <button onClick={() => decideConfirmation(true)}>同意执行</button>
-                <button className="secondary" onClick={() => decideConfirmation(false)}>
-                  拒绝
-                </button>
-              </div>
-            </div>
-          )}
-          {streamingText && <div className="bubble assistant">{streamingText}</div>}
-          {error && <div className="error">{error}</div>}
-          <div ref={bottomRef} />
-        </section>
+          </div>
+          <Badge status={busy ? 'processing' : 'success'} text={busy ? '运行中' : '就绪'} />
+        </Layout.Header>
 
-        <div className="composer-area">
-          {skills.length > 0 && (
-            <div className="skills-row">
-              <span className="hint">技能：</span>
-              {skills.map((skill) => (
-                <button
-                  key={skill.key}
-                  type="button"
-                  className={selectedSkillKey === skill.key ? 'skill-chip active' : 'skill-chip'}
-                  onClick={() => toggleSkill(skill)}
-                  title={skill.description}
+        <Layout.Content style={{ display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+          <div className="plugento-chat-main">
+            <div className="plugento-messages" ref={scrollRef}>
+              {messages.length === 0 && !streamingText && toolCards.length === 0 && !pendingConfirmation ? (
+                <Flex align="center" justify="center" style={{ height: '100%' }}>
+                  <Welcome
+                    icon={<RobotOutlined style={{ fontSize: 48, color: antdToken.colorPrimary }} />}
+                    title="开始一次 Agent 任务"
+                    description="上传 Excel 等文件，选择技能后用一句话描述任务；Plugento 会调用插件工具，并在写入前请你确认。"
+                  />
+                </Flex>
+              ) : (
+                <Flex vertical gap={12}>
+                  {messages.map((message) => (
+                    <Bubble
+                      key={message.id}
+                      placement={message.role === 'USER' ? 'end' : 'start'}
+                      content={message.content}
+                      variant={message.role === 'USER' ? 'filled' : 'outlined'}
+                      shape="corner"
+                    />
+                  ))}
+                  {toolCards.length > 0 && (
+                    <Card size="small" title="执行过程">
+                      <ThoughtChain items={toolChainItems} />
+                    </Card>
+                  )}
+                  {pendingConfirmation && (
+                    <Card
+                      size="small"
+                      title={
+                        <Space>
+                          <ExclamationCircleOutlined style={{ color: antdToken.colorWarning }} />
+                          需要确认：{pendingConfirmation.toolName}
+                        </Space>
+                      }
+                      style={{ borderColor: '#fde68a', background: '#fffbeb' }}
+                    >
+                      <Flex vertical gap={8}>
+                        <Typography.Text type="secondary">该工具会修改或生成文件，确认后才执行：</Typography.Text>
+                        <pre className="plugento-tool-args">{pendingConfirmation.argumentsJson}</pre>
+                        <Space>
+                          <Button type="primary" icon={<CheckOutlined />} onClick={() => void decideConfirmation(true)}>
+                            同意执行
+                          </Button>
+                          <Button onClick={() => void decideConfirmation(false)}>拒绝</Button>
+                        </Space>
+                      </Flex>
+                    </Card>
+                  )}
+                  {streamingText && (
+                    <Bubble placement="start" content={streamingText} variant="outlined" shape="corner" streaming />
+                  )}
+                </Flex>
+              )}
+              {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
+            </div>
+
+            <div className="plugento-composer">
+              {skills.length > 0 && (
+                <Flex align="center" wrap gap={6}>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    技能：
+                  </Typography.Text>
+                  {skills.map((skill) => (
+                    <Tooltip key={skill.key} title={skill.description}>
+                      <Tag.CheckableTag checked={selectedSkillKey === skill.key} onChange={() => toggleSkill(skill)}>
+                        {skill.name}
+                      </Tag.CheckableTag>
+                    </Tooltip>
+                  ))}
+                </Flex>
+              )}
+              {(attachments.length > 0 || uploading) && (
+                <Flex align="center" wrap gap={6}>
+                  {attachments.map((file) => (
+                    <Tag
+                      key={file.id}
+                      icon={<PaperClipOutlined />}
+                      closable
+                      onClose={() => setAttachments((prev) => prev.filter((item) => item.id !== file.id))}
+                    >
+                      {file.name}
+                      {formatSize(file.size) ? `（${formatSize(file.size)}）` : ''}
+                    </Tag>
+                  ))}
+                  {uploading && (
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      上传中…
+                    </Typography.Text>
+                  )}
+                </Flex>
+              )}
+              <Flex gap={8} align="flex-end">
+                <Upload
+                  showUploadList={false}
+                  multiple
+                  accept=".xlsx,.xlsm,.csv,.pdf,.txt,.png,.jpg,.jpeg"
+                  beforeUpload={(file) => {
+                    void uploadFile(file);
+                    return false;
+                  }}
                 >
-                  {skill.name}
-                </button>
-              ))}
+                  <Button icon={<PaperClipOutlined />} loading={uploading} disabled={!token}>
+                    上传
+                  </Button>
+                </Upload>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Sender
+                    value={input}
+                    onChange={(value) => setInput(value)}
+                    onSubmit={(value) => void submitMessage(value)}
+                    loading={busy}
+                    disabled={!currentSessionId || busy}
+                    placeholder={currentSessionId ? '输入消息，Enter 发送…' : '先在左侧新建会话'}
+                    autoSize={{ minRows: 1, maxRows: 4 }}
+                  />
+                </div>
+              </Flex>
             </div>
-          )}
-          {(attachments.length > 0 || uploading) && (
-            <div className="chips-row">
-              {attachments.map((file) => (
-                <span key={file.id} className="file-chip">
-                  {file.name}
-                  {formatSize(file.size) ? `（${formatSize(file.size)}）` : ''}
-                  <button
-                    type="button"
-                    className="chip-remove"
-                    onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== file.id))}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              {uploading && <span className="hint">上传中…</span>}
-            </div>
-          )}
-          <form className="composer" onSubmit={sendMessage}>
-            <label className="upload-btn" title="上传 Excel / CSV / PDF 等文件">
-              {uploading ? '上传中' : '上传'}
-              <input type="file" multiple accept=".xlsx,.xlsm,.csv,.pdf,.txt,.png,.jpg,.jpeg" onChange={handleFiles} hidden />
-            </label>
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={currentSessionId ? '输入消息…' : '先在左侧新建会话'}
-              disabled={!currentSessionId || busy}
-            />
-            <button type="submit" disabled={!currentSessionId || busy || !input.trim()}>
-              {busy ? '运行中…' : '发送'}
-            </button>
-          </form>
-        </div>
-      </main>
+          </div>
 
-      <aside className="artifacts-panel">
-        <header className="panel-header">产出文件</header>
-        <div className="artifact-list">
-          {artifacts.length === 0 && <div className="empty">运行生成的文件会出现在这里。</div>}
-          {artifacts.map((artifact) => (
-            <div key={artifact.fileId} className="artifact-item">
-              <div>
-                <div className="artifact-name">{artifact.name}</div>
-                {formatSize(artifact.size) && <div className="hint">{formatSize(artifact.size)}</div>}
-              </div>
-              <button className="secondary small" onClick={() => downloadArtifact(artifact.fileId, artifact.name)}>
-                下载
-              </button>
-            </div>
-          ))}
-        </div>
-      </aside>
-    </div>
+          <aside className="plugento-artifacts">
+            <Flex
+              align="center"
+              justify="space-between"
+              style={{ padding: '14px 16px', borderBottom: `1px solid ${antdToken.colorBorder}` }}
+            >
+              <Typography.Text strong>产出文件</Typography.Text>
+              {artifacts.length > 0 && <Tag color="blue">{artifacts.length}</Tag>}
+            </Flex>
+            <List
+              style={{ padding: '8px 12px', flex: 1, overflowY: 'auto' }}
+              dataSource={artifacts}
+              locale={{
+                emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="运行生成的文件会出现在这里。" />,
+              }}
+              renderItem={(artifact) => (
+                <List.Item
+                  style={{ padding: '10px 4px' }}
+                  actions={[
+                    <Button
+                      key="download"
+                      type="link"
+                      size="small"
+                      icon={<DownloadOutlined />}
+                      onClick={() => void downloadArtifact(artifact.fileId, artifact.name)}
+                    >
+                      下载
+                    </Button>,
+                  ]}
+                >
+                  <List.Item.Meta
+                    title={<Typography.Text style={{ fontSize: 13 }}>{artifact.name}</Typography.Text>}
+                    description={formatSize(artifact.size) || undefined}
+                  />
+                </List.Item>
+              )}
+            />
+          </aside>
+        </Layout.Content>
+      </Layout>
+    </Layout>
   );
 }

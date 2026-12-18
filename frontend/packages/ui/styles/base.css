@@ -1,8 +1,10 @@
+/* Plugento 全局最小样式：组件视觉全部来自 @plugento/ui 封装的 Ant Design 体系。 */
 :root {
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: #0f172a;
-  background: #ffffff;
+  background: #f3f6fb;
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -16,117 +18,23 @@ body,
   margin: 0;
 }
 
-button,
-input,
-select {
-  font: inherit;
+body {
+  background: #f3f6fb;
 }
 
-input,
-select {
-  padding: 8px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  outline: none;
-}
-
-input:focus,
-select:focus {
-  border-color: #64748b;
-}
-
-button {
-  padding: 8px 13px;
-  border: 1px solid #0f172a;
-  border-radius: 8px;
-  background: #0f172a;
-  color: #fff;
-  cursor: pointer;
-}
-
-button.secondary {
-  background: #fff;
-  color: #0f172a;
-  border-color: #cbd5e1;
-}
-
-button.secondary.active {
-  background: #0f172a;
-  color: #fff;
-  border-color: #0f172a;
-}
-
-button.small {
-  padding: 4px 9px;
-  font-size: 12px;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.center {
+.plugento-login-page {
+  min-height: 100vh;
   display: grid;
   place-items: center;
-  height: 100%;
-  color: #64748b;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(59, 130, 246, 0.16), transparent 42%),
+    radial-gradient(circle at 85% 85%, rgba(29, 78, 216, 0.12), transparent 40%),
+    linear-gradient(180deg, #f8fbff 0%, #eef4fc 100%);
 }
 
-.login-page {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  background: #f8fafc;
-}
-
-.login-card {
-  width: 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 28px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-}
-
-.login-card h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-}
-
-.login-card label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  color: #475569;
-}
-
-.hint {
-  margin: 0;
-  font-size: 12px;
-  color: #64748b;
-}
-
-.error {
-  padding: 8px 10px;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
-.upload-btn {
-  padding: 8px 13px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #fff;
-  color: #0f172a;
-  cursor: pointer;
-  font-size: 14px;
-  white-space: nowrap;
+.plugento-login-card {
+  width: min(400px, 100%);
+  border-top: 4px solid #2563eb;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
 }

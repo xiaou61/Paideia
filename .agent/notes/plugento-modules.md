@@ -26,7 +26,7 @@ plugento/
 │   ├── apps/web/                     # 工作台 SPA
 │   ├── apps/admin/                   # 管理端 SPA
 │   └── packages/
-│       ├── ui/                       # 纯展示设计系统
+│       ├── ui/                       # 组件库：Ant Design 6 + Ant Design X 2 + ProComponents 3 封装白蓝主题
 │       ├── core/                     # API 客户端、SSE、共享类型
 │       └── plugin-ui/                # 插件 UI 宿主（iframe + plugin-ui/v1）
 ├── plugins/

@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Skill as SkillView, User } from '@plugento/core';
 import {
   apiLogin,
@@ -8,6 +8,43 @@ import {
   setToken as storeToken,
   uploadForm,
 } from '@plugento/core';
+import {
+  Alert,
+  App as AntApp,
+  ApiOutlined,
+  AppstoreOutlined,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Flex,
+  Form,
+  HistoryOutlined,
+  Input,
+  LockOutlined,
+  LogoutOutlined,
+  ModalForm,
+  PageContainer,
+  PlusOutlined,
+  Popconfirm,
+  ProFormSelect,
+  ProFormSwitch,
+  ProFormText,
+  ProFormTextArea,
+  ProLayout,
+  ProTable,
+  ReloadOutlined,
+  RobotOutlined,
+  Space,
+  Tag,
+  TeamOutlined,
+  ThunderboltOutlined,
+  Typography,
+  Upload,
+  UploadOutlined,
+  UserOutlined,
+  type ProColumns,
+} from '@plugento/ui';
 
 type ExtensionView = {
   id: string;
@@ -62,13 +99,37 @@ type RunAdminView = {
 };
 
 type Tab = 'extensions' | 'slots' | 'models' | 'assistants' | 'skills' | 'members' | 'runs';
+type LoginValues = { username: string; password: string };
+type LlmForm = { name: string; baseUrl: string; model: string; apiKey?: string; isDefault?: boolean };
+type AgentForm = { name: string; systemPrompt: string; isDefault?: boolean };
+type MemberForm = { username: string; password: string; displayName: string; role: string };
+
+const TAB_TITLES: Record<Tab, string> = {
+  extensions: '扩展管理',
+  slots: '槽位绑定',
+  models: '模型配置',
+  assistants: '助手配置',
+  skills: '技能列表',
+  members: '成员管理',
+  runs: '运行记录',
+};
+
+const MENU_ITEMS = [
+  { path: '/extensions', name: '扩展管理', icon: <AppstoreOutlined /> },
+  { path: '/slots', name: '槽位绑定', icon: <ApiOutlined /> },
+  { path: '/models', name: '模型配置', icon: <ThunderboltOutlined /> },
+  { path: '/assistants', name: '助手配置', icon: <RobotOutlined /> },
+  { path: '/skills', name: '技能列表', icon: <AppstoreOutlined /> },
+  { path: '/members', name: '成员管理', icon: <TeamOutlined /> },
+  { path: '/runs', name: '运行记录', icon: <HistoryOutlined /> },
+];
 
 export default function App() {
+  const { message } = AntApp.useApp();
   const [token, setToken] = useState<string | null>(() => readToken());
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(token));
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
   const [tab, setTab] = useState<Tab>('extensions');
   const [error, setError] = useState('');
 
@@ -79,10 +140,6 @@ export default function App() {
   const [skills, setSkills] = useState<SkillView[]>([]);
   const [members, setMembers] = useState<MemberView[]>([]);
   const [runs, setRuns] = useState<RunAdminView[]>([]);
-
-  const [llmForm, setLlmForm] = useState({ name: '', baseUrl: '', model: '', apiKey: '', isDefault: false });
-  const [agentForm, setAgentForm] = useState({ name: '', systemPrompt: '', isDefault: false });
-  const [memberForm, setMemberForm] = useState({ username: '', password: '', displayName: '', role: 'MEMBER' });
 
   useEffect(() => {
     if (!token) {
@@ -132,21 +189,22 @@ export default function App() {
     }
   }
 
-  async function handleLogin(event: FormEvent) {
-    event.preventDefault();
+  async function handleLogin(values: LoginValues) {
     setError('');
+    setLoggingIn(true);
     try {
-      const result = await apiLogin(username, password);
+      const result = await apiLogin(values.username, values.password);
       if (result.user.role !== 'ADMIN') {
         throw new Error('该账号不是管理员');
       }
       storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
-      setPassword('');
       await refreshAll(result.accessToken);
     } catch (e) {
       setError(e instanceof Error ? e.message : '登录失败');
+    } finally {
+      setLoggingIn(false);
     }
   }
 
@@ -159,22 +217,20 @@ export default function App() {
       });
       await refreshAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '操作失败');
+      message.error(e instanceof Error ? e.message : '操作失败');
     }
   }
 
-  async function installExtension(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !token) return;
-    setError('');
+  async function installExtension(file: File) {
+    if (!token) return;
     try {
       const form = new FormData();
       form.append('file', file);
       await uploadForm<unknown>('/api/v1/extensions/install', token, form);
+      message.success('插件已安装');
       await refreshAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '安装失败');
+      message.error(e instanceof Error ? e.message : '安装失败');
     }
   }
 
@@ -187,20 +243,17 @@ export default function App() {
       });
       setSlots(updated);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '绑定失败');
+      message.error(e instanceof Error ? e.message : '绑定失败');
     }
   }
 
-  async function createLlm(event: FormEvent) {
-    event.preventDefault();
-    if (!token) return;
-    try {
-      await apiRequest('/api/v1/llm-profiles', token, { method: 'POST', body: JSON.stringify(llmForm) });
-      setLlmForm({ name: '', baseUrl: '', model: '', apiKey: '', isDefault: false });
-      await refreshAll();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '创建失败');
-    }
+  async function createLlm(values: LlmForm) {
+    if (!token) throw new Error('未登录');
+    await apiRequest('/api/v1/llm-profiles', token, {
+      method: 'POST',
+      body: JSON.stringify({ ...values, apiKey: values.apiKey ?? '' }),
+    });
+    await refreshAll();
   }
 
   async function deleteLlm(id: number) {
@@ -209,20 +262,17 @@ export default function App() {
       await apiRequest(`/api/v1/llm-profiles/${id}`, token, { method: 'DELETE' });
       await refreshAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败');
+      message.error(e instanceof Error ? e.message : '删除失败');
     }
   }
 
-  async function createAgent(event: FormEvent) {
-    event.preventDefault();
-    if (!token) return;
-    try {
-      await apiRequest('/api/v1/agent-profiles', token, { method: 'POST', body: JSON.stringify(agentForm) });
-      setAgentForm({ name: '', systemPrompt: '', isDefault: false });
-      await refreshAll();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '创建失败');
-    }
+  async function createAgent(values: AgentForm) {
+    if (!token) throw new Error('未登录');
+    await apiRequest('/api/v1/agent-profiles', token, {
+      method: 'POST',
+      body: JSON.stringify(values),
+    });
+    await refreshAll();
   }
 
   async function deleteAgent(id: number) {
@@ -231,20 +281,17 @@ export default function App() {
       await apiRequest(`/api/v1/agent-profiles/${id}`, token, { method: 'DELETE' });
       await refreshAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败');
+      message.error(e instanceof Error ? e.message : '删除失败');
     }
   }
 
-  async function createMember(event: FormEvent) {
-    event.preventDefault();
-    if (!token) return;
-    try {
-      await apiRequest('/api/v1/members', token, { method: 'POST', body: JSON.stringify(memberForm) });
-      setMemberForm({ username: '', password: '', displayName: '', role: 'MEMBER' });
-      await refreshAll();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '创建失败');
-    }
+  async function createMember(values: MemberForm) {
+    if (!token) throw new Error('未登录');
+    await apiRequest('/api/v1/members', token, {
+      method: 'POST',
+      body: JSON.stringify(values),
+    });
+    await refreshAll();
   }
 
   async function deleteMember(id: number) {
@@ -253,7 +300,7 @@ export default function App() {
       await apiRequest(`/api/v1/members/${id}`, token, { method: 'DELETE' });
       await refreshAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '删除失败');
+      message.error(e instanceof Error ? e.message : '删除失败');
     }
   }
 
@@ -263,359 +310,468 @@ export default function App() {
     setUser(null);
   }
 
-  if (checking) return <div className="center">加载中…</div>;
+  if (checking) {
+    return <Flex align="center" justify="center" style={{ height: '100%', color: '#64748b' }}>加载中…</Flex>;
+  }
 
   if (!token || !user) {
     return (
-      <div className="login-page">
-        <form className="login-card" onSubmit={handleLogin}>
-          <h1>Plugento 管理端</h1>
-          <p className="hint">管理员登录</p>
-          <label>
-            用户名
-            <input value={username} onChange={(e) => setUsername(e.target.value)} />
-          </label>
-          <label>
-            密码
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
-          {error && <div className="error">{error}</div>}
-          <button type="submit">登录</button>
-        </form>
+      <div className="plugento-login-page">
+        <Card className="plugento-login-card" styles={{ body: { padding: 32 } }}>
+          <Flex vertical gap={20}>
+            <Flex align="center" gap={12}>
+              <Avatar shape="square" size={40} style={{ background: 'linear-gradient(135deg, #3b82f6, #1d4ed8)' }}>
+                P
+              </Avatar>
+              <div>
+                <Typography.Title level={4} style={{ margin: 0 }}>
+                  Plugento 管理端
+                </Typography.Title>
+                <Typography.Text type="secondary">企业 Agent 工作台 · 管理与配置</Typography.Text>
+              </div>
+            </Flex>
+            <Form<LoginValues>
+              layout="vertical"
+              initialValues={{ username: 'admin' }}
+              onFinish={(values) => void handleLogin(values)}
+              requiredMark={false}
+            >
+              <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
+                <Input prefix={<UserOutlined />} autoComplete="username" />
+              </Form.Item>
+              <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
+                <Input.Password prefix={<LockOutlined />} autoComplete="current-password" />
+              </Form.Item>
+              {error && (
+                <Form.Item>
+                  <Alert type="error" showIcon message={error} />
+                </Form.Item>
+              )}
+              <Button type="primary" htmlType="submit" block size="large" loading={loggingIn}>
+                登录
+              </Button>
+            </Form>
+          </Flex>
+        </Card>
       </div>
     );
   }
 
+  const extensionColumns: ProColumns<ExtensionView>[] = [
+    {
+      title: 'ID',
+      dataIndex: 'id',
+      render: (_, record) => <Typography.Text code>{record.id}</Typography.Text>,
+    },
+    { title: '名称', dataIndex: 'name' },
+    { title: '类型', dataIndex: 'kind', render: (_, record) => <Tag>{record.kind}</Tag> },
+    { title: '版本', dataIndex: 'version' },
+    {
+      title: '可信等级',
+      dataIndex: 'trustLevel',
+      render: (_, record) => (
+        <Tag color={record.trustLevel === 'verified' ? 'blue' : 'default'}>{record.trustLevel}</Tag>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'enabled',
+      render: (_, record) => (
+        <Badge status={record.enabled ? 'success' : 'default'} text={record.enabled ? '已启用' : '已停用'} />
+      ),
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      render: (_, record) => (
+        <Button size="small" onClick={() => void toggleExtension(record)}>
+          {record.enabled ? '停用' : '启用'}
+        </Button>
+      ),
+    },
+  ];
+
+  const slotColumns: ProColumns<SlotView>[] = [
+    {
+      title: '槽位',
+      dataIndex: 'slot',
+      render: (_, record) => <Typography.Text code>{record.slot}</Typography.Text>,
+    },
+    { title: '当前绑定', dataIndex: 'currentExtensionId', render: (_, record) => record.currentExtensionId ?? '—' },
+    {
+      title: '可选实现',
+      valueType: 'option',
+      render: (_, record) => (
+        <Space wrap>
+          {record.options.map((option) => (
+            <Button
+              key={option.extensionId}
+              size="small"
+              type={option.extensionId === record.currentExtensionId ? 'primary' : 'default'}
+              onClick={() => void bindSlot(record, option.extensionId)}
+            >
+              {option.name}
+            </Button>
+          ))}
+        </Space>
+      ),
+    },
+  ];
+
+  const llmColumns: ProColumns<LlmProfileView>[] = [
+    { title: '名称', dataIndex: 'name' },
+    { title: 'Base URL', dataIndex: 'baseUrl', render: (_, record) => <Typography.Text code>{record.baseUrl}</Typography.Text> },
+    { title: '模型', dataIndex: 'model' },
+    {
+      title: 'API Key',
+      dataIndex: 'hasApiKey',
+      render: (_, record) => (
+        <Tag color={record.hasApiKey ? 'green' : 'default'}>{record.hasApiKey ? '已配置' : '未配置'}</Tag>
+      ),
+    },
+    {
+      title: '默认',
+      dataIndex: 'isDefault',
+      render: (_, record) => (record.isDefault ? <Tag color="blue">默认</Tag> : '—'),
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      render: (_, record) => (
+        <Popconfirm title="确认删除这个模型配置？" onConfirm={() => void deleteLlm(record.id)}>
+          <Button size="small" danger type="link">
+            删除
+          </Button>
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  const agentColumns: ProColumns<AgentProfileView>[] = [
+    { title: '名称', dataIndex: 'name' },
+    {
+      title: '系统提示词',
+      dataIndex: 'systemPrompt',
+      render: (_, record) => (
+        <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 360 }}>
+          {record.systemPrompt}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: '默认',
+      dataIndex: 'isDefault',
+      render: (_, record) => (record.isDefault ? <Tag color="blue">默认</Tag> : '—'),
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      render: (_, record) => (
+        <Popconfirm title="确认删除这个助手？" onConfirm={() => void deleteAgent(record.id)}>
+          <Button size="small" danger type="link">
+            删除
+          </Button>
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  const skillColumns: ProColumns<SkillView>[] = [
+    { title: 'Key', dataIndex: 'key', render: (_, record) => <Typography.Text code>{record.key}</Typography.Text> },
+    { title: '名称', dataIndex: 'name' },
+    { title: '说明', dataIndex: 'description' },
+  ];
+
+  const memberColumns: ProColumns<MemberView>[] = [
+    { title: 'ID', dataIndex: 'id' },
+    { title: '用户名', dataIndex: 'username' },
+    { title: '显示名', dataIndex: 'displayName' },
+    { title: '角色', dataIndex: 'role', render: (_, record) => <Tag color={record.role === 'ADMIN' ? 'blue' : 'default'}>{record.role}</Tag> },
+    {
+      title: '操作',
+      valueType: 'option',
+      render: (_, record) => (
+        <Popconfirm title="确认移除这个成员？" onConfirm={() => void deleteMember(record.id)}>
+          <Button size="small" danger type="link">
+            移除
+          </Button>
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  const runColumns: ProColumns<RunAdminView>[] = [
+    { title: 'Run', dataIndex: 'id' },
+    { title: '会话', dataIndex: 'sessionId' },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      render: (_, record) => (
+        <Tag color={record.status === 'COMPLETED' ? 'green' : record.status === 'FAILED' ? 'red' : 'blue'}>{record.status}</Tag>
+      ),
+    },
+    { title: 'Prompt tokens', dataIndex: 'promptTokens', render: (_, record) => record.promptTokens ?? '—' },
+    {
+      title: 'Completion tokens',
+      dataIndex: 'completionTokens',
+      render: (_, record) => record.completionTokens ?? '—',
+    },
+    { title: '开始时间', dataIndex: 'startedAt', render: (_, record) => record.startedAt ?? '—' },
+    {
+      title: '错误',
+      dataIndex: 'errorMessage',
+      render: (_, record) => (
+        <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 260 }}>
+          {record.errorMessage ?? ''}
+        </Typography.Text>
+      ),
+    },
+  ];
+
   return (
-    <div className="admin-shell">
-      <header className="admin-header">
-        <strong>Plugento 管理端</strong>
-        <div className="header-right">
-          <span className="hint">{user.displayName}（{user.role}）</span>
-          <button className="secondary small" onClick={() => refreshAll()}>
-            刷新
-          </button>
-          <button className="secondary small" onClick={logout}>
-            退出
-          </button>
-        </div>
-      </header>
-      <nav className="tabs">
-        {(
-          [
-            ['extensions', '扩展'],
-            ['slots', '槽位绑定'],
-            ['models', '模型'],
-            ['assistants', '助手'],
-            ['skills', '技能'],
-            ['members', '成员'],
-            ['runs', '运行记录'],
-          ] as [Tab, string][]
-        ).map(([key, label]) => (
-          <button key={key} className={tab === key ? 'tab active' : 'tab'} onClick={() => setTab(key)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-      <main className="admin-content">
-        {error && <div className="error">{error}</div>}
+    <ProLayout
+      title="Plugento 管理端"
+      logo={
+        <Avatar shape="square" size={30} style={{ background: 'linear-gradient(135deg, #3b82f6, #1d4ed8)' }}>
+          P
+        </Avatar>
+      }
+      layout="side"
+      fixSiderbar
+      fixedHeader
+      siderWidth={240}
+      location={{ pathname: `/${tab}` }}
+      route={{ path: '/', routes: MENU_ITEMS }}
+      menuItemRender={(item, dom) => (
+        <a
+          href={item.path}
+          onClick={(event) => {
+            event.preventDefault();
+            if (item.path) {
+              setTab(item.path.replace('/', '') as Tab);
+            }
+          }}
+        >
+          {dom}
+        </a>
+      )}
+      actionsRender={() => [
+        <Button key="refresh" icon={<ReloadOutlined />} onClick={() => void refreshAll()}>
+          刷新
+        </Button>,
+        <Button key="logout" icon={<LogoutOutlined />} onClick={logout}>
+          退出
+        </Button>,
+      ]}
+      avatarProps={{ icon: <UserOutlined />, title: `${user.displayName} · ${user.role}`, size: 'small' }}
+      contentStyle={{ padding: 0 }}
+      style={{ minHeight: '100vh' }}
+    >
+      <PageContainer title={TAB_TITLES[tab]} subTitle="企业 Agent 工作台 · 插件、槽位、模型与成员管理">
+        {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
         {tab === 'extensions' && (
-          <div className="stack">
-            <div className="inline-form">
-              <label className="upload-btn">
-                安装插件 zip
-                <input type="file" accept=".zip" hidden onChange={installExtension} />
-              </label>
-            </div>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>名称</th>
-                  <th>类型</th>
-                  <th>版本</th>
-                  <th>可信等级</th>
-                  <th>状态</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {extensions.map((ext) => (
-                  <tr key={ext.id}>
-                    <td className="mono">{ext.id}</td>
-                    <td>{ext.name}</td>
-                    <td>{ext.kind}</td>
-                    <td>{ext.version}</td>
-                    <td>{ext.trustLevel}</td>
-                    <td>{ext.enabled ? '已启用' : '已停用'}</td>
-                    <td>
-                      <button className="secondary small" onClick={() => toggleExtension(ext)}>
-                        {ext.enabled ? '停用' : '启用'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ProTable<ExtensionView>
+            rowKey="id"
+            headerTitle="扩展插件"
+            columns={extensionColumns}
+            dataSource={extensions}
+            search={false}
+            options={false}
+            pagination={false}
+            toolBarRender={() => [
+              <Upload
+                key="install"
+                accept=".zip"
+                showUploadList={false}
+                beforeUpload={(file) => {
+                  void installExtension(file);
+                  return false;
+                }}
+              >
+                <Button type="primary" icon={<UploadOutlined />}>
+                  安装插件 zip
+                </Button>
+              </Upload>,
+            ]}
+          />
         )}
 
         {tab === 'slots' && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>槽位</th>
-                <th>当前绑定</th>
-                <th>可选实现</th>
-              </tr>
-            </thead>
-            <tbody>
-              {slots.map((slot) => (
-                <tr key={slot.slot}>
-                  <td className="mono">{slot.slot}</td>
-                  <td>{slot.currentExtensionId ?? '—'}</td>
-                  <td className="inline-actions">
-                    {slot.options.map((option) => (
-                      <button
-                        key={option.extensionId}
-                        className={
-                          option.extensionId === slot.currentExtensionId ? 'secondary small active' : 'secondary small'
-                        }
-                        onClick={() => bindSlot(slot, option.extensionId)}
-                      >
-                        {option.name}
-                      </button>
-                    ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ProTable<SlotView>
+            rowKey="slot"
+            headerTitle="槽位绑定"
+            columns={slotColumns}
+            dataSource={slots}
+            search={false}
+            options={false}
+            pagination={false}
+          />
         )}
 
         {tab === 'models' && (
-          <div className="stack">
-            <form className="inline-form" onSubmit={createLlm}>
-              <input
-                placeholder="名称"
-                value={llmForm.name}
-                onChange={(e) => setLlmForm({ ...llmForm, name: e.target.value })}
-              />
-              <input
-                placeholder="Base URL（如 https://api.deepseek.com/v1）"
-                value={llmForm.baseUrl}
-                onChange={(e) => setLlmForm({ ...llmForm, baseUrl: e.target.value })}
-              />
-              <input
-                placeholder="模型"
-                value={llmForm.model}
-                onChange={(e) => setLlmForm({ ...llmForm, model: e.target.value })}
-              />
-              <input
-                type="password"
-                placeholder="API Key（只写不回显）"
-                value={llmForm.apiKey}
-                onChange={(e) => setLlmForm({ ...llmForm, apiKey: e.target.value })}
-              />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={llmForm.isDefault}
-                  onChange={(e) => setLlmForm({ ...llmForm, isDefault: e.target.checked })}
+          <>
+            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+              <ModalForm<LlmForm>
+                title="新增模型"
+                width={520}
+                trigger={
+                  <Button type="primary" icon={<PlusOutlined />}>
+                    新增模型
+                  </Button>
+                }
+                onFinish={async (values) => {
+                  try {
+                    await createLlm(values);
+                    message.success('模型已新增');
+                    return true;
+                  } catch (e) {
+                    message.error(e instanceof Error ? e.message : '创建失败');
+                    return false;
+                  }
+                }}
+              >
+                <ProFormText name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]} />
+                <ProFormText
+                  name="baseUrl"
+                  label="Base URL"
+                  placeholder="https://api.deepseek.com/v1"
+                  rules={[{ required: true, message: '请输入 Base URL' }]}
                 />
-                设为默认
-              </label>
-              <button type="submit">新增模型</button>
-            </form>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>名称</th>
-                  <th>Base URL</th>
-                  <th>模型</th>
-                  <th>API Key</th>
-                  <th>默认</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {llmProfiles.map((llm) => (
-                  <tr key={llm.id}>
-                    <td>{llm.name}</td>
-                    <td className="mono">{llm.baseUrl}</td>
-                    <td>{llm.model}</td>
-                    <td>{llm.hasApiKey ? '已配置' : '未配置'}</td>
-                    <td>{llm.isDefault ? '是' : '否'}</td>
-                    <td>
-                      <button className="secondary small" onClick={() => deleteLlm(llm.id)}>
-                        删除
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                <ProFormText name="model" label="模型" rules={[{ required: true, message: '请输入模型名称' }]} />
+                <ProFormText.Password name="apiKey" label="API Key" placeholder="只写不回显" />
+                <ProFormSwitch name="isDefault" label="设为默认" />
+              </ModalForm>
+            </Flex>
+            <ProTable<LlmProfileView>
+              rowKey="id"
+              headerTitle="模型配置"
+              columns={llmColumns}
+              dataSource={llmProfiles}
+              search={false}
+              options={false}
+              pagination={false}
+            />
+          </>
         )}
 
         {tab === 'assistants' && (
-          <div className="stack">
-            <form className="inline-form" onSubmit={createAgent}>
-              <input
-                placeholder="助手名称"
-                value={agentForm.name}
-                onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
-              />
-              <input
-                placeholder="系统提示词"
-                value={agentForm.systemPrompt}
-                onChange={(e) => setAgentForm({ ...agentForm, systemPrompt: e.target.value })}
-              />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={agentForm.isDefault}
-                  onChange={(e) => setAgentForm({ ...agentForm, isDefault: e.target.checked })}
-                />
-                设为默认
-              </label>
-              <button type="submit">新增助手</button>
-            </form>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>名称</th>
-                  <th>系统提示词</th>
-                  <th>默认</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {agents.map((agent) => (
-                  <tr key={agent.id}>
-                    <td>{agent.name}</td>
-                    <td className="ellipsis">{agent.systemPrompt}</td>
-                    <td>{agent.isDefault ? '是' : '否'}</td>
-                    <td>
-                      <button className="secondary small" onClick={() => deleteAgent(agent.id)}>
-                        删除
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+              <ModalForm<AgentForm>
+                title="新增助手"
+                width={520}
+                trigger={
+                  <Button type="primary" icon={<PlusOutlined />}>
+                    新增助手
+                  </Button>
+                }
+                onFinish={async (values) => {
+                  try {
+                    await createAgent(values);
+                    message.success('助手已新增');
+                    return true;
+                  } catch (e) {
+                    message.error(e instanceof Error ? e.message : '创建失败');
+                    return false;
+                  }
+                }}
+              >
+                <ProFormText name="name" label="助手名称" rules={[{ required: true, message: '请输入助手名称' }]} />
+                <ProFormTextArea name="systemPrompt" label="系统提示词" fieldProps={{ rows: 4 }} />
+                <ProFormSwitch name="isDefault" label="设为默认" />
+              </ModalForm>
+            </Flex>
+            <ProTable<AgentProfileView>
+              rowKey="id"
+              headerTitle="助手配置"
+              columns={agentColumns}
+              dataSource={agents}
+              search={false}
+              options={false}
+              pagination={false}
+            />
+          </>
         )}
 
         {tab === 'skills' && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Key</th>
-                <th>名称</th>
-                <th>说明</th>
-              </tr>
-            </thead>
-            <tbody>
-              {skills.map((skill) => (
-                <tr key={skill.key}>
-                  <td className="mono">{skill.key}</td>
-                  <td>{skill.name}</td>
-                  <td>{skill.description}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ProTable<SkillView>
+            rowKey="key"
+            headerTitle="技能列表"
+            columns={skillColumns}
+            dataSource={skills}
+            search={false}
+            options={false}
+            pagination={false}
+          />
         )}
 
         {tab === 'members' && (
-          <div className="stack">
-            <form className="inline-form" onSubmit={createMember}>
-              <input
-                placeholder="用户名"
-                value={memberForm.username}
-                onChange={(e) => setMemberForm({ ...memberForm, username: e.target.value })}
-              />
-              <input
-                type="password"
-                placeholder="初始密码（至少 8 位）"
-                value={memberForm.password}
-                onChange={(e) => setMemberForm({ ...memberForm, password: e.target.value })}
-              />
-              <input
-                placeholder="显示名"
-                value={memberForm.displayName}
-                onChange={(e) => setMemberForm({ ...memberForm, displayName: e.target.value })}
-              />
-              <select
-                value={memberForm.role}
-                onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value })}
+          <>
+            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+              <ModalForm<MemberForm>
+                title="新增成员"
+                width={480}
+                initialValues={{ role: 'MEMBER' }}
+                trigger={
+                  <Button type="primary" icon={<PlusOutlined />}>
+                    新增成员
+                  </Button>
+                }
+                onFinish={async (values) => {
+                  try {
+                    await createMember(values);
+                    message.success('成员已新增');
+                    return true;
+                  } catch (e) {
+                    message.error(e instanceof Error ? e.message : '创建失败');
+                    return false;
+                  }
+                }}
               >
-                <option value="MEMBER">MEMBER</option>
-                <option value="ADMIN">ADMIN</option>
-              </select>
-              <button type="submit">新增成员</button>
-            </form>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>用户名</th>
-                  <th>显示名</th>
-                  <th>角色</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.id}>
-                    <td>{member.id}</td>
-                    <td>{member.username}</td>
-                    <td>{member.displayName}</td>
-                    <td>{member.role}</td>
-                    <td>
-                      <button className="secondary small" onClick={() => deleteMember(member.id)}>
-                        移除
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                <ProFormText name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]} />
+                <ProFormText.Password
+                  name="password"
+                  label="初始密码"
+                  placeholder="至少 8 位"
+                  rules={[{ required: true, message: '请输入初始密码' }]}
+                />
+                <ProFormText name="displayName" label="显示名" rules={[{ required: true, message: '请输入显示名' }]} />
+                <ProFormSelect
+                  name="role"
+                  label="角色"
+                  options={[
+                    { value: 'MEMBER', label: 'MEMBER' },
+                    { value: 'ADMIN', label: 'ADMIN' },
+                  ]}
+                  rules={[{ required: true, message: '请选择角色' }]}
+                />
+              </ModalForm>
+            </Flex>
+            <ProTable<MemberView>
+              rowKey="id"
+              headerTitle="成员管理"
+              columns={memberColumns}
+              dataSource={members}
+              search={false}
+              options={false}
+              pagination={false}
+            />
+          </>
         )}
 
         {tab === 'runs' && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Run</th>
-                <th>会话</th>
-                <th>状态</th>
-                <th>Prompt tokens</th>
-                <th>Completion tokens</th>
-                <th>开始时间</th>
-                <th>错误</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={run.id}>
-                  <td>{run.id}</td>
-                  <td>{run.sessionId}</td>
-                  <td>{run.status}</td>
-                  <td>{run.promptTokens ?? '—'}</td>
-                  <td>{run.completionTokens ?? '—'}</td>
-                  <td className="mono">{run.startedAt ?? '—'}</td>
-                  <td className="ellipsis">{run.errorMessage ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ProTable<RunAdminView>
+            rowKey="id"
+            headerTitle="运行记录"
+            columns={runColumns}
+            dataSource={runs}
+            search={false}
+            options={false}
+            pagination={false}
+          />
         )}
-      </main>
-    </div>
+      </PageContainer>
+    </ProLayout>
   );
 }
