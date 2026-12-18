@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: ${PLUGENTO_TEST_DB_URL}
+    username: ${PLUGENTO_TEST_DB_USER}
+    password: ${PLUGENTO_TEST_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/devdata
+    out-of-order: true
+    ignore-migration-patterns:
+      - '*:future'
+      - '*:missing'
+
+plugento:
+  auth:
+    secret: test-only-auth-secret-do-not-reuse-0123456789-abcdefghijklmnop
+    issuer: plugento-test
+    token-ttl: 15m
+    refresh-ttl: 14d
+  security:
+    secret-key: test-only-secret-key-do-not-reuse-0123456789
+  llm:
+    default:
+      base-url: http://stub.invalid/v1
+      model: stub-model
+      api-key: test-key
+  web:
+    allowed-origins:
+      - http://localhost:5173

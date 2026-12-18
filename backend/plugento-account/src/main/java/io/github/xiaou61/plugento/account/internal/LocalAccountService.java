@@ -1,0 +1,140 @@
+package io.github.xiaou61.plugento.account.internal;
+
+import io.github.xiaou61.plugento.account.api.AccountApi;
+import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
+import io.github.xiaou61.plugento.account.api.LoginResult;
+import io.github.xiaou61.plugento.account.api.UnauthenticatedException;
+import io.github.xiaou61.plugento.account.api.UserView;
+import io.github.xiaou61.plugento.account.internal.persistence.MembershipMapper;
+import io.github.xiaou61.plugento.account.internal.persistence.MembershipRow;
+import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenMapper;
+import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenRow;
+import io.github.xiaou61.plugento.account.internal.persistence.UserMapper;
+import io.github.xiaou61.plugento.account.internal.persistence.UserRow;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.UUID;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 本地账号认证：BCrypt 口令 + HS256 access JWT + 不透明 refresh 哈希链。 */
+@Service
+public class LocalAccountService implements AccountApi {
+
+    private static final String GENERIC_FAILURE = "用户名或密码不正确";
+
+    private final UserMapper userMapper;
+    private final MembershipMapper membershipMapper;
+    private final RefreshTokenMapper refreshTokenMapper;
+    private final JwtTokenService jwtTokenService;
+    private final AuthProperties properties;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final String dummyHash = passwordEncoder.encode("plugento-dummy-password-for-timing");
+    private final SecureRandom random = new SecureRandom();
+
+    public LocalAccountService(UserMapper userMapper,
+            MembershipMapper membershipMapper,
+            RefreshTokenMapper refreshTokenMapper,
+            JwtTokenService jwtTokenService,
+            AuthProperties properties) {
+        this.userMapper = userMapper;
+        this.membershipMapper = membershipMapper;
+        this.refreshTokenMapper = refreshTokenMapper;
+        this.jwtTokenService = jwtTokenService;
+        this.properties = properties;
+    }
+
+    @Override
+    @Transactional
+    public LoginResult login(String username, String password) {
+        String name = username == null ? "" : username.trim();
+        UserRow user = name.isEmpty() ? null : userMapper.findByUsername(name).orElse(null);
+        boolean matched = user != null && user.passwordHash != null
+                && passwordEncoder.matches(password == null ? "" : password, user.passwordHash);
+        if (!matched) {
+            // 账号不存在也走一次等价的 BCrypt 校验，避免响应耗时泄露账号是否存在
+            passwordEncoder.matches(password == null ? "" : password, dummyHash);
+            throw new UnauthenticatedException(GENERIC_FAILURE);
+        }
+        if (!"ACTIVE".equals(user.status)) {
+            throw new UnauthenticatedException("账号不可用");
+        }
+        MembershipRow membership = membershipMapper.findFirstByUser(user.id)
+                .orElseThrow(() -> new UnauthenticatedException("账号未加入任何工作区"));
+        return issueTokens(user, membership, UUID.randomUUID().toString());
+    }
+
+    @Override
+    @Transactional(noRollbackFor = UnauthenticatedException.class)
+    public LoginResult refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new UnauthenticatedException("缺少刷新令牌");
+        }
+        RefreshTokenRow stored = refreshTokenMapper.findByHash(Digest.sha256Hex(refreshToken))
+                .orElseThrow(() -> new UnauthenticatedException("登录已失效，请重新登录"));
+        Instant now = Instant.now();
+        if (stored.revokedAt != null) {
+            // 重用检测：已作废的 refresh 再次出现 → 吊销整条链
+            refreshTokenMapper.revokeFamily(stored.familyId, now);
+            throw new UnauthenticatedException("检测到登录令牌被重复使用，已终止该会话，请重新登录");
+        }
+        if (!stored.expiresAt.isAfter(now)) {
+            throw new UnauthenticatedException("登录已过期，请重新登录");
+        }
+        if (refreshTokenMapper.revokeById(stored.id, now) == 0) {
+            refreshTokenMapper.revokeFamily(stored.familyId, now);
+            throw new UnauthenticatedException("检测到登录令牌被重复使用，已终止该会话，请重新登录");
+        }
+        UserRow user = userMapper.findById(stored.userId)
+                .orElseThrow(() -> new UnauthenticatedException("登录已失效，请重新登录"));
+        MembershipRow membership = membershipMapper.findFirstByUser(user.id)
+                .orElseThrow(() -> new UnauthenticatedException("账号未加入任何工作区"));
+        return issueTokens(user, membership, stored.familyId);
+    }
+
+    @Override
+    @Transactional
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
+        }
+        refreshTokenMapper.findByHash(Digest.sha256Hex(refreshToken))
+                .ifPresent(token -> refreshTokenMapper.revokeFamily(token.familyId, Instant.now()));
+    }
+
+    @Override
+    public UserView me(AuthenticatedUser principal) {
+        UserRow user = userMapper.findById(principal.userId())
+                .orElseThrow(() -> new UnauthenticatedException("令牌无效或已过期"));
+        MembershipRow membership = membershipMapper.findFirstByUser(user.id)
+                .orElseThrow(() -> new UnauthenticatedException("令牌无效或已过期"));
+        return new UserView(user.id, user.username, user.displayName, membership.role, membership.workspaceId);
+    }
+
+    @Override
+    public AuthenticatedUser authenticate(String accessToken) {
+        if (accessToken == null || accessToken.isBlank()) {
+            throw new UnauthenticatedException("未登录");
+        }
+        return jwtTokenService.decode(accessToken);
+    }
+
+    private LoginResult issueTokens(UserRow user, MembershipRow membership, String familyId) {
+        String accessToken = jwtTokenService.issue(user.id, membership.workspaceId, membership.role);
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        Instant now = Instant.now();
+        RefreshTokenRow row = new RefreshTokenRow();
+        row.userId = user.id;
+        row.tokenHash = Digest.sha256Hex(refreshToken);
+        row.familyId = familyId;
+        row.expiresAt = now.plus(properties.refreshTtl());
+        row.createdAt = now;
+        refreshTokenMapper.insert(row);
+        UserView view = new UserView(user.id, user.username, user.displayName, membership.role, membership.workspaceId);
+        return new LoginResult(accessToken, refreshToken, properties.tokenTtl().toSeconds(), view);
+    }
+}

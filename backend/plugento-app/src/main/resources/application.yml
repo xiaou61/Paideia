@@ -1,0 +1,38 @@
+server:
+  port: ${PLUGENTO_PORT:8080}
+
+spring:
+  application:
+    name: plugento
+  datasource:
+    url: ${PLUGENTO_DB_URL:jdbc:mysql://127.0.0.1:3306/plugento?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
+    username: ${PLUGENTO_DB_USER:plugento}
+    password: ${PLUGENTO_DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration
+
+plugento:
+  auth:
+    secret: ${PLUGENTO_AUTH_SECRET:}
+    issuer: plugento
+    token-ttl: 15m
+    refresh-ttl: 14d
+  security:
+    secret-key: ${PLUGENTO_SECRET_KEY:}
+  llm:
+    default:
+      base-url: ${PLUGENTO_LLM_BASE_URL:}
+      model: ${PLUGENTO_LLM_MODEL:}
+      api-key: ${PLUGENTO_LLM_API_KEY:}
+  web:
+    allowed-origins:
+      - http://localhost:5173
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

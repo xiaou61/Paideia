@@ -1,0 +1,390 @@
+package io.github.xiaou61.plugento.kernel.application;
+
+import io.github.xiaou61.plugento.kernel.api.chat.ChatApi;
+import io.github.xiaou61.plugento.kernel.api.chat.MessageView;
+import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
+import io.github.xiaou61.plugento.kernel.api.chat.RunStreamEvent;
+import io.github.xiaou61.plugento.kernel.api.chat.RunSubscription;
+import io.github.xiaou61.plugento.kernel.api.chat.RunView;
+import io.github.xiaou61.plugento.kernel.api.chat.SessionDetail;
+import io.github.xiaou61.plugento.kernel.api.chat.SessionView;
+import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
+import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
+import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
+import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
+import io.github.xiaou61.plugento.kernel.api.harness.HarnessRequest;
+import io.github.xiaou61.plugento.kernel.api.harness.HarnessRun;
+import io.github.xiaou61.plugento.kernel.api.model.ModelGateway;
+import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
+import io.github.xiaou61.plugento.kernel.api.tool.ToolGateway;
+import io.github.xiaou61.plugento.kernel.event.RunEventHub;
+import io.github.xiaou61.plugento.kernel.persistence.MessageMapper;
+import io.github.xiaou61.plugento.kernel.persistence.MessageRow;
+import io.github.xiaou61.plugento.kernel.persistence.RunMapper;
+import io.github.xiaou61.plugento.kernel.persistence.RunRow;
+import io.github.xiaou61.plugento.kernel.persistence.RunStepMapper;
+import io.github.xiaou61.plugento.kernel.persistence.RunStepRow;
+import io.github.xiaou61.plugento.kernel.persistence.SessionMapper;
+import io.github.xiaou61.plugento.kernel.persistence.SessionRow;
+import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
+
+/** 会话与 Run 用例：状态机、步骤落库、Harness 调度的组合层。 */
+@Service
+public class ChatService implements ChatApi {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private static final class ActiveRun {
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final AtomicInteger promptTokens = new AtomicInteger();
+        final AtomicInteger completionTokens = new AtomicInteger();
+        volatile HarnessRun handle;
+        volatile Long stepId;
+        boolean finished;
+    }
+
+    private final SessionMapper sessionMapper;
+    private final MessageMapper messageMapper;
+    private final RunMapper runMapper;
+    private final RunStepMapper runStepMapper;
+    private final SlotRegistry slotRegistry;
+    private final ModelGateway modelGateway;
+    private final ContextBuilder contextBuilder;
+    private final RunEventHub runEventHub;
+    private final Map<Long, ActiveRun> activeRuns = new ConcurrentHashMap<>();
+
+    /** Step 1 还没有工具；工具调用直接返回错误结果。Step 2 换成真实 ToolGateway。 */
+    private final ToolGateway toolGateway = (runId, workspaceId, call) ->
+            new ToolResult(call.id(), "工具调用尚未启用", true, List.of());
+
+    public ChatService(SessionMapper sessionMapper,
+            MessageMapper messageMapper,
+            RunMapper runMapper,
+            RunStepMapper runStepMapper,
+            SlotRegistry slotRegistry,
+            ModelGateway modelGateway,
+            ContextBuilder contextBuilder,
+            RunEventHub runEventHub) {
+        this.sessionMapper = sessionMapper;
+        this.messageMapper = messageMapper;
+        this.runMapper = runMapper;
+        this.runStepMapper = runStepMapper;
+        this.slotRegistry = slotRegistry;
+        this.modelGateway = modelGateway;
+        this.contextBuilder = contextBuilder;
+        this.runEventHub = runEventHub;
+    }
+
+    @Override
+    public SessionView createSession(long workspaceId, long userId, String title) {
+        String finalTitle = title == null || title.isBlank() ? "新会话" : title.trim();
+        if (finalTitle.length() > 200) {
+            finalTitle = finalTitle.substring(0, 200);
+        }
+        Instant now = Instant.now();
+        SessionRow row = new SessionRow();
+        row.workspaceId = workspaceId;
+        row.userId = userId;
+        row.title = finalTitle;
+        row.createdAt = now;
+        row.updatedAt = now;
+        sessionMapper.insert(row);
+        return toView(row);
+    }
+
+    @Override
+    public List<SessionView> listSessions(long workspaceId, long userId) {
+        return sessionMapper.listOwned(workspaceId, userId).stream().map(this::toView).toList();
+    }
+
+    @Override
+    public SessionDetail getSession(long workspaceId, long userId, long sessionId) {
+        SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
+        List<MessageView> messages = messageMapper.listBySession(sessionId).stream()
+                .map(row -> new MessageView(row.id, row.role, row.content, row.runId, row.createdAt))
+                .toList();
+        return new SessionDetail(toView(session), messages);
+    }
+
+    @Override
+    public void deleteSession(long workspaceId, long userId, long sessionId) {
+        if (sessionMapper.deleteOwned(sessionId, workspaceId, userId) == 0) {
+            throw new NotFoundException("会话不存在");
+        }
+    }
+
+    @Override
+    public RunView startRun(long workspaceId, long userId, long sessionId, String content) {
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException("消息内容不能为空");
+        }
+        SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
+        Instant now = Instant.now();
+
+        RunRow run = new RunRow();
+        run.sessionId = sessionId;
+        run.status = "PENDING";
+        run.startedAt = now;
+        runMapper.insert(run);
+
+        MessageRow userMessage = new MessageRow();
+        userMessage.sessionId = sessionId;
+        userMessage.role = "USER";
+        userMessage.content = content;
+        userMessage.runId = run.id;
+        userMessage.createdAt = now;
+        messageMapper.insert(userMessage);
+        sessionMapper.touch(sessionId, now);
+        runMapper.updateStatus(run.id, "RUNNING");
+
+        ActiveRun active = new ActiveRun();
+        activeRuns.put(run.id, active);
+
+        List<ChatMessage> history = contextBuilder.toChatMessages(messageMapper.listBySession(sessionId));
+        String systemPrompt = contextBuilder.systemPrompt();
+        HarnessRequest request = new HarnessRequest(
+                String.valueOf(run.id),
+                String.valueOf(sessionId),
+                String.valueOf(session.workspaceId),
+                systemPrompt,
+                null,
+                history,
+                List.of(),
+                modelGateway,
+                toolGateway);
+
+        RunStepRow step = new RunStepRow();
+        step.runId = run.id;
+        step.seq = 1;
+        step.type = "LLM_CALL";
+        step.requestJson = toJson(Map.of(
+                "systemPrompt", systemPrompt,
+                "messages", history));
+        step.status = "RUNNING";
+        step.startedAt = now;
+        runStepMapper.insert(step);
+        active.stepId = step.id;
+
+        runEventHub.publish(run.id, "run.started",
+                Map.of("runId", run.id, "sessionId", sessionId));
+
+        HarnessEventSinkAdapter sink = new HarnessEventSinkAdapter(run.id, active);
+        try {
+            HarnessEngine engine = slotRegistry.get(SlotType.HARNESS, HarnessEngine.class);
+            HarnessRun handle = engine.start(request, sink::onEvent);
+            active.handle = handle;
+            if (active.cancelled.get()) {
+                handle.cancel();
+            }
+        } catch (RuntimeException e) {
+            finishFailed(run.id, active, "HARNESS_START_FAILED", messageOf(e));
+        }
+
+        RunRow latest = runMapper.findById(run.id).orElse(run);
+        return toView(latest);
+    }
+
+    @Override
+    public RunView getRun(long workspaceId, long userId, long runId) {
+        RunRow run = requireOwnedRun(workspaceId, userId, runId);
+        return toView(run);
+    }
+
+    @Override
+    public void cancelRun(long workspaceId, long userId, long runId) {
+        RunRow run = requireOwnedRun(workspaceId, userId, runId);
+        if (isTerminal(run.status)) {
+            return;
+        }
+        ActiveRun active = activeRuns.get(runId);
+        if (active != null) {
+            synchronized (active) {
+                if (active.finished) {
+                    return;
+                }
+                active.finished = true;
+                active.cancelled.set(true);
+            }
+            finishCancelled(runId, active);
+            HarnessRun handle = active.handle;
+            if (handle != null) {
+                try {
+                    handle.cancel();
+                } catch (RuntimeException ignored) {
+                    // 取消是尽力而为，客户端只需要看到终态
+                }
+            }
+            activeRuns.remove(runId);
+        } else {
+            finishCancelledFromDb(runId);
+        }
+    }
+
+    @Override
+    public RunSubscription subscribeRun(long workspaceId, long userId, long runId, long afterSeq,
+            Consumer<RunStreamEvent> listener) {
+        requireOwnedRun(workspaceId, userId, runId);
+        return runEventHub.subscribe(runId, afterSeq, listener);
+    }
+
+    private final class HarnessEventSinkAdapter {
+        private final long runId;
+        private final ActiveRun active;
+
+        private HarnessEventSinkAdapter(long runId, ActiveRun active) {
+            this.runId = runId;
+            this.active = active;
+        }
+
+        void onEvent(HarnessEvent event) {
+            if (active.cancelled.get()) {
+                return;
+            }
+            switch (event) {
+                case HarnessEvent.TextDelta delta -> runEventHub.publish(runId, "message.delta",
+                        Map.of("text", delta.text() == null ? "" : delta.text()));
+                case HarnessEvent.Usage usage -> {
+                    active.promptTokens.set(usage.promptTokens());
+                    active.completionTokens.set(usage.completionTokens());
+                }
+                case HarnessEvent.MessageDone ignored -> {
+                    // 最终消息在 RunCompleted 统一落库并推 message.done
+                }
+                case HarnessEvent.RunCompleted completed ->
+                        finishCompleted(runId, active, completed.finalText());
+                case HarnessEvent.RunFailed failed ->
+                        finishFailed(runId, active, "HARNESS_ERROR", failed.errorMessage());
+                case HarnessEvent.ToolRequested ignored -> {
+                    // Step 1 无工具；Step 2 接入 ToolGateway
+                }
+                case HarnessEvent.ToolFinished ignored -> {
+                }
+            }
+        }
+    }
+
+    private void finishCompleted(long runId, ActiveRun active, String finalText) {
+        synchronized (active) {
+            if (active.finished) {
+                return;
+            }
+            active.finished = true;
+        }
+        Instant now = Instant.now();
+        String text = finalText == null ? "" : finalText;
+        if (!text.isEmpty()) {
+            MessageRow assistant = new MessageRow();
+            assistant.sessionId = sessionIdOf(runId);
+            assistant.role = "ASSISTANT";
+            assistant.content = text;
+            assistant.runId = runId;
+            assistant.createdAt = now;
+            messageMapper.insert(assistant);
+        }
+        runMapper.updateFinished(runId, "COMPLETED", null, null,
+                active.promptTokens.get(), active.completionTokens.get(), now);
+        finishStep(active, "SUCCESS", Map.of(
+                "text", text,
+                "promptTokens", active.promptTokens.get(),
+                "completionTokens", active.completionTokens.get()), null, now);
+        runEventHub.publish(runId, "message.done", Map.of("text", text));
+        runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "COMPLETED"));
+        activeRuns.remove(runId);
+    }
+
+    private void finishFailed(long runId, ActiveRun active, String errorCode, String errorMessage) {
+        synchronized (active) {
+            if (active.finished) {
+                return;
+            }
+            active.finished = true;
+        }
+        Instant now = Instant.now();
+        String message = errorMessage == null || errorMessage.isBlank() ? "运行失败" : errorMessage;
+        String truncated = message.length() > 2000 ? message.substring(0, 2000) : message;
+        runMapper.updateFinished(runId, "FAILED", errorCode, truncated,
+                active.promptTokens.get(), active.completionTokens.get(), now);
+        finishStep(active, "FAILED", null, truncated, now);
+        runEventHub.publish(runId, "error", Map.of("message", truncated));
+        runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "FAILED"));
+        activeRuns.remove(runId);
+    }
+
+    private void finishCancelled(long runId, ActiveRun active) {
+        Instant now = Instant.now();
+        runMapper.updateFinished(runId, "CANCELLED", "CANCELLED", "用户取消",
+                active.promptTokens.get(), active.completionTokens.get(), now);
+        finishStep(active, "CANCELLED", null, "用户取消", now);
+        runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "CANCELLED"));
+    }
+
+    private void finishCancelledFromDb(long runId) {
+        Instant now = Instant.now();
+        runMapper.updateFinished(runId, "CANCELLED", "CANCELLED", "用户取消", null, null, now);
+        runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "CANCELLED"));
+    }
+
+    private void finishStep(ActiveRun active, String status, Object response, String errorMessage, Instant finishedAt) {
+        Long stepId = active.stepId;
+        if (stepId == null) {
+            return;
+        }
+        runStepMapper.finish(stepId, status, response == null ? null : toJson(response),
+                errorMessage, finishedAt);
+    }
+
+    private long sessionIdOf(long runId) {
+        return runMapper.findById(runId).map(r -> r.sessionId).orElseThrow(() -> new NotFoundException("Run 不存在"));
+    }
+
+    private SessionRow requireOwnedSession(long workspaceId, long userId, long sessionId) {
+        return sessionMapper.findOwned(sessionId, workspaceId, userId)
+                .orElseThrow(() -> new NotFoundException("会话不存在"));
+    }
+
+    private RunRow requireOwnedRun(long workspaceId, long userId, long runId) {
+        RunRow run = runMapper.findById(runId).orElseThrow(() -> new NotFoundException("Run 不存在"));
+        sessionMapper.findOwned(run.sessionId, workspaceId, userId)
+                .orElseThrow(() -> new NotFoundException("Run 不存在"));
+        return run;
+    }
+
+    private static boolean isTerminal(String status) {
+        return "COMPLETED".equals(status) || "FAILED".equals(status) || "CANCELLED".equals(status);
+    }
+
+    private static String messageOf(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
+    }
+
+    private static String toJson(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private SessionView toView(SessionRow row) {
+        return new SessionView(row.id, row.title, row.createdAt, row.updatedAt);
+    }
+
+    private RunView toView(RunRow row) {
+        return new RunView(row.id, row.sessionId, row.status,
+                row.promptTokens == null ? null : row.promptTokens.longValue(),
+                row.completionTokens == null ? null : row.completionTokens.longValue(),
+                row.errorCode, row.errorMessage, row.startedAt, row.finishedAt);
+    }
+}

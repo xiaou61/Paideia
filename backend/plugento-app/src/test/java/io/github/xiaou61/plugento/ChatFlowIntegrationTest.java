@@ -1,0 +1,188 @@
+package io.github.xiaou61.plugento;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.xiaou61.plugento.kernel.api.core.ToolCall;
+import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
+import io.github.xiaou61.plugento.kernel.api.model.ModelChunk;
+import io.github.xiaou61.plugento.kernel.api.model.ModelEndpoint;
+import io.github.xiaou61.plugento.kernel.api.model.ModelProvider;
+import io.github.xiaou61.plugento.kernel.api.model.ModelRequest;
+import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
+import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class ChatFlowIntegrationTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    SlotRegistry slotRegistry;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+
+    @BeforeEach
+    void stubModelProvider() {
+        slotRegistry.register(SlotType.MODEL_PROVIDER, "test-stub", ModelProvider.class, new ModelProvider() {
+            @Override
+            public void stream(ModelRequest request, ModelEndpoint endpoint, Consumer<ModelChunk> onChunk) {
+                assertThat(endpoint.model()).isEqualTo("stub-model");
+                onChunk.accept(new ModelChunk("你好", List.of(), false, null, null));
+                onChunk.accept(new ModelChunk("，世界", List.of(), false, null, null));
+                onChunk.accept(new ModelChunk("", List.of(), true, 11, 22));
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("登录 → 建会话 → 发消息 → SSE 流式回复 → 历史 / run_steps / 用量落库；refresh 轮换与重用检测")
+    void loginChatAndRefreshFlow() throws Exception {
+        // 1. 登录
+        HttpResponse<String> login = postJson("/api/v1/auth/login",
+                Map.of("username", "admin", "password", "plugento-dev"), null);
+        assertThat(login.statusCode()).isEqualTo(200);
+        JsonNode loginJson = JSON.readTree(login.body());
+        String access = loginJson.get("accessToken").asText();
+        String refresh = loginJson.get("refreshToken").asText();
+        assertThat(loginJson.at("/user/role").asText()).isEqualTo("ADMIN");
+        assertThat(loginJson.at("/user/workspaceId").asLong()).isEqualTo(1L);
+
+        // 2. 未带 token 被 401
+        HttpResponse<String> anonymous = get("/api/v1/sessions", null);
+        assertThat(anonymous.statusCode()).isEqualTo(401);
+
+        // 3. GET /auth/me
+        HttpResponse<String> me = get("/api/v1/auth/me", access);
+        assertThat(me.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(me.body()).get("username").asText()).isEqualTo("admin");
+
+        // 4. 建会话
+        HttpResponse<String> created = postJson("/api/v1/sessions", Map.of("title", "集成测试会话"), access);
+        assertThat(created.statusCode()).isEqualTo(200);
+        long sessionId = JSON.readTree(created.body()).get("id").asLong();
+
+        // 5. 发消息
+        HttpResponse<String> started = postJson("/api/v1/sessions/" + sessionId + "/runs",
+                Map.of("content", "你好"), access);
+        assertThat(started.statusCode()).isEqualTo(200);
+        long runId = JSON.readTree(started.body()).get("id").asLong();
+
+        // 6. 订阅 SSE：收集到 run.finished 结束
+        HttpResponse<String> sse = get("/api/v1/runs/" + runId + "/events?afterSeq=0", access);
+        assertThat(sse.statusCode()).isEqualTo(200);
+        String stream = sse.body();
+        assertThat(stream).contains("event:run.started");
+        assertThat(stream).contains("event:message.delta");
+        assertThat(stream).contains("你好");
+        assertThat(stream).contains("，世界");
+        assertThat(stream).contains("event:message.done");
+        assertThat(stream).contains("event:run.finished");
+        assertThat(stream).contains("COMPLETED");
+
+        // 7. run 状态与 token 用量落库
+        HttpResponse<String> runResp = get("/api/v1/runs/" + runId, access);
+        assertThat(runResp.statusCode()).isEqualTo(200);
+        JsonNode runJson = JSON.readTree(runResp.body());
+        assertThat(runJson.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(runJson.get("promptTokens").asInt()).isEqualTo(11);
+        assertThat(runJson.get("completionTokens").asInt()).isEqualTo(22);
+
+        // 8. 会话历史已保存
+        HttpResponse<String> detail = get("/api/v1/sessions/" + sessionId, access);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        JsonNode messages = JSON.readTree(detail.body()).get("messages");
+        assertThat(messages.size()).isEqualTo(2);
+        assertThat(messages.get(0).get("role").asText()).isEqualTo("USER");
+        assertThat(messages.get(0).get("content").asText()).isEqualTo("你好");
+        assertThat(messages.get(1).get("role").asText()).isEqualTo("ASSISTANT");
+        assertThat(messages.get(1).get("content").asText()).isEqualTo("你好，世界");
+
+        // 9. run_steps 与 usage_records 有记录
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM run_steps WHERE run_id = ?", String.class, runId)).isEqualTo("SUCCESS");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM usage_records WHERE run_id = ?", Integer.class, runId)).isEqualTo(1);
+
+        // 10. refresh 轮换 + 旧 refresh 重用检测
+        HttpResponse<String> refreshed = postJson("/api/v1/auth/refresh",
+                Map.of("refreshToken", refresh), null);
+        assertThat(refreshed.statusCode()).isEqualTo(200);
+        JsonNode refreshedJson = JSON.readTree(refreshed.body());
+        String newAccess = refreshedJson.get("accessToken").asText();
+        String newRefresh = refreshedJson.get("refreshToken").asText();
+        assertThat(newAccess).isNotEqualTo(access);
+
+        HttpResponse<String> reuseOld = postJson("/api/v1/auth/refresh",
+                Map.of("refreshToken", refresh), null);
+        assertThat(reuseOld.statusCode()).isEqualTo(401);
+        // 重用旧令牌后整条链被吊销，新 refresh 也不能再用
+        HttpResponse<String> afterReuse = postJson("/api/v1/auth/refresh",
+                Map.of("refreshToken", newRefresh), null);
+        assertThat(afterReuse.statusCode()).isEqualTo(401);
+
+        // 11. 删会话
+        HttpResponse<String> deleted = delete("/api/v1/sessions/" + sessionId, newAccess);
+        assertThat(deleted.statusCode()).isEqualTo(204);
+    }
+
+    private HttpResponse<String> postJson(String path, Object body, String token) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .timeout(Duration.ofSeconds(20))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String path, String token) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET();
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> delete(String path, String token) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).DELETE();
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://127.0.0.1:" + port + path);
+    }
+}

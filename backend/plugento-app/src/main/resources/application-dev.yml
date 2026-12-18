@@ -1,0 +1,5 @@
+# 本地开发 profile：加载 db/devdata 的种子账号（admin / plugento-dev），仅本地使用
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/devdata
+    out-of-order: true

@@ -6,6 +6,14 @@
 
 **原则**：垂直切片优先；边界先按文档劈好，不写空壳实现；每一步都有可验证产物；不提前做 POC 用不到的功能（插件市场、RAG、工作流搭建器、多租户、Docker 沙箱）。
 
+### 进度（2026-12-18）
+
+- [x] Step 0 仓库骨架与护栏（10 模块、kernel-api 契约、19 张表 Flyway、ModularityTest、test-db.sh）
+- [x] Step 1 微内核 + 登录 + 流式对话（SlotRegistry / Run 状态机 / ModelGateway / builtin-harness / builtin-llm / 账号 JWT+refresh / SSE / 最小前端）
+- [ ] Step 2 POC 垂直切片
+- [ ] Step 3 管理端与扩展闭环
+- [ ] Step 4 扩展性验证与开源收尾
+
 ---
 
 ## 1. 路线总览（按 5 个可验证检查点推进）
@@ -31,7 +39,7 @@ Step 4 扩展性验证与开源收尾（SDK / testkit / ACP / 第二插件 / 文
 - 建 `plugento-app`：启动类、`application.yml`（本地敏感配置走被忽略文件 / 环境变量）、`/actuator/health`
 - Flyway 初始迁移（14 位时间戳）：把文档里的 **19 张表**结构基线一次建齐；后续只做增量迁移
 - 护栏测试：`ModularityTest`（模块依赖只能走 `api` 包、禁止循环、内核不依赖 builtin）、迁移文件名格式校验
-- 建 `scripts/test-db.sh`：每次测试派生独占库 `plugento_run_<时间>_<pid>`，跑完删除（沿用 Paideia 踩坑经验）
+- 建 `scripts/test-db.sh`：数据库测试默认走服务器上的测试库 `plugento_test`（连接信息只放本地被忽略的 `backend/config/test-db.local.env`）；本机库场景才派生独占库，避免并发互踩
 - 前端暂不建；Step 2 再搭 pnpm workspace 的 `apps/web`
 
 **验收**
@@ -109,7 +117,7 @@ Step 4 扩展性验证与开源收尾（SDK / testkit / ACP / 第二插件 / 文
 
 ## 7. 每步都遵守的约定
 
-- **测试**：内环只跑受影响模块单测；数据库相关走 `scripts/test-db.sh` 独占库；POC 主链路保留一条 e2e
+- **测试**：内环只跑受影响模块单测；数据库相关走 `scripts/test-db.sh`（服务器上的 `plugento_test` 测试库，共用库同一时刻只跑一轮）；POC 主链路保留一条 e2e
 - **守卫**：`ModularityTest`、迁移时间戳格式、迁移与种子隔离、`plugin.json` schema 测试、槽位契约测试（testkit）
 - **数据**：时间存 UTC；SQL 只写在 mapper 里；生产迁移只写结构；种子只放 `db/devdata`
 - **凭据**：DB 口令 / JWT 密钥 / `PLUGENTO_SECRET_KEY` 只来自环境变量或被忽略的本地配置，绝不进仓库
@@ -124,7 +132,7 @@ Step 4 扩展性验证与开源收尾（SDK / testkit / ACP / 第二插件 / 文
 | --- | --- | --- |
 | 默认 Harness | **先内置薄循环，后加 AgentScope 适配** | 薄循环代码少、完全可控，最快打通 POC；AgentScope Java 2.x 作为同槽位第二实现验证可替换性（工具调用均回调内核 ToolGateway，单闸门） |
 | 仓库 / 历史 | 先在当前工作树搭骨架；**是否换新仓库 / 强制推送等你定** | 旧 Paideia 已删但未提交；不擅自 commit / push |
-| 本地 MySQL | 用本机或已有 MySQL 8；测试库用独占 schema | 不引 Docker 依赖；连接信息只放本地被忽略配置 |
+| 测试数据库 | 直接用服务器上的 MySQL 测试库 `plugento_test` | 连接信息只放本地被忽略的 `backend/config/test-db.local.env`；本机 MySQL 服务不动 |
 
 ---
 

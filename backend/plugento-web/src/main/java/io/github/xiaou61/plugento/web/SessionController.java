@@ -1,0 +1,65 @@
+package io.github.xiaou61.plugento.web;
+
+import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
+import io.github.xiaou61.plugento.kernel.api.chat.ChatApi;
+import io.github.xiaou61.plugento.kernel.api.chat.RunView;
+import io.github.xiaou61.plugento.kernel.api.chat.SessionDetail;
+import io.github.xiaou61.plugento.kernel.api.chat.SessionView;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/sessions")
+public class SessionController {
+
+    public record CreateSessionRequest(String title) {}
+
+    public record StartRunRequest(String content) {}
+
+    private final ChatApi chatApi;
+
+    public SessionController(ChatApi chatApi) {
+        this.chatApi = chatApi;
+    }
+
+    @PostMapping
+    public SessionView create(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @RequestBody(required = false) CreateSessionRequest request) {
+        return chatApi.createSession(user.workspaceId(), user.userId(),
+                request == null ? null : request.title());
+    }
+
+    @GetMapping
+    public List<SessionView> list(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user) {
+        return chatApi.listSessions(user.workspaceId(), user.userId());
+    }
+
+    @GetMapping("/{sessionId}")
+    public SessionDetail get(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable long sessionId) {
+        return chatApi.getSession(user.workspaceId(), user.userId(), sessionId);
+    }
+
+    @DeleteMapping("/{sessionId}")
+    public ResponseEntity<Void> delete(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable long sessionId) {
+        chatApi.deleteSession(user.workspaceId(), user.userId(), sessionId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{sessionId}/runs")
+    public RunView startRun(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable long sessionId,
+            @RequestBody StartRunRequest request) {
+        return chatApi.startRun(user.workspaceId(), user.userId(), sessionId,
+                request == null ? null : request.content());
+    }
+}
