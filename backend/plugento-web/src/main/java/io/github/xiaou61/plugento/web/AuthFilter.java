@@ -41,6 +41,10 @@ public class AuthFilter extends OncePerRequestFilter {
         }
         try {
             AuthenticatedUser user = accountApi.authenticate(header.substring(7).trim());
+            if (isAdminPath(path) && !"ADMIN".equals(user.role())) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "需要管理员权限");
+                return;
+            }
             request.setAttribute(PRINCIPAL_ATTRIBUTE, user);
             chain.doFilter(request, response);
         } catch (UnauthenticatedException e) {
@@ -54,10 +58,22 @@ public class AuthFilter extends OncePerRequestFilter {
                 || "/api/v1/auth/logout".equals(path);
     }
 
+    private static boolean isAdminPath(String path) {
+        return path.startsWith("/api/v1/extensions")
+                || path.startsWith("/api/v1/slots")
+                || path.startsWith("/api/v1/llm-profiles")
+                || path.startsWith("/api/v1/agent-profiles")
+                || path.startsWith("/api/v1/members")
+                || path.startsWith("/api/v1/admin/");
+    }
+
     private static void writeUnauthorized(HttpServletResponse response, String message) throws IOException {
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        writeError(response, HttpServletResponse.SC_UNAUTHORIZED, message == null || message.isBlank() ? "未登录" : message);
+    }
+
+    private static void writeError(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write(JSON.writeValueAsString(Map.of("error",
-                message == null || message.isBlank() ? "未登录" : message)));
+        response.getWriter().write(JSON.writeValueAsString(Map.of("error", message)));
     }
 }

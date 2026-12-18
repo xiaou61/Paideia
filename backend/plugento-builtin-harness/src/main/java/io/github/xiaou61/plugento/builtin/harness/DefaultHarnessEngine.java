@@ -1,22 +1,25 @@
 package io.github.xiaou61.plugento.builtin.harness;
 
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
+import io.github.xiaou61.plugento.kernel.api.core.ToolCall;
+import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEventSink;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRequest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRun;
-import io.github.xiaou61.plugento.kernel.api.model.ModelChunk;
 import io.github.xiaou61.plugento.kernel.api.model.ModelRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 默认 Harness：纯 Java 薄循环（Step 1 只做文本对话，工具循环在 Step 2 接入 ToolGateway）。
- * 把一次 Run 放到虚拟线程上执行，立即返回可取消的句柄。
+ * 默认 Harness：纯 Java 薄循环（最多 20 步）。
+ * 模型请求工具时依次经内核 ToolGateway 执行并把结果回填给模型；模型不再请求工具时产出最终回答。
  */
 public class DefaultHarnessEngine implements HarnessEngine {
+
+    private static final int MAX_STEPS = 20;
 
     @Override
     public HarnessRun start(HarnessRequest request, HarnessEventSink sink) {
@@ -38,7 +41,7 @@ public class DefaultHarnessEngine implements HarnessEngine {
         return new HarnessRun() {
             @Override
             public void resume(boolean approved) {
-                // Step 1 无人工确认步骤；Step 2 接入确认后在这里恢复
+                // 人工确认由内核 ToolGateway 的等待/恢复处理
             }
 
             @Override
@@ -49,39 +52,67 @@ public class DefaultHarnessEngine implements HarnessEngine {
     }
 
     private void runLoop(HarnessRequest request, HarnessEventSink sink, AtomicBoolean cancelled) {
-        List<ChatMessage> messages = new ArrayList<>();
+        List<ChatMessage> baseMessages = new ArrayList<>();
         if (request.systemPrompt() != null && !request.systemPrompt().isBlank()) {
-            messages.add(new ChatMessage("system", request.systemPrompt()));
+            baseMessages.add(new ChatMessage("system", request.systemPrompt()));
         }
-        messages.addAll(request.messages());
+        baseMessages.addAll(request.messages());
 
-        ModelRequest modelRequest = new ModelRequest(
-                request.modelProfileId(),
-                request.workspaceId(),
-                request.runId(),
-                messages,
-                request.tools());
-
-        StringBuilder fullText = new StringBuilder();
-        request.modelGateway().stream(modelRequest, chunk -> {
+        List<ChatMessage> loopMessages = new ArrayList<>();
+        for (int step = 0; step < MAX_STEPS; step++) {
             if (cancelled.get()) {
                 return;
             }
-            if (chunk.textDelta() != null && !chunk.textDelta().isEmpty()) {
-                fullText.append(chunk.textDelta());
-                sink.emit(new HarnessEvent.TextDelta(chunk.textDelta()));
+            List<ChatMessage> allMessages = new ArrayList<>(baseMessages);
+            allMessages.addAll(loopMessages);
+            ModelRequest modelRequest = new ModelRequest(
+                    request.modelProfileId(),
+                    request.workspaceId(),
+                    request.runId(),
+                    allMessages,
+                    request.tools());
+
+            StringBuilder stepText = new StringBuilder();
+            List<ToolCall> toolCalls = new ArrayList<>();
+            request.modelGateway().stream(modelRequest, chunk -> {
+                if (cancelled.get()) {
+                    return;
+                }
+                if (chunk.textDelta() != null && !chunk.textDelta().isEmpty()) {
+                    stepText.append(chunk.textDelta());
+                    sink.emit(new HarnessEvent.TextDelta(chunk.textDelta()));
+                }
+                if (!chunk.toolCalls().isEmpty()) {
+                    toolCalls.addAll(chunk.toolCalls());
+                }
+                if (chunk.done()) {
+                    int prompt = chunk.promptTokens() == null ? 0 : chunk.promptTokens();
+                    int completion = chunk.completionTokens() == null ? 0 : chunk.completionTokens();
+                    sink.emit(new HarnessEvent.Usage(prompt, completion));
+                }
+            });
+            if (cancelled.get()) {
+                return;
             }
-            if (chunk.done()) {
-                int prompt = chunk.promptTokens() == null ? 0 : chunk.promptTokens();
-                int completion = chunk.completionTokens() == null ? 0 : chunk.completionTokens();
-                sink.emit(new HarnessEvent.Usage(prompt, completion));
+            if (toolCalls.isEmpty()) {
+                String text = stepText.toString();
+                sink.emit(new HarnessEvent.MessageDone(text));
+                sink.emit(new HarnessEvent.RunCompleted(text));
+                return;
             }
-        });
-        if (cancelled.get()) {
-            return;
+            loopMessages.add(new ChatMessage("assistant", stepText.toString(), toolCalls, null));
+            for (ToolCall call : toolCalls) {
+                if (cancelled.get()) {
+                    return;
+                }
+                ToolResult result = request.toolGateway().invoke(request.runId(), request.workspaceId(), call);
+                if (cancelled.get()) {
+                    return;
+                }
+                String content = result == null ? "" : result.content();
+                loopMessages.add(new ChatMessage("tool", content, List.of(), call.id()));
+            }
         }
-        String text = fullText.toString();
-        sink.emit(new HarnessEvent.MessageDone(text));
-        sink.emit(new HarnessEvent.RunCompleted(text));
+        sink.emit(new HarnessEvent.RunFailed("超过最大步数 " + MAX_STEPS));
     }
 }

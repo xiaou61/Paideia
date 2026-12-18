@@ -18,6 +18,12 @@ plugento:
     refresh-ttl: 14d
   security:
     secret-key: test-only-secret-key-do-not-reuse-0123456789
+  files:
+    dir: ${java.io.tmpdir}/plugento-test/files
+    artifacts-dir: ${java.io.tmpdir}/plugento-test/artifacts
+  extensions:
+    dir: ../../plugins
+    install-dir: ${java.io.tmpdir}/plugento-test/extensions
   llm:
     default:
       base-url: http://stub.invalid/v1

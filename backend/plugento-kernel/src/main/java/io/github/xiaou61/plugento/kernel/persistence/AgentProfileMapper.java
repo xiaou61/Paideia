@@ -1,0 +1,62 @@
+package io.github.xiaou61.plugento.kernel.persistence;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+@Mapper
+public interface AgentProfileMapper {
+
+    @Select("""
+            SELECT id, workspace_id, name, description, system_prompt, model_profile_id,
+                   is_default, enabled, created_at, updated_at
+            FROM agent_profiles WHERE workspace_id = #{workspaceId}
+            ORDER BY is_default DESC, id ASC
+            """)
+    List<AgentProfileRow> listByWorkspace(@Param("workspaceId") long workspaceId);
+
+    @Select("""
+            SELECT id, workspace_id, name, description, system_prompt, model_profile_id,
+                   is_default, enabled, created_at, updated_at
+            FROM agent_profiles WHERE id = #{id} AND workspace_id = #{workspaceId}
+            """)
+    Optional<AgentProfileRow> findById(@Param("id") long id, @Param("workspaceId") long workspaceId);
+
+    @Select("""
+            SELECT id, workspace_id, name, description, system_prompt, model_profile_id,
+                   is_default, enabled, created_at, updated_at
+            FROM agent_profiles WHERE workspace_id = #{workspaceId} AND enabled = 1
+            ORDER BY is_default DESC, id ASC LIMIT 1
+            """)
+    Optional<AgentProfileRow> findDefaultByWorkspace(@Param("workspaceId") long workspaceId);
+
+    @Insert("""
+            INSERT INTO agent_profiles (workspace_id, name, description, system_prompt, model_profile_id,
+                                        is_default, enabled, created_at, updated_at)
+            VALUES (#{workspaceId}, #{name}, #{description}, #{systemPrompt}, #{modelProfileId},
+                    #{isDefault}, #{enabled}, #{createdAt}, #{updatedAt})
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(AgentProfileRow row);
+
+    @Update("""
+            UPDATE agent_profiles SET name = #{name}, description = #{description},
+                   system_prompt = #{systemPrompt}, model_profile_id = #{modelProfileId},
+                   is_default = #{isDefault}, enabled = #{enabled}, updated_at = #{updatedAt}
+            WHERE id = #{id} AND workspace_id = #{workspaceId}
+            """)
+    int update(AgentProfileRow row);
+
+    @Update("UPDATE agent_profiles SET is_default = 0 WHERE workspace_id = #{workspaceId}")
+    int clearDefault(@Param("workspaceId") long workspaceId);
+
+    @Delete("DELETE FROM agent_profiles WHERE id = #{id} AND workspace_id = #{workspaceId}")
+    int delete(@Param("id") long id, @Param("workspaceId") long workspaceId);
+}

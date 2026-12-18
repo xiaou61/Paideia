@@ -1,0 +1,16 @@
+{
+  "apiVersion": "plugento/v1",
+  "id": "my-plugin",
+  "name": "示例插件",
+  "version": "0.1.0",
+  "kind": "tool-plugin",
+  "description": "把 plugin.json 复制改名为 plugins/<id>/ 即可被 Plugento 加载",
+  "trustLevel": "community",
+  "runtime": {
+    "type": "stdio",
+    "command": ["python", "server.py"],
+    "cwd": ".",
+    "timeoutSeconds": 60
+  },
+  "skills": []
+}

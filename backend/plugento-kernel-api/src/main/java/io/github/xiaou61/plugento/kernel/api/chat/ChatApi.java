@@ -14,11 +14,18 @@ public interface ChatApi {
 
     void deleteSession(long workspaceId, long userId, long sessionId);
 
-    RunView startRun(long workspaceId, long userId, long sessionId, String content);
+    /** 可用技能（来自已装插件贡献的技能文件）。 */
+    List<SkillView> listSkills(long workspaceId);
+
+    RunView startRun(long workspaceId, long userId, long sessionId, String content,
+            List<Long> attachmentIds, String skillKey);
 
     RunView getRun(long workspaceId, long userId, long runId);
 
     void cancelRun(long workspaceId, long userId, long runId);
+
+    /** 答复一次等待中的工具确认；接口幂等：已处理或不存在时静默返回。 */
+    void confirmRun(long workspaceId, long userId, long runId, long stepId, boolean approve);
 
     /**
      * 订阅一次 Run 的事件流：先回放 {@code afterSeq} 之后的历史事件，再接实时事件。

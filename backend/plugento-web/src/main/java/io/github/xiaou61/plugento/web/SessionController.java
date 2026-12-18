@@ -22,7 +22,7 @@ public class SessionController {
 
     public record CreateSessionRequest(String title) {}
 
-    public record StartRunRequest(String content) {}
+    public record StartRunRequest(String content, java.util.List<Long> attachmentIds, String skillKey) {}
 
     private final ChatApi chatApi;
 
@@ -60,6 +60,8 @@ public class SessionController {
             @PathVariable long sessionId,
             @RequestBody StartRunRequest request) {
         return chatApi.startRun(user.workspaceId(), user.userId(), sessionId,
-                request == null ? null : request.content());
+                request == null ? null : request.content(),
+                request == null ? null : request.attachmentIds(),
+                request == null ? null : request.skillKey());
     }
 }

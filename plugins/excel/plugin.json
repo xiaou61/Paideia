@@ -1,0 +1,24 @@
+{
+  "apiVersion": "plugento/v1",
+  "id": "excel",
+  "name": "Excel 表格",
+  "version": "0.1.0",
+  "kind": "tool-plugin",
+  "contractVersion": "tools/v1",
+  "description": "读写 .xlsx / .csv：列工作表、读表、两表比对、生成差异结果表",
+  "trustLevel": "verified",
+  "runtime": {
+    "type": "stdio",
+    "command": ["python", "server.py"],
+    "cwd": ".",
+    "timeoutSeconds": 60
+  },
+  "skills": [
+    {
+      "key": "excel-reconcile",
+      "name": "两表对账",
+      "description": "上传两张表，按主键比对缺失与字段不一致，并生成差异表",
+      "file": "skills/excel-reconcile.md"
+    }
+  ]
+}

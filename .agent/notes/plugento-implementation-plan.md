@@ -10,9 +10,9 @@
 
 - [x] Step 0 仓库骨架与护栏（10 模块、kernel-api 契约、19 张表 Flyway、ModularityTest、test-db.sh）
 - [x] Step 1 微内核 + 登录 + 流式对话（SlotRegistry / Run 状态机 / ModelGateway / builtin-harness / builtin-llm / 账号 JWT+refresh / SSE / 最小前端）
-- [ ] Step 2 POC 垂直切片
-- [ ] Step 3 管理端与扩展闭环
-- [ ] Step 4 扩展性验证与开源收尾
+- [x] Step 2 POC 垂直切片（builtin-mcp + Excel 插件 + ToolGateway/PolicyGate + 确认流 + Artifact + 上传 + 工作台三栏；POC 集成测试通过）
+- [x] Step 3 管理端与扩展闭环（扩展启停 + extension_installations、槽位绑定 capability_bindings、助手、模型 Profile（密钥加密）、成员、运行记录、技能展示、apps/admin）
+- [x] Step 4 扩展性验证与收尾（Python 插件 SDK + 插件模板 + text-tools 第二插件 + ACP Harness 适配 + docs/plugin-development.md + 2 个前端构建）
 
 ---
 

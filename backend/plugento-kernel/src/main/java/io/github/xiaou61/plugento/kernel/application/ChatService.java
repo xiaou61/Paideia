@@ -8,16 +8,23 @@ import io.github.xiaou61.plugento.kernel.api.chat.RunSubscription;
 import io.github.xiaou61.plugento.kernel.api.chat.RunView;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionDetail;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionView;
+import io.github.xiaou61.plugento.kernel.api.chat.SkillView;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
-import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
+import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRequest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRun;
 import io.github.xiaou61.plugento.kernel.api.model.ModelGateway;
 import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
+import io.github.xiaou61.plugento.kernel.api.storage.FileStorage;
 import io.github.xiaou61.plugento.kernel.api.tool.ToolGateway;
 import io.github.xiaou61.plugento.kernel.event.RunEventHub;
+import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
+import io.github.xiaou61.plugento.kernel.persistence.AgentProfileMapper;
+import io.github.xiaou61.plugento.kernel.persistence.AgentProfileRow;
+import io.github.xiaou61.plugento.kernel.persistence.FileMapper;
+import io.github.xiaou61.plugento.kernel.persistence.FileRow;
 import io.github.xiaou61.plugento.kernel.persistence.MessageMapper;
 import io.github.xiaou61.plugento.kernel.persistence.MessageRow;
 import io.github.xiaou61.plugento.kernel.persistence.RunMapper;
@@ -27,11 +34,14 @@ import io.github.xiaou61.plugento.kernel.persistence.RunStepRow;
 import io.github.xiaou61.plugento.kernel.persistence.SessionMapper;
 import io.github.xiaou61.plugento.kernel.persistence.SessionRow;
 import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
+import io.github.xiaou61.plugento.kernel.tool.ConfirmationGate;
+import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,7 +49,7 @@ import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
-/** 会话与 Run 用例：状态机、步骤落库、Harness 调度的组合层。 */
+/** 会话与 Run 用例：状态机、步骤落库、Harness 调度与确认的组合层。 */
 @Service
 public class ChatService implements ChatApi {
 
@@ -58,30 +68,44 @@ public class ChatService implements ChatApi {
     private final MessageMapper messageMapper;
     private final RunMapper runMapper;
     private final RunStepMapper runStepMapper;
+    private final FileMapper fileMapper;
     private final SlotRegistry slotRegistry;
     private final ModelGateway modelGateway;
+    private final ToolGateway toolGateway;
+    private final ToolRegistry toolRegistry;
+    private final ExtensionManager extensionManager;
+    private final AgentProfileMapper agentProfileMapper;
+    private final ConfirmationGate confirmationGate;
     private final ContextBuilder contextBuilder;
     private final RunEventHub runEventHub;
     private final Map<Long, ActiveRun> activeRuns = new ConcurrentHashMap<>();
-
-    /** Step 1 还没有工具；工具调用直接返回错误结果。Step 2 换成真实 ToolGateway。 */
-    private final ToolGateway toolGateway = (runId, workspaceId, call) ->
-            new ToolResult(call.id(), "工具调用尚未启用", true, List.of());
 
     public ChatService(SessionMapper sessionMapper,
             MessageMapper messageMapper,
             RunMapper runMapper,
             RunStepMapper runStepMapper,
+            FileMapper fileMapper,
             SlotRegistry slotRegistry,
             ModelGateway modelGateway,
+            ToolGateway toolGateway,
+            ToolRegistry toolRegistry,
+            ExtensionManager extensionManager,
+            AgentProfileMapper agentProfileMapper,
+            ConfirmationGate confirmationGate,
             ContextBuilder contextBuilder,
             RunEventHub runEventHub) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.runMapper = runMapper;
         this.runStepMapper = runStepMapper;
+        this.fileMapper = fileMapper;
         this.slotRegistry = slotRegistry;
         this.modelGateway = modelGateway;
+        this.toolGateway = toolGateway;
+        this.toolRegistry = toolRegistry;
+        this.extensionManager = extensionManager;
+        this.agentProfileMapper = agentProfileMapper;
+        this.confirmationGate = confirmationGate;
         this.contextBuilder = contextBuilder;
         this.runEventHub = runEventHub;
     }
@@ -125,11 +149,25 @@ public class ChatService implements ChatApi {
     }
 
     @Override
-    public RunView startRun(long workspaceId, long userId, long sessionId, String content) {
+    public List<SkillView> listSkills(long workspaceId) {
+        return extensionManager.skills().stream()
+                .map(skill -> new SkillView(skill.key(), skill.name(), skill.description()))
+                .toList();
+    }
+
+    @Override
+    public RunView startRun(long workspaceId, long userId, long sessionId, String content,
+            List<Long> attachmentIds, String skillKey) {
         if (content == null || content.isBlank()) {
             throw new IllegalArgumentException("消息内容不能为空");
         }
         SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
+        String skillPrompt = null;
+        if (skillKey != null && !skillKey.isBlank()) {
+            ExtensionManager.PluginSkill skill = extensionManager.findSkill(skillKey)
+                    .orElseThrow(() -> new IllegalArgumentException("未知技能：" + skillKey));
+            skillPrompt = skill.prompt();
+        }
         Instant now = Instant.now();
 
         RunRow run = new RunRow();
@@ -148,29 +186,42 @@ public class ChatService implements ChatApi {
         sessionMapper.touch(sessionId, now);
         runMapper.updateStatus(run.id, "RUNNING");
 
+        List<String> attachmentLines = attachFiles(workspaceId, sessionId, run.id, attachmentIds);
         ActiveRun active = new ActiveRun();
         activeRuns.put(run.id, active);
 
+        AgentProfileRow agentProfile = agentProfileMapper.findDefaultByWorkspace(workspaceId).orElse(null);
+        String basePrompt = agentProfile != null && agentProfile.systemPrompt != null
+                && !agentProfile.systemPrompt.isBlank()
+                ? agentProfile.systemPrompt
+                : contextBuilder.systemPrompt();
+        String modelProfileId = agentProfile != null && agentProfile.modelProfileId != null
+                ? String.valueOf(agentProfile.modelProfileId)
+                : null;
+        String systemPrompt = contextBuilder.buildSystemPrompt(basePrompt, skillPrompt, attachmentLines);
         List<ChatMessage> history = contextBuilder.toChatMessages(messageMapper.listBySession(sessionId));
-        String systemPrompt = contextBuilder.systemPrompt();
+        List<ToolDescriptor> tools = toolRegistry.listDescriptors();
+
         HarnessRequest request = new HarnessRequest(
                 String.valueOf(run.id),
                 String.valueOf(sessionId),
                 String.valueOf(session.workspaceId),
                 systemPrompt,
-                null,
+                modelProfileId,
                 history,
-                List.of(),
+                tools,
                 modelGateway,
                 toolGateway);
 
         RunStepRow step = new RunStepRow();
         step.runId = run.id;
-        step.seq = 1;
+        step.seq = runStepMapper.nextSeq(run.id);
         step.type = "LLM_CALL";
-        step.requestJson = toJson(Map.of(
-                "systemPrompt", systemPrompt,
-                "messages", history));
+        Map<String, Object> requestPayload = new LinkedHashMap<>();
+        requestPayload.put("systemPrompt", systemPrompt);
+        requestPayload.put("messages", history);
+        requestPayload.put("tools", tools.stream().map(ToolDescriptor::name).toList());
+        step.requestJson = toJson(requestPayload);
         step.status = "RUNNING";
         step.startedAt = now;
         runStepMapper.insert(step);
@@ -195,6 +246,41 @@ public class ChatService implements ChatApi {
         return toView(latest);
     }
 
+    private List<String> attachFiles(long workspaceId, long sessionId, long runId, List<Long> attachmentIds) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = attachmentIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<FileRow> rows = fileMapper.findByIdsAndWorkspace(workspaceId, ids);
+        if (rows.size() != ids.size()) {
+            throw new IllegalArgumentException("附件不存在或不属于当前工作区");
+        }
+        FileStorage storage;
+        try {
+            storage = slotRegistry.get(SlotType.FILE_STORAGE, FileStorage.class);
+        } catch (RuntimeException e) {
+            storage = null;
+        }
+        List<String> lines = new ArrayList<>();
+        for (FileRow row : rows) {
+            if (!"UPLOAD".equals(row.kind)) {
+                throw new IllegalArgumentException("只能附加已上传的文件");
+            }
+            fileMapper.attachToRun(row.id, workspaceId, sessionId, runId);
+            String path;
+            try {
+                path = storage == null ? row.storageKey : storage.pathOf(row.storageKey).toString();
+            } catch (RuntimeException e) {
+                path = row.storageKey;
+            }
+            lines.add(row.name + " → " + path);
+        }
+        return lines;
+    }
+
     @Override
     public RunView getRun(long workspaceId, long userId, long runId) {
         RunRow run = requireOwnedRun(workspaceId, userId, runId);
@@ -216,19 +302,27 @@ public class ChatService implements ChatApi {
                 active.finished = true;
                 active.cancelled.set(true);
             }
+            confirmationGate.rejectAllForRun(runId);
             finishCancelled(runId, active);
             HarnessRun handle = active.handle;
             if (handle != null) {
                 try {
                     handle.cancel();
                 } catch (RuntimeException ignored) {
-                    // 取消是尽力而为，客户端只需要看到终态
+                    // 取消是尽力而为
                 }
             }
             activeRuns.remove(runId);
         } else {
+            confirmationGate.rejectAllForRun(runId);
             finishCancelledFromDb(runId);
         }
+    }
+
+    @Override
+    public void confirmRun(long workspaceId, long userId, long runId, long stepId, boolean approve) {
+        requireOwnedRun(workspaceId, userId, runId);
+        confirmationGate.decide(runId, stepId, approve);
     }
 
     @Override
@@ -255,8 +349,8 @@ public class ChatService implements ChatApi {
                 case HarnessEvent.TextDelta delta -> runEventHub.publish(runId, "message.delta",
                         Map.of("text", delta.text() == null ? "" : delta.text()));
                 case HarnessEvent.Usage usage -> {
-                    active.promptTokens.set(usage.promptTokens());
-                    active.completionTokens.set(usage.completionTokens());
+                    active.promptTokens.addAndGet(usage.promptTokens());
+                    active.completionTokens.addAndGet(usage.completionTokens());
                 }
                 case HarnessEvent.MessageDone ignored -> {
                     // 最终消息在 RunCompleted 统一落库并推 message.done
@@ -266,7 +360,7 @@ public class ChatService implements ChatApi {
                 case HarnessEvent.RunFailed failed ->
                         finishFailed(runId, active, "HARNESS_ERROR", failed.errorMessage());
                 case HarnessEvent.ToolRequested ignored -> {
-                    // Step 1 无工具；Step 2 接入 ToolGateway
+                    // 工具事件由 ToolGateway 统一推送
                 }
                 case HarnessEvent.ToolFinished ignored -> {
                 }
@@ -345,7 +439,8 @@ public class ChatService implements ChatApi {
     }
 
     private long sessionIdOf(long runId) {
-        return runMapper.findById(runId).map(r -> r.sessionId).orElseThrow(() -> new NotFoundException("Run 不存在"));
+        return runMapper.findById(runId).map(r -> r.sessionId)
+                .orElseThrow(() -> new NotFoundException("Run 不存在"));
     }
 
     private SessionRow requireOwnedSession(long workspaceId, long userId, long sessionId) {

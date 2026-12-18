@@ -23,10 +23,23 @@ public class RunController {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    public record ConfirmRequest(long stepId, boolean approve) {}
+
     private final ChatApi chatApi;
 
     public RunController(ChatApi chatApi) {
         this.chatApi = chatApi;
+    }
+
+    @PostMapping("/{runId}/confirm")
+    public org.springframework.http.ResponseEntity<Void> confirm(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable long runId,
+            @org.springframework.web.bind.annotation.RequestBody ConfirmRequest request) {
+        chatApi.confirmRun(user.workspaceId(), user.userId(), runId,
+                request == null ? 0 : request.stepId(),
+                request != null && request.approve());
+        return org.springframework.http.ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{runId}")

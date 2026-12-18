@@ -19,6 +19,14 @@ plugento:
     refresh-ttl: 14d
   security:
     secret-key: ${PLUGENTO_SECRET_KEY:}
+  files:
+    dir: ${PLUGENTO_FILES_DIR:data/files}
+    artifacts-dir: ${PLUGENTO_ARTIFACTS_DIR:data/artifacts}
+  extensions:
+    dir: ${PLUGENTO_EXTENSIONS_DIR:plugins}
+    install-dir: ${PLUGENTO_EXTENSIONS_INSTALL_DIR:data/extensions}
+  acp:
+    command: ${PLUGENTO_ACP_COMMAND:}
   llm:
     default:
       base-url: ${PLUGENTO_LLM_BASE_URL:}

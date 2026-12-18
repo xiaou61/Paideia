@@ -5,6 +5,7 @@ import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.account.api.LoginResult;
 import io.github.xiaou61.plugento.account.api.UnauthenticatedException;
 import io.github.xiaou61.plugento.account.api.UserView;
+import io.github.xiaou61.plugento.account.internal.persistence.MemberRow;
 import io.github.xiaou61.plugento.account.internal.persistence.MembershipMapper;
 import io.github.xiaou61.plugento.account.internal.persistence.MembershipRow;
 import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenMapper;
@@ -14,7 +15,9 @@ import io.github.xiaou61.plugento.account.internal.persistence.UserRow;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -119,6 +122,60 @@ public class LocalAccountService implements AccountApi {
             throw new UnauthenticatedException("未登录");
         }
         return jwtTokenService.decode(accessToken);
+    }
+
+    @Override
+    public List<UserView> listMembers(long workspaceId) {
+        return membershipMapper.listMembers(workspaceId).stream()
+                .map(row -> new UserView(row.userId, row.username, row.displayName, row.role, workspaceId))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public UserView createMember(long workspaceId, String username, String password,
+            String displayName, String role) {
+        if (username == null || username.isBlank() || password == null || password.length() < 8) {
+            throw new IllegalArgumentException("用户名不能为空，密码至少 8 位");
+        }
+        if (displayName == null || displayName.isBlank()) {
+            throw new IllegalArgumentException("显示名不能为空");
+        }
+        String normalizedRole = role == null ? "MEMBER" : role.trim().toUpperCase();
+        if (!"ADMIN".equals(normalizedRole) && !"MEMBER".equals(normalizedRole)) {
+            throw new IllegalArgumentException("角色只能是 ADMIN 或 MEMBER");
+        }
+        if (userMapper.findByUsername(username.trim()).isPresent()) {
+            throw new IllegalArgumentException("用户名已存在");
+        }
+        Instant now = Instant.now();
+        UserRow user = new UserRow();
+        user.username = username.trim();
+        user.passwordHash = passwordEncoder.encode(password);
+        user.displayName = displayName.trim();
+        user.status = "ACTIVE";
+        user.createdAt = now;
+        user.updatedAt = now;
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("用户名已存在");
+        }
+        MembershipRow membership = new MembershipRow();
+        membership.workspaceId = workspaceId;
+        membership.userId = user.id;
+        membership.role = normalizedRole;
+        membership.createdAt = now;
+        membershipMapper.insert(membership);
+        return new UserView(user.id, user.username, user.displayName, normalizedRole, workspaceId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMember(long workspaceId, long userId) {
+        if (membershipMapper.deleteByWorkspaceAndUser(workspaceId, userId) == 0) {
+            throw new IllegalArgumentException("成员不存在");
+        }
     }
 
     private LoginResult issueTokens(UserRow user, MembershipRow membership, String familyId) {

@@ -2,7 +2,7 @@
 
 **插件化的企业 Agent 工作台底座**：把企业已有系统接成插件，业务人员用一句人话把活干完。
 
-- 当前版本：`0.0.1-rc.1`（Step 0 骨架 + Step 1 微内核 / 登录 / 流式对话已完成）
+- 当前版本：`0.0.1-rc.1`（Step 0–4：微内核 / 登录 / 流式会话、Excel 对账 POC、扩展与槽位管理、最小前端与管理端、插件 SDK 模板与 ACP Harness 适配）
 - 架构、业务架构图、模块划分、实现计划、参考项目笔记都在 [`.agent/notes/`](.agent/notes/)（建议先从 [plugento-implementation-plan.md](.agent/notes/plugento-implementation-plan.md) 看起）
 
 ## 目录
@@ -16,7 +16,10 @@ backend/                  Java 25 + Spring Boot 4.1.1，Maven 10 模块
   plugento-web/           REST / SSE / 鉴权 / 静态托管
   plugento-extension-sdk-java/  Java 扩展 SDK
   plugento-app/           启动、Flyway、守卫测试、集成测试
-frontend/                 pnpm workspace（当前只有 apps/web 最小登录 + 聊天页）
+frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）
+plugins/                  工具插件：excel（对账）、text-tools（示例）、_template（模板）
+sdk/plugin-sdk-python/    Python 插件 SDK
+docs/                     插件开发指南等产品文档
 .agent/notes/             架构与规划笔记（含 SVG 图）
 scripts/                  本地测试辅助脚本
 ```
@@ -33,10 +36,10 @@ scripts/                  本地测试辅助脚本
 cd backend && mvn -B -DskipTests package                # 打可执行 jar
 
 cd frontend
-pnpm install && pnpm build                              # 前端类型检查 + 构建（apps/web）
+pnpm install && pnpm -r build                           # 前端类型检查 + 构建（apps/web、apps/admin）
 ```
 
-数据库相关测试统一走 `scripts/test-db.sh`（见下）。
+数据库相关测试统一走 `scripts/test-db.sh`（见下）。插件开发与接入见 [docs/plugin-development.md](docs/plugin-development.md)。
 
 ## 本地运行
 
@@ -56,7 +59,8 @@ java -jar backend/plugento-app/target/plugento-app-0.0.1-SNAPSHOT.jar --spring.p
 
 - 环境变量：`PLUGENTO_PORT`（默认 8080）、`PLUGENTO_DB_URL`、`PLUGENTO_DB_USER`、`PLUGENTO_DB_PASSWORD`、`PLUGENTO_AUTH_SECRET`、`PLUGENTO_SECRET_KEY`、`PLUGENTO_LLM_BASE_URL`、`PLUGENTO_LLM_MODEL`、`PLUGENTO_LLM_API_KEY`。连接串里的 `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true` 两个参数缺一不可。
 - `dev` profile 会加载 `db/devdata` 的开发种子账号：`admin` / `plugento-dev`（仅本地开发使用）。
-- 前端开发：`cd frontend && pnpm dev`（默认 5173，代理 `/api` 到 8080）。
+- 可选：`PLUGENTO_ACP_COMMAND`（如 `goose acp`）会登记 `harness-acp` 扩展，可在管理端把 Harness 槽位切到外部 ACP agent。
+- 前端开发：`cd frontend && pnpm --filter @plugento/web dev`（5173，工作台）与 `pnpm --filter @plugento/admin dev`（5174，管理端）。
 
 ## 数据库测试
 

@@ -1,0 +1,16 @@
+{
+  "apiVersion": "plugento/v1",
+  "id": "text-tools",
+  "name": "文本工具",
+  "version": "0.1.0",
+  "kind": "tool-plugin",
+  "description": "文本处理小工具：统计字数、提取邮箱（演示第三方插件加载与信任等级）",
+  "trustLevel": "community",
+  "runtime": {
+    "type": "stdio",
+    "command": ["python", "server.py"],
+    "cwd": ".",
+    "timeoutSeconds": 30
+  },
+  "skills": []
+}

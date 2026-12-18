@@ -1,6 +1,7 @@
 package io.github.xiaou61.plugento.kernel.persistence;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -44,4 +45,19 @@ public interface RunMapper {
 
     @Update("UPDATE runs SET status = #{status} WHERE id = #{id}")
     int updateStatus(@Param("id") long id, @Param("status") String status);
+
+    @Select("""
+            <script>
+            SELECT r.id, r.session_id, r.agent_profile_id, r.harness_extension_id, r.status, r.skill_key,
+                   r.error_code, r.error_message, r.prompt_tokens, r.completion_tokens,
+                   r.started_at, r.finished_at
+            FROM runs r JOIN sessions s ON s.id = r.session_id
+            WHERE s.workspace_id = #{workspaceId}
+            <if test="status != null and status != ''">AND r.status = #{status}</if>
+            <if test="sessionId != null">AND r.session_id = #{sessionId}</if>
+            ORDER BY r.id DESC LIMIT 100
+            </script>
+            """)
+    List<RunRow> listByWorkspace(@Param("workspaceId") long workspaceId,
+            @Param("status") String status, @Param("sessionId") Long sessionId);
 }

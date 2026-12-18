@@ -167,6 +167,23 @@ public class OpenAiCompatibleModelProvider implements ModelProvider {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("role", message.role());
             item.put("content", message.content() == null ? "" : message.content());
+            if ("tool".equals(message.role()) && message.toolCallId() != null) {
+                item.put("tool_call_id", message.toolCallId());
+            }
+            if (!message.toolCalls().isEmpty()) {
+                List<Map<String, Object>> toolCalls = new ArrayList<>();
+                for (ToolCall call : message.toolCalls()) {
+                    Map<String, Object> function = new LinkedHashMap<>();
+                    function.put("name", call.name());
+                    function.put("arguments", call.argumentsJson() == null ? "" : call.argumentsJson());
+                    Map<String, Object> tc = new LinkedHashMap<>();
+                    tc.put("id", call.id());
+                    tc.put("type", "function");
+                    tc.put("function", function);
+                    toolCalls.add(tc);
+                }
+                item.put("tool_calls", toolCalls);
+            }
             messages.add(item);
         }
         body.put("messages", messages);

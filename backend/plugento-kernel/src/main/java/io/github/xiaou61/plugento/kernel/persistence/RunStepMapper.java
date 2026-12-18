@@ -19,6 +19,9 @@ public interface RunStepMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(RunStepRow row);
 
+    @org.apache.ibatis.annotations.Select("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_steps WHERE run_id = #{runId}")
+    int nextSeq(@Param("runId") long runId);
+
     @Update("""
             UPDATE run_steps SET status = #{status}, response_json = #{responseJson},
                                  error_message = #{errorMessage}, finished_at = #{finishedAt}

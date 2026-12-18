@@ -82,6 +82,17 @@ button {
   cursor: pointer;
 }
 
+button.secondary {
+  background: #fff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+button.small {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -108,7 +119,7 @@ button:disabled {
 }
 
 .sidebar {
-  width: 260px;
+  width: 240px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -173,7 +184,8 @@ button:disabled {
   min-width: 0;
 }
 
-.chat-header {
+.chat-header,
+.panel-header {
   padding: 12px 18px;
   border-bottom: 1px solid #e2e8f0;
   font-size: 14px;
@@ -217,13 +229,168 @@ button:disabled {
   color: #0f172a;
 }
 
+.tool-card,
+.confirm-card {
+  align-self: flex-start;
+  width: min(680px, 92%);
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirm-card {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.tool-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.tool-name {
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.tool-status {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.tool-status.done {
+  color: #15803d;
+}
+
+.tool-status.error {
+  color: #b91c1c;
+}
+
+.tool-args {
+  margin: 0;
+  padding: 8px;
+  background: #f8fafc;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #475569;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 140px;
+  overflow: auto;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.composer-area {
+  border-top: 1px solid #e2e8f0;
+  padding: 8px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skills-row,
+.chips-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skill-chip {
+  padding: 3px 10px;
+  font-size: 12px;
+  background: #fff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+}
+
+.skill-chip.active {
+  background: #0f172a;
+  color: #fff;
+  border-color: #0f172a;
+}
+
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 12px;
+  background: #f1f5f9;
+  border-radius: 999px;
+  color: #334155;
+}
+
+.chip-remove {
+  background: transparent;
+  color: #64748b;
+  border: none;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+}
+
 .composer {
   display: flex;
-  gap: 10px;
-  padding: 12px 18px;
-  border-top: 1px solid #e2e8f0;
+  gap: 8px;
+  align-items: center;
 }
 
 .composer input {
   flex: 1;
+}
+
+.upload-btn {
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.artifacts-panel {
+  width: 280px;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+}
+
+.artifact-list {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.artifact-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.artifact-name {
+  font-size: 13px;
+  word-break: break-all;
 }
