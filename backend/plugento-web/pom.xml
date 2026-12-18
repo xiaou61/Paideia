@@ -46,5 +46,9 @@
       <artifactId>spring-boot-webmvc-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>io.github.xiaou61</groupId>
+      <artifactId>plugento-common</artifactId>
+    </dependency>
   </dependencies>
 </project>

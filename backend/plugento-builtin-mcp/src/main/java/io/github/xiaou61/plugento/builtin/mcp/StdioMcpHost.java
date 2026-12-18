@@ -1,5 +1,7 @@
 package io.github.xiaou61.plugento.builtin.mcp;
 
+import io.github.xiaou61.plugento.common.util.Errors;
+import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.kernel.api.core.ArtifactRef;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpCallResult;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpHost;
@@ -22,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * 默认 McpHost：用官方 MCP Java SDK 的 StdioClientTransport 拉起插件子进程。
@@ -31,7 +32,6 @@ import tools.jackson.databind.ObjectMapper;
 public class StdioMcpHost implements McpHost {
 
     private static final Logger log = LoggerFactory.getLogger(StdioMcpHost.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Override
     public McpSession connect(McpServerSpec spec) {
@@ -80,7 +80,7 @@ public class StdioMcpHost implements McpHost {
                 // 初始化失败后尽力关闭
             }
             throw new IllegalStateException("MCP 插件启动失败：" + spec.extensionId()
-                    + "（" + messageOf(e) + "）", e);
+                    + "（" + Errors.message(e) + "）", e);
         }
         return new SdkSession(client, spec.extensionId());
     }
@@ -168,7 +168,7 @@ public class StdioMcpHost implements McpHost {
             out.put("additionalProperties", schema.additionalProperties());
         }
         try {
-            return JSON.writeValueAsString(out);
+            return Json.stringify(out);
         } catch (Exception e) {
             return "{\"type\":\"object\",\"properties\":{}}";
         }
@@ -180,7 +180,7 @@ public class StdioMcpHost implements McpHost {
             return Map.of();
         }
         try {
-            Object parsed = JSON.readValue(argumentsJson, Object.class);
+            Object parsed = Json.mapper().readValue(argumentsJson, Object.class);
             if (parsed instanceof Map<?, ?> map) {
                 Map<String, Object> out = new LinkedHashMap<>();
                 map.forEach((key, value) -> out.put(String.valueOf(key), value));
@@ -214,10 +214,5 @@ public class StdioMcpHost implements McpHost {
             }
         }
         return out;
-    }
-
-    private static String messageOf(Throwable error) {
-        String message = error.getMessage();
-        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 }

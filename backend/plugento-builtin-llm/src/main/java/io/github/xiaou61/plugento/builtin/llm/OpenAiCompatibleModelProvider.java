@@ -1,5 +1,8 @@
 package io.github.xiaou61.plugento.builtin.llm;
 
+import io.github.xiaou61.plugento.common.util.Errors;
+import io.github.xiaou61.plugento.common.util.Json;
+import io.github.xiaou61.plugento.common.util.Texts;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
 import io.github.xiaou61.plugento.kernel.api.core.ToolCall;
 import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
@@ -22,7 +25,6 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * OpenAI 兼容协议的 ModelProvider：POST {baseUrl}/chat/completions，解析 SSE 流。
@@ -30,7 +32,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class OpenAiCompatibleModelProvider implements ModelProvider {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String EMPTY_SCHEMA = "{\"type\":\"object\",\"properties\":{}}";
 
     private final HttpClient client = HttpClient.newBuilder()
@@ -63,20 +64,20 @@ public class OpenAiCompatibleModelProvider implements ModelProvider {
             Thread.currentThread().interrupt();
             throw new ModelCallException("模型调用被中断");
         } catch (IOException | RuntimeException e) {
-            throw new ModelCallException("无法连接模型服务：" + safeMessage(e));
+            throw new ModelCallException("无法连接模型服务：" + Errors.message(e, 300));
         }
 
         try (Stream<String> lines = response.body()) {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 String body = lines.limit(50).collect(Collectors.joining("\n"));
-                String detail = body.isBlank() ? "" : "：" + truncate(body, 500);
+                String detail = body.isBlank() ? "" : "：" + Texts.truncate(body, 500);
                 throw new ModelCallException("模型服务返回 HTTP " + response.statusCode() + detail);
             }
             parseSse(lines, onChunk);
         } catch (ModelCallException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new ModelCallException("模型响应解析失败：" + safeMessage(e));
+            throw new ModelCallException("模型响应解析失败：" + Errors.message(e, 300));
         }
     }
 
@@ -101,7 +102,7 @@ public class OpenAiCompatibleModelProvider implements ModelProvider {
             }
             JsonNode chunk;
             try {
-                chunk = JSON.readTree(payload);
+                chunk = Json.mapper().readTree(payload);
             } catch (Exception malformed) {
                 continue;
             }
@@ -203,8 +204,8 @@ public class OpenAiCompatibleModelProvider implements ModelProvider {
             body.put("tools", tools);
         }
         try {
-            return JSON.writeValueAsString(body);
-        } catch (Exception e) {
+            return Json.stringify(body);
+        } catch (RuntimeException e) {
             throw new ModelCallException("构造模型请求失败");
         }
     }
@@ -212,12 +213,12 @@ public class OpenAiCompatibleModelProvider implements ModelProvider {
     private static JsonNode parseSchema(String schemaJson) {
         try {
             if (schemaJson != null && !schemaJson.isBlank()) {
-                return JSON.readTree(schemaJson);
+                return Json.mapper().readTree(schemaJson);
             }
-            return JSON.readTree(EMPTY_SCHEMA);
+            return Json.mapper().readTree(EMPTY_SCHEMA);
         } catch (Exception e) {
             try {
-                return JSON.readTree(EMPTY_SCHEMA);
+                return Json.mapper().readTree(EMPTY_SCHEMA);
             } catch (Exception impossible) {
                 throw new IllegalStateException(impossible);
             }
@@ -230,15 +231,6 @@ public class OpenAiCompatibleModelProvider implements ModelProvider {
             base = base.substring(0, base.length() - 1);
         }
         return base.endsWith("/chat/completions") ? base : base + "/chat/completions";
-    }
-
-    private static String safeMessage(Throwable error) {
-        String message = error.getMessage();
-        return message == null || message.isBlank() ? error.getClass().getSimpleName() : truncate(message, 300);
-    }
-
-    private static String truncate(String value, int max) {
-        return value.length() <= max ? value : value.substring(0, max);
     }
 
     private static final class ToolCallAccumulator {

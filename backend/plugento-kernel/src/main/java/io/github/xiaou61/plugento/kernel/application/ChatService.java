@@ -1,5 +1,8 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.common.util.Errors;
+import io.github.xiaou61.plugento.common.util.Json;
+import io.github.xiaou61.plugento.common.util.Texts;
 import io.github.xiaou61.plugento.kernel.api.chat.ChatApi;
 import io.github.xiaou61.plugento.kernel.api.chat.MessageView;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
@@ -47,13 +50,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.ObjectMapper;
 
 /** 会话与 Run 用例：状态机、步骤落库、Harness 调度与确认的组合层。 */
 @Service
 public class ChatService implements ChatApi {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final class ActiveRun {
         final AtomicBoolean cancelled = new AtomicBoolean();
@@ -221,7 +221,7 @@ public class ChatService implements ChatApi {
         requestPayload.put("systemPrompt", systemPrompt);
         requestPayload.put("messages", history);
         requestPayload.put("tools", tools.stream().map(ToolDescriptor::name).toList());
-        step.requestJson = toJson(requestPayload);
+        step.requestJson = Json.stringifyOrFallback(requestPayload, "{}");
         step.status = "RUNNING";
         step.startedAt = now;
         runStepMapper.insert(step);
@@ -239,7 +239,7 @@ public class ChatService implements ChatApi {
                 handle.cancel();
             }
         } catch (RuntimeException e) {
-            finishFailed(run.id, active, "HARNESS_START_FAILED", messageOf(e));
+            finishFailed(run.id, active, "HARNESS_START_FAILED", Errors.message(e));
         }
 
         RunRow latest = runMapper.findById(run.id).orElse(run);
@@ -406,7 +406,7 @@ public class ChatService implements ChatApi {
         }
         Instant now = Instant.now();
         String message = errorMessage == null || errorMessage.isBlank() ? "运行失败" : errorMessage;
-        String truncated = message.length() > 2000 ? message.substring(0, 2000) : message;
+        String truncated = Texts.truncate(message, 2000);
         runMapper.updateFinished(runId, "FAILED", errorCode, truncated,
                 active.promptTokens.get(), active.completionTokens.get(), now);
         finishStep(active, "FAILED", null, truncated, now);
@@ -434,8 +434,8 @@ public class ChatService implements ChatApi {
         if (stepId == null) {
             return;
         }
-        runStepMapper.finish(stepId, status, response == null ? null : toJson(response),
-                errorMessage, finishedAt);
+        runStepMapper.finish(stepId, status,
+                response == null ? null : Json.stringifyOrFallback(response, "{}"), errorMessage, finishedAt);
     }
 
     private long sessionIdOf(long runId) {
@@ -457,19 +457,6 @@ public class ChatService implements ChatApi {
 
     private static boolean isTerminal(String status) {
         return "COMPLETED".equals(status) || "FAILED".equals(status) || "CANCELLED".equals(status);
-    }
-
-    private static String messageOf(Throwable error) {
-        String message = error.getMessage();
-        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
-    }
-
-    private static String toJson(Object value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (Exception e) {
-            return "{}";
-        }
     }
 
     private SessionView toView(SessionRow row) {

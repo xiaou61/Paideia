@@ -1,6 +1,13 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
-
-type User = { id: number; username: string; displayName: string; role: string; workspaceId: number };
+import type { Skill as SkillView, User } from '@plugento/core';
+import {
+  apiLogin,
+  apiRequest,
+  clearToken as removeToken,
+  getToken as readToken,
+  setToken as storeToken,
+  uploadForm,
+} from '@plugento/core';
 
 type ExtensionView = {
   id: string;
@@ -41,8 +48,6 @@ type LlmProfileView = {
   hasApiKey: boolean;
 };
 
-type SkillView = { key: string; name: string; description: string };
-
 type MemberView = { id: number; username: string; displayName: string; role: string; workspaceId: number };
 
 type RunAdminView = {
@@ -56,34 +61,10 @@ type RunAdminView = {
   finishedAt: string | null;
 };
 
-const TOKEN_KEY = 'plugento.accessToken';
 type Tab = 'extensions' | 'slots' | 'models' | 'assistants' | 'skills' | 'members' | 'runs';
 
-async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
-  if (!response.ok) {
-    let message = `请求失败（HTTP ${response.status}）`;
-    try {
-      const body = await response.json();
-      if (body?.error) message = body.error;
-    } catch {
-      // 忽略
-    }
-    throw new Error(message);
-  }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
-}
-
 export default function App() {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState<string | null>(() => readToken());
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(token));
   const [username, setUsername] = useState('admin');
@@ -108,7 +89,7 @@ export default function App() {
       setChecking(false);
       return;
     }
-    request<User>('/api/v1/auth/me', token)
+    apiRequest<User>('/api/v1/auth/me', token)
       .then((me) => {
         if (me.role !== 'ADMIN') {
           throw new Error('需要管理员账号');
@@ -117,7 +98,7 @@ export default function App() {
         return refreshAll(token);
       })
       .catch((e) => {
-        localStorage.removeItem(TOKEN_KEY);
+        removeToken();
         setToken(null);
         setUser(null);
         setError(e instanceof Error ? e.message : '登录失效');
@@ -131,13 +112,13 @@ export default function App() {
     setError('');
     try {
       const [ext, slot, llm, agent, skill, member, run] = await Promise.all([
-        request<ExtensionView[]>('/api/v1/extensions', activeToken),
-        request<SlotView[]>('/api/v1/slots', activeToken),
-        request<LlmProfileView[]>('/api/v1/llm-profiles', activeToken),
-        request<AgentProfileView[]>('/api/v1/agent-profiles', activeToken),
-        request<SkillView[]>('/api/v1/skills', activeToken),
-        request<MemberView[]>('/api/v1/members', activeToken),
-        request<RunAdminView[]>('/api/v1/admin/runs', activeToken),
+        apiRequest<ExtensionView[]>('/api/v1/extensions', activeToken),
+        apiRequest<SlotView[]>('/api/v1/slots', activeToken),
+        apiRequest<LlmProfileView[]>('/api/v1/llm-profiles', activeToken),
+        apiRequest<AgentProfileView[]>('/api/v1/agent-profiles', activeToken),
+        apiRequest<SkillView[]>('/api/v1/skills', activeToken),
+        apiRequest<MemberView[]>('/api/v1/members', activeToken),
+        apiRequest<RunAdminView[]>('/api/v1/admin/runs', activeToken),
       ]);
       setExtensions(ext);
       setSlots(slot);
@@ -155,14 +136,11 @@ export default function App() {
     event.preventDefault();
     setError('');
     try {
-      const result = await request<{ accessToken: string; user: User }>('/api/v1/auth/login', null, {
-        method: 'POST',
-        body: JSON.stringify({ username, password }),
-      });
+      const result = await apiLogin(username, password);
       if (result.user.role !== 'ADMIN') {
         throw new Error('该账号不是管理员');
       }
-      localStorage.setItem(TOKEN_KEY, result.accessToken);
+      storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
       setPassword('');
@@ -175,7 +153,7 @@ export default function App() {
   async function toggleExtension(ext: ExtensionView) {
     if (!token) return;
     try {
-      await request(`/api/v1/extensions/${ext.id}`, token, {
+      await apiRequest(`/api/v1/extensions/${ext.id}`, token, {
         method: 'PATCH',
         body: JSON.stringify({ enabled: !ext.enabled }),
       });
@@ -193,21 +171,7 @@ export default function App() {
     try {
       const form = new FormData();
       form.append('file', file);
-      const response = await fetch('/api/v1/extensions/install', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      });
-      if (!response.ok) {
-        let message = `安装失败（HTTP ${response.status}）`;
-        try {
-          const body = await response.json();
-          if (body?.error) message = body.error;
-        } catch {
-          // 忽略
-        }
-        throw new Error(message);
-      }
+      await uploadForm<unknown>('/api/v1/extensions/install', token, form);
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : '安装失败');
@@ -217,7 +181,7 @@ export default function App() {
   async function bindSlot(slot: SlotView, extensionId: string) {
     if (!token) return;
     try {
-      const updated = await request<SlotView[]>(`/api/v1/slots/${slot.slot}/binding`, token, {
+      const updated = await apiRequest<SlotView[]>(`/api/v1/slots/${slot.slot}/binding`, token, {
         method: 'PUT',
         body: JSON.stringify({ extensionId }),
       });
@@ -231,7 +195,7 @@ export default function App() {
     event.preventDefault();
     if (!token) return;
     try {
-      await request('/api/v1/llm-profiles', token, { method: 'POST', body: JSON.stringify(llmForm) });
+      await apiRequest('/api/v1/llm-profiles', token, { method: 'POST', body: JSON.stringify(llmForm) });
       setLlmForm({ name: '', baseUrl: '', model: '', apiKey: '', isDefault: false });
       await refreshAll();
     } catch (e) {
@@ -242,7 +206,7 @@ export default function App() {
   async function deleteLlm(id: number) {
     if (!token) return;
     try {
-      await request(`/api/v1/llm-profiles/${id}`, token, { method: 'DELETE' });
+      await apiRequest(`/api/v1/llm-profiles/${id}`, token, { method: 'DELETE' });
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : '删除失败');
@@ -253,7 +217,7 @@ export default function App() {
     event.preventDefault();
     if (!token) return;
     try {
-      await request('/api/v1/agent-profiles', token, { method: 'POST', body: JSON.stringify(agentForm) });
+      await apiRequest('/api/v1/agent-profiles', token, { method: 'POST', body: JSON.stringify(agentForm) });
       setAgentForm({ name: '', systemPrompt: '', isDefault: false });
       await refreshAll();
     } catch (e) {
@@ -264,7 +228,7 @@ export default function App() {
   async function deleteAgent(id: number) {
     if (!token) return;
     try {
-      await request(`/api/v1/agent-profiles/${id}`, token, { method: 'DELETE' });
+      await apiRequest(`/api/v1/agent-profiles/${id}`, token, { method: 'DELETE' });
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : '删除失败');
@@ -275,7 +239,7 @@ export default function App() {
     event.preventDefault();
     if (!token) return;
     try {
-      await request('/api/v1/members', token, { method: 'POST', body: JSON.stringify(memberForm) });
+      await apiRequest('/api/v1/members', token, { method: 'POST', body: JSON.stringify(memberForm) });
       setMemberForm({ username: '', password: '', displayName: '', role: 'MEMBER' });
       await refreshAll();
     } catch (e) {
@@ -286,7 +250,7 @@ export default function App() {
   async function deleteMember(id: number) {
     if (!token) return;
     try {
-      await request(`/api/v1/members/${id}`, token, { method: 'DELETE' });
+      await apiRequest(`/api/v1/members/${id}`, token, { method: 'DELETE' });
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : '删除失败');
@@ -294,7 +258,7 @@ export default function App() {
   }
 
   function logout() {
-    localStorage.removeItem(TOKEN_KEY);
+    removeToken();
     setToken(null);
     setUser(null);
   }

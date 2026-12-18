@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter @plugento/web dev",
-    "build": "pnpm --filter @plugento/web build",
-    "typecheck": "pnpm --filter @plugento/web typecheck"
+    "dev:web": "pnpm --filter @plugento/web dev",
+    "dev:admin": "pnpm --filter @plugento/admin dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck"
   }
 }

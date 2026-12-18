@@ -6,15 +6,14 @@ import io.github.xiaou61.plugento.kernel.api.files.FileView;
 import io.github.xiaou61.plugento.kernel.api.files.StoredFile;
 import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
 import io.github.xiaou61.plugento.kernel.api.storage.FileStorage;
+import io.github.xiaou61.plugento.common.util.Digests;
 import io.github.xiaou61.plugento.kernel.persistence.FileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.FileRow;
 import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -67,7 +66,7 @@ public class FileService implements FileApi {
         row.name = safeName;
         row.mimeType = mimeType == null || mimeType.isBlank() ? "application/octet-stream" : mimeType;
         row.size = (long) content.length;
-        row.sha256 = sha256(content);
+        row.sha256 = Digests.sha256Hex(content);
         row.storageKey = storageKey;
         row.createdAt = Instant.now();
         fileMapper.insert(row);
@@ -98,13 +97,5 @@ public class FileService implements FileApi {
     private static String extensionOf(String fileName) {
         int dot = fileName.lastIndexOf('.');
         return dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
-    private static String sha256(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

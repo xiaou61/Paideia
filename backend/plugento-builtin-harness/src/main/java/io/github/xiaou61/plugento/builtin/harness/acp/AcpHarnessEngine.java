@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.builtin.harness.acp;
 
+import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
@@ -21,7 +22,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * 外部 Harness 适配：通过 Agent Client Protocol (ACP v1, JSON-RPC over stdio)
@@ -31,7 +31,6 @@ import tools.jackson.databind.ObjectMapper;
 public class AcpHarnessEngine implements HarnessEngine {
 
     private static final Logger log = LoggerFactory.getLogger(AcpHarnessEngine.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final List<String> command;
     private final Path workingDirectory;
@@ -240,7 +239,7 @@ public class AcpHarnessEngine implements HarnessEngine {
 
         private void send(Map<String, Object> payload) {
             try {
-                writer.write(JSON.writeValueAsString(payload));
+                writer.write(Json.stringify(payload));
                 writer.write('\n');
                 writer.flush();
             } catch (IOException e) {
@@ -253,7 +252,7 @@ public class AcpHarnessEngine implements HarnessEngine {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (!line.isBlank()) {
-                        return JSON.readTree(line);
+                        return Json.mapper().readTree(line);
                     }
                 }
                 return null;

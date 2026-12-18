@@ -5,6 +5,7 @@ import io.github.xiaou61.plugento.kernel.api.model.ModelEndpoint;
 import io.github.xiaou61.plugento.kernel.api.model.ModelGateway;
 import io.github.xiaou61.plugento.kernel.api.model.ModelProvider;
 import io.github.xiaou61.plugento.kernel.api.model.ModelRequest;
+import io.github.xiaou61.plugento.common.util.Numbers;
 import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileRow;
@@ -69,8 +70,8 @@ public class ModelGatewayImpl implements ModelGateway {
                     onChunk.accept(chunk);
                 });
         long latencyMs = System.currentTimeMillis() - started;
-        Long workspaceId = parseLong(request.workspaceId());
-        Long runId = parseLong(request.runId());
+        Long workspaceId = Numbers.parseLongOrNull(request.workspaceId());
+        Long runId = Numbers.parseLongOrNull(request.runId());
         if (workspaceId != null && runId != null) {
             usageRecordMapper.insert(workspaceId, runId, profile.model(), promptTokens.get(),
                     completionTokens.get(), latencyMs, Instant.now());
@@ -80,14 +81,14 @@ public class ModelGatewayImpl implements ModelGateway {
     private ResolvedProfile resolve(ModelRequest request) {
         LlmProfileRow profile = null;
         if (request.modelProfileId() != null && !request.modelProfileId().isBlank()) {
-            Long id = parseLong(request.modelProfileId());
+            Long id = Numbers.parseLongOrNull(request.modelProfileId());
             if (id == null) {
                 throw new IllegalStateException("模型 Profile 不存在：" + request.modelProfileId());
             }
             profile = profileMapper.findById(id)
                     .orElseThrow(() -> new IllegalStateException("模型 Profile 不存在：" + id));
         } else {
-            Long workspaceId = parseLong(request.workspaceId());
+            Long workspaceId = Numbers.parseLongOrNull(request.workspaceId());
             if (workspaceId != null) {
                 profile = profileMapper.findDefaultByWorkspace(workspaceId).orElse(null);
             }
@@ -107,16 +108,5 @@ public class ModelGatewayImpl implements ModelGateway {
         }
         throw new IllegalStateException(
                 "模型尚未配置：请在 llm_profiles 配置默认模型，或设置 PLUGENTO_LLM_BASE_URL / PLUGENTO_LLM_MODEL / PLUGENTO_LLM_API_KEY");
-    }
-
-    private static Long parseLong(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return Long.parseLong(value.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 }

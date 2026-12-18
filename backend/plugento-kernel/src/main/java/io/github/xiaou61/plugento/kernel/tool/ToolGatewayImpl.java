@@ -1,5 +1,8 @@
 package io.github.xiaou61.plugento.kernel.tool;
 
+import io.github.xiaou61.plugento.common.util.Errors;
+import io.github.xiaou61.plugento.common.util.Json;
+import io.github.xiaou61.plugento.common.util.Numbers;
 import io.github.xiaou61.plugento.kernel.api.core.ArtifactRef;
 import io.github.xiaou61.plugento.kernel.api.core.ToolCall;
 import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
@@ -19,7 +22,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * 工具网关：所有工具调用都必须经过这里——策略判定（只读仅 builtin/verified 自动执行）、
@@ -27,8 +29,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Service
 public class ToolGatewayImpl implements ToolGateway {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ToolRegistry toolRegistry;
     private final RunMapper runMapper;
@@ -53,14 +53,13 @@ public class ToolGatewayImpl implements ToolGateway {
 
     @Override
     public ToolResult invoke(String runIdText, String workspaceIdText, ToolCall call) {
-        long runId;
-        long workspaceId;
-        try {
-            runId = Long.parseLong(runIdText);
-            workspaceId = Long.parseLong(workspaceIdText);
-        } catch (NumberFormatException e) {
+        Long runIdValue = Numbers.parseLongOrNull(runIdText);
+        Long workspaceIdValue = Numbers.parseLongOrNull(workspaceIdText);
+        if (runIdValue == null || workspaceIdValue == null) {
             return new ToolResult(call.id(), "工具调用上下文无效", true, List.of());
         }
+        long runId = runIdValue;
+        long workspaceId = workspaceIdValue;
         RunRow run = runMapper.findById(runId).orElse(null);
         if (run == null) {
             return new ToolResult(call.id(), "Run 不存在", true, List.of());
@@ -135,10 +134,7 @@ public class ToolGatewayImpl implements ToolGateway {
             }
             result = new ToolResult(call.id(), raw.content(), raw.error(), artifacts);
         } catch (RuntimeException e) {
-            String message = e.getMessage() == null || e.getMessage().isBlank()
-                    ? e.getClass().getSimpleName()
-                    : e.getMessage();
-            result = new ToolResult(call.id(), "工具执行失败：" + message, true, List.of());
+            result = new ToolResult(call.id(), "工具执行失败：" + Errors.message(e), true, List.of());
         }
 
         if (result.error()) {
@@ -160,8 +156,8 @@ public class ToolGatewayImpl implements ToolGateway {
     private static String requestJson(String argumentsJson) {
         try {
             if (argumentsJson != null && !argumentsJson.isBlank()) {
-                JsonNode args = JSON.readTree(argumentsJson);
-                return JSON.writeValueAsString(Map.of("arguments", args));
+                JsonNode args = Json.mapper().readTree(argumentsJson);
+                return Json.stringify(Map.of("arguments", args));
             }
         } catch (Exception ignored) {
             // 非 JSON 参数按原文保留
@@ -170,22 +166,14 @@ public class ToolGatewayImpl implements ToolGateway {
     }
 
     private static String rawJson(String value) {
-        try {
-            return JSON.writeValueAsString(Map.of("argumentsRaw", value == null ? "" : value));
-        } catch (Exception e) {
-            return "{}";
-        }
+        return Json.stringifyOrFallback(Map.of("argumentsRaw", value == null ? "" : value), "{}");
     }
 
     private static String responseJson(ToolResult result) {
-        try {
-            return JSON.writeValueAsString(Map.of(
-                    "content", result.content() == null ? "" : result.content(),
-                    "error", result.error(),
-                    "artifacts", result.artifacts()));
-        } catch (Exception e) {
-            return "{}";
-        }
+        return Json.stringifyOrFallback(Map.of(
+                "content", result.content() == null ? "" : result.content(),
+                "error", result.error(),
+                "artifacts", result.artifacts()), "{}");
     }
 
     private static String deniedJson() {

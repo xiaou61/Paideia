@@ -10,6 +10,12 @@ importers:
 
   apps/admin:
     dependencies:
+      '@plugento/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@plugento/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -35,6 +41,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@plugento/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@plugento/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -57,6 +69,10 @@ importers:
       vite:
         specifier: ^7.0.0
         version: 7.3.8
+
+  packages/core: {}
+
+  packages/ui: {}
 
 packages:
 

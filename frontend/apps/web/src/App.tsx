@@ -1,43 +1,16 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import type { FileView, LoginResult, Message, Session, SessionDetail, Skill, User } from '@plugento/core';
+import {
+  apiLogin,
+  apiRequest,
+  clearToken as removeToken,
+  getToken as readToken,
+  setToken as storeToken,
+  streamSse,
+  uploadForm,
+} from '@plugento/core';
 
-type User = {
-  id: number;
-  username: string;
-  displayName: string;
-  role: string;
-  workspaceId: number;
-};
-
-type Session = {
-  id: number;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-type Message = {
-  id: number;
-  role: string;
-  content: string;
-  runId: number | null;
-  createdAt: string;
-};
-
-type SessionDetail = {
-  session: Session;
-  messages: Message[];
-};
-
-type LoginResult = {
-  accessToken: string;
-  refreshToken: string;
-  expiresInSeconds: number;
-  user: User;
-};
-
-type Skill = { key: string; name: string; description: string };
-
-type UploadedFile = { id: number; name: string; mimeType?: string; size?: number };
+type UploadedFile = FileView;
 
 type ToolCard = {
   stepId: number;
@@ -55,73 +28,6 @@ type PendingConfirmation = {
 
 type Artifact = { fileId: number; name: string; mimeType?: string; size?: number };
 
-const TOKEN_KEY = 'plugento.accessToken';
-
-async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
-  if (!response.ok) {
-    let message = `请求失败（HTTP ${response.status}）`;
-    try {
-      const body = await response.json();
-      if (body?.error) message = body.error;
-    } catch {
-      // 忽略非 JSON 错误体
-    }
-    throw new Error(message);
-  }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  return (await response.json()) as T;
-}
-
-async function streamRun(
-  runId: number,
-  token: string,
-  onEvent: (event: string, data: Record<string, unknown>) => void,
-): Promise<void> {
-  const response = await fetch(`/api/v1/runs/${runId}/events?afterSeq=0`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`无法连接事件流（HTTP ${response.status}）`);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
-    let boundary = buffer.indexOf('\n\n');
-    while (boundary >= 0) {
-      const raw = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      let event = 'message';
-      let data = '';
-      for (const line of raw.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        else if (line.startsWith('data:')) data += line.slice(5).trim();
-      }
-      if (data) {
-        try {
-          onEvent(event, JSON.parse(data) as Record<string, unknown>);
-        } catch {
-          // 忽略无法解析的片段
-        }
-      }
-      boundary = buffer.indexOf('\n\n');
-    }
-  }
-}
-
 function formatSize(size?: number): string {
   if (!size && size !== 0) return '';
   if (size < 1024) return `${size} B`;
@@ -130,7 +36,7 @@ function formatSize(size?: number): string {
 }
 
 export default function App() {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState<string | null>(() => readToken());
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(token));
   const [username, setUsername] = useState('admin');
@@ -156,13 +62,13 @@ export default function App() {
       setChecking(false);
       return;
     }
-    request<User>('/api/v1/auth/me', token)
+    apiRequest<User>('/api/v1/auth/me', token)
       .then((me) => {
         setUser(me);
         return Promise.all([loadSessions(token), loadSkills(token)]);
       })
       .catch(() => {
-        localStorage.removeItem(TOKEN_KEY);
+        removeToken();
         setToken(null);
         setUser(null);
       })
@@ -175,14 +81,14 @@ export default function App() {
   }, [messages, streamingText, toolCards, pendingConfirmation]);
 
   async function loadSessions(activeToken: string) {
-    const list = await request<Session[]>('/api/v1/sessions', activeToken);
+    const list = await apiRequest<Session[]>('/api/v1/sessions', activeToken);
     setSessions(list);
     return list;
   }
 
   async function loadSkills(activeToken: string) {
     try {
-      const list = await request<Skill[]>('/api/v1/skills', activeToken);
+      const list = await apiRequest<Skill[]>('/api/v1/skills', activeToken);
       setSkills(list);
     } catch {
       setSkills([]);
@@ -198,7 +104,7 @@ export default function App() {
     setPendingConfirmation(null);
     setAttachments([]);
     setError('');
-    const detail = await request<SessionDetail>(`/api/v1/sessions/${sessionId}`, activeToken);
+    const detail = await apiRequest<SessionDetail>(`/api/v1/sessions/${sessionId}`, activeToken);
     setMessages(detail.messages);
   }
 
@@ -206,11 +112,8 @@ export default function App() {
     event.preventDefault();
     setError('');
     try {
-      const result = await request<LoginResult>('/api/v1/auth/login', null, {
-        method: 'POST',
-        body: JSON.stringify({ username, password }),
-      });
-      localStorage.setItem(TOKEN_KEY, result.accessToken);
+      const result = await apiLogin(username, password);
+      storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
       setPassword('');
@@ -226,7 +129,7 @@ export default function App() {
   async function createSession() {
     if (!token) return;
     try {
-      const created = await request<Session>('/api/v1/sessions', token, {
+      const created = await apiRequest<Session>('/api/v1/sessions', token, {
         method: 'POST',
         body: JSON.stringify({ title: '新会话' }),
       });
@@ -247,22 +150,7 @@ export default function App() {
       try {
         const form = new FormData();
         form.append('file', file);
-        const response = await fetch('/api/v1/files', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body: form,
-        });
-        if (!response.ok) {
-          let message = `上传失败（HTTP ${response.status}）`;
-          try {
-            const body = await response.json();
-            if (body?.error) message = body.error;
-          } catch {
-            // 忽略
-          }
-          throw new Error(message);
-        }
-        const uploaded = (await response.json()) as UploadedFile;
+        const uploaded = await uploadForm<UploadedFile>('/api/v1/files', token, form);
         setAttachments((prev) => [...prev, uploaded]);
       } catch (e) {
         setError(e instanceof Error ? e.message : '上传失败');
@@ -298,11 +186,11 @@ export default function App() {
       { id: Date.now(), role: 'USER', content, runId: null, createdAt: new Date().toISOString() },
     ]);
     try {
-      const run = await request<{ id: number }>(`/api/v1/sessions/${currentSessionId}/runs`, token, {
+      const run = await apiRequest<{ id: number }>(`/api/v1/sessions/${currentSessionId}/runs`, token, {
         method: 'POST',
         body: JSON.stringify({ content, attachmentIds, skillKey }),
       });
-      await streamRun(run.id, token, (type, data) => {
+      await streamSse(`/api/v1/runs/${run.id}/events?afterSeq=0`, token, (type, data) => {
         if (type === 'message.delta' && typeof data.text === 'string') {
           setStreamingText((prev) => prev + data.text);
         } else if (type === 'message.done' && typeof data.text === 'string') {
@@ -351,7 +239,7 @@ export default function App() {
       setBusy(false);
       setPendingConfirmation(null);
       try {
-        const detail = await request<SessionDetail>(`/api/v1/sessions/${currentSessionId}`, token);
+        const detail = await apiRequest<SessionDetail>(`/api/v1/sessions/${currentSessionId}`, token);
         setMessages(detail.messages);
         setStreamingText('');
         await loadSessions(token);
@@ -366,7 +254,7 @@ export default function App() {
     const { runId, stepId } = pendingConfirmation;
     setError('');
     try {
-      await request<void>(`/api/v1/runs/${runId}/confirm`, token, {
+      await apiRequest<void>(`/api/v1/runs/${runId}/confirm`, token, {
         method: 'POST',
         body: JSON.stringify({ stepId, approve }),
       });
@@ -398,7 +286,7 @@ export default function App() {
   }
 
   async function logout() {
-    localStorage.removeItem(TOKEN_KEY);
+    removeToken();
     setToken(null);
     setUser(null);
     setSessions([]);

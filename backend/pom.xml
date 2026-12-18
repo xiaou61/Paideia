@@ -19,6 +19,7 @@
   <description>Plugento 后端：插件化企业 Agent 工作台底座</description>
 
   <modules>
+    <module>plugento-common</module>
     <module>plugento-kernel-api</module>
     <module>plugento-kernel</module>
     <module>plugento-account</module>
@@ -39,6 +40,11 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>io.github.xiaou61</groupId>
+        <artifactId>plugento-common</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.github.xiaou61</groupId>
         <artifactId>plugento-kernel-api</artifactId>

@@ -12,6 +12,7 @@ import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenMappe
 import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenRow;
 import io.github.xiaou61.plugento.account.internal.persistence.UserMapper;
 import io.github.xiaou61.plugento.account.internal.persistence.UserRow;
+import io.github.xiaou61.plugento.common.util.Digests;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -75,7 +76,7 @@ public class LocalAccountService implements AccountApi {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new UnauthenticatedException("缺少刷新令牌");
         }
-        RefreshTokenRow stored = refreshTokenMapper.findByHash(Digest.sha256Hex(refreshToken))
+        RefreshTokenRow stored = refreshTokenMapper.findByHash(Digests.sha256Hex(refreshToken))
                 .orElseThrow(() -> new UnauthenticatedException("登录已失效，请重新登录"));
         Instant now = Instant.now();
         if (stored.revokedAt != null) {
@@ -103,7 +104,7 @@ public class LocalAccountService implements AccountApi {
         if (refreshToken == null || refreshToken.isBlank()) {
             return;
         }
-        refreshTokenMapper.findByHash(Digest.sha256Hex(refreshToken))
+        refreshTokenMapper.findByHash(Digests.sha256Hex(refreshToken))
                 .ifPresent(token -> refreshTokenMapper.revokeFamily(token.familyId, Instant.now()));
     }
 
@@ -186,7 +187,7 @@ public class LocalAccountService implements AccountApi {
         Instant now = Instant.now();
         RefreshTokenRow row = new RefreshTokenRow();
         row.userId = user.id;
-        row.tokenHash = Digest.sha256Hex(refreshToken);
+        row.tokenHash = Digests.sha256Hex(refreshToken);
         row.familyId = familyId;
         row.expiresAt = now.plus(properties.refreshTtl());
         row.createdAt = now;

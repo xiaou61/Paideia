@@ -1,17 +1,15 @@
 package io.github.xiaou61.plugento.kernel.application;
 
-import io.github.xiaou61.plugento.kernel.api.chat.RunStreamEvent;
 import io.github.xiaou61.plugento.kernel.api.core.ArtifactRef;
+import io.github.xiaou61.plugento.common.util.Digests;
 import io.github.xiaou61.plugento.kernel.event.RunEventHub;
 import io.github.xiaou61.plugento.kernel.persistence.FileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.FileRow;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,7 +84,7 @@ public class ArtifactCollector {
                 row.name = name;
                 row.mimeType = mimeOf(name);
                 row.size = size;
-                row.sha256 = sha256(Files.readAllBytes(stored));
+                row.sha256 = Digests.sha256Hex(Files.readAllBytes(stored));
                 row.storageKey = storageKey;
                 row.createdAt = Instant.now();
                 fileMapper.insert(row);
@@ -116,13 +114,5 @@ public class ArtifactCollector {
             return "application/pdf";
         }
         return "application/octet-stream";
-    }
-
-    private static String sha256(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -1,6 +1,7 @@
 package io.github.xiaou61.plugento.web;
 
 import io.github.xiaou61.plugento.account.api.AccountApi;
+import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.account.api.UnauthenticatedException;
 import jakarta.servlet.FilterChain;
@@ -11,14 +12,12 @@ import java.io.IOException;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import tools.jackson.databind.ObjectMapper;
 
 /** /api/v1/** 的统一 Bearer 认证过滤器；公开端点只有登录、刷新、登出。 */
 @Component
 public class AuthFilter extends OncePerRequestFilter {
 
     public static final String PRINCIPAL_ATTRIBUTE = "plugento.principal";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AccountApi accountApi;
 
@@ -74,6 +73,6 @@ public class AuthFilter extends OncePerRequestFilter {
     private static void writeError(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write(JSON.writeValueAsString(Map.of("error", message)));
+        response.getWriter().write(Json.stringify(Map.of("error", message)));
     }
 }

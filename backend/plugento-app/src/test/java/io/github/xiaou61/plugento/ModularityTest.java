@@ -35,6 +35,7 @@ import org.w3c.dom.NodeList;
 class ModularityTest {
 
     private static final List<String> MODULES = List.of(
+            "plugento-common",
             "plugento-kernel-api",
             "plugento-kernel",
             "plugento-account",
@@ -47,16 +48,18 @@ class ModularityTest {
             "plugento-app");
 
     private static final Map<String, Set<String>> ALLOWED = Map.ofEntries(
-            Map.entry("plugento-kernel-api", Set.of()),
-            Map.entry("plugento-kernel", Set.of("plugento-kernel-api")),
-            Map.entry("plugento-account", Set.of("plugento-kernel-api")),
-            Map.entry("plugento-builtin-harness", Set.of("plugento-kernel-api")),
-            Map.entry("plugento-builtin-mcp", Set.of("plugento-kernel-api")),
-            Map.entry("plugento-builtin-llm", Set.of("plugento-kernel-api")),
-            Map.entry("plugento-builtin-files", Set.of("plugento-kernel-api")),
-            Map.entry("plugento-web", Set.of("plugento-kernel-api", "plugento-kernel", "plugento-account")),
-            Map.entry("plugento-extension-sdk-java", Set.of("plugento-kernel-api")),
+            Map.entry("plugento-common", Set.of()),
+            Map.entry("plugento-kernel-api", Set.of("plugento-common")),
+            Map.entry("plugento-kernel", Set.of("plugento-common", "plugento-kernel-api")),
+            Map.entry("plugento-account", Set.of("plugento-common", "plugento-kernel-api")),
+            Map.entry("plugento-builtin-harness", Set.of("plugento-common", "plugento-kernel-api")),
+            Map.entry("plugento-builtin-mcp", Set.of("plugento-common", "plugento-kernel-api")),
+            Map.entry("plugento-builtin-llm", Set.of("plugento-common", "plugento-kernel-api")),
+            Map.entry("plugento-builtin-files", Set.of("plugento-common", "plugento-kernel-api")),
+            Map.entry("plugento-web", Set.of("plugento-common", "plugento-kernel-api", "plugento-kernel", "plugento-account")),
+            Map.entry("plugento-extension-sdk-java", Set.of("plugento-common", "plugento-kernel-api")),
             Map.entry("plugento-app", Set.of(
+                    "plugento-common",
                     "plugento-kernel-api",
                     "plugento-kernel",
                     "plugento-account",
@@ -68,6 +71,7 @@ class ModularityTest {
                     "plugento-extension-sdk-java")));
 
     private static final Map<String, String> PACKAGE_ROOT_TO_MODULE = Map.ofEntries(
+            Map.entry("common", "plugento-common"),
             Map.entry("kernel.api", "plugento-kernel-api"),
             Map.entry("kernel", "plugento-kernel"),
             Map.entry("account", "plugento-account"),
@@ -156,6 +160,9 @@ class ModularityTest {
     }
 
     private static boolean isApiImport(String owner, String imported) {
+        if (owner.equals("plugento-common")) {
+            return imported.startsWith("common.");
+        }
         if (owner.equals("plugento-kernel-api")) {
             return imported.equals("kernel.api") || imported.startsWith("kernel.api.");
         }

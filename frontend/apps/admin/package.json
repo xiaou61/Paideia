@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "@plugento/core": "workspace:*",
+    "@plugento/ui": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

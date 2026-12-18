@@ -11,6 +11,7 @@
 plugento/
 ├── backend/                          # Java 25 · Spring Boot 4.1 · Maven 多模块
 │   ├── pom.xml                       # 父 POM
+│   ├── plugento-common/              # 零依赖通用工具（JSON / 摘要 / 文本 / 错误）
 │   ├── plugento-kernel-api/          # 槽位契约 & 事件模型（无 Spring）
 │   ├── plugento-kernel/              # 微内核运行时 + 持久化
 │   ├── plugento-account/             # 账号 / 工作区 / 成员 / 认证
@@ -44,12 +45,13 @@ plugento/
 
 ---
 
-## 2. 后端 10 个模块
+## 2. 后端 11 个模块
 
 坐标：`groupId = io.github.xiaou61`，`artifactId = plugento-<module>`，基础包 `io.github.xiaou61.plugento.<module>`。
 
 | 模块 | 职责 | 对外端口（包根） | 依赖 | 拥有的表 | 范围 |
 | --- | --- | --- | --- | --- | --- |
+| `plugento-common` | 跨模块通用工具：Jackson 3 `Json`、`Digests`（SHA-256）、`Texts`（截断）、`Errors`（异常消息链）、`Numbers`（安全解析） | `io.github.xiaou61.plugento.common.util` | 仅 JDK + Jackson | 无 | rc.1 |
 | `plugento-kernel-api` | 槽位契约、`HarnessRequest / HarnessEvent`、`RunEvent`、`ToolDescriptor`、`plugin.json` 模型、扩展生命周期类型、错误码 / ID | 全部契约接口与 DTO | 仅 JDK（不依赖 Spring / MyBatis） | 无 | rc.1 |
 | `plugento-kernel` | SlotRegistry、ExtensionManager、Run 编排与状态机、ToolGateway + PolicyGate、ModelGateway、ContextBuilder、EventBus / Outbox、SecretBox、FileGateway / ArtifactCollector、MySQL 持久化 | `KernelRunApi`、`KernelAdminApi` | kernel-api | 14 张（见第 6 节） | rc.1 |
 | `plugento-account` | 用户、认证（JWT + 不透明 refresh 哈希链）、工作区、成员与角色（默认 `IdentityProvider`） | `AccountApi`、`WorkspaceApi` | kernel-api | 5 张（见第 6 节） | rc.1 |
@@ -99,6 +101,7 @@ plugento-account        ──> plugento-kernel-api
 plugento-kernel         ──> plugento-kernel-api
 plugento-builtin-*      ──> plugento-kernel-api
 plugento-extension-sdk-java ──> plugento-kernel-api
+（除 kernel-api / SDK 外，各实现模块可依赖 plugento-common 的工具类）
 ```
 
 - **内核不依赖任何 builtin**：内置扩展由 `app` 装配并经 `SlotRegistry` 注册，与第三方扩展同一条路径

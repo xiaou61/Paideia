@@ -8,7 +8,8 @@
 ## 目录
 
 ```
-backend/                  Java 25 + Spring Boot 4.1.1，Maven 10 模块
+backend/                  Java 25 + Spring Boot 4.1.1，Maven 11 模块
+  plugento-common/         零依赖通用工具（JSON / 摘要 / 文本 / 错误 / 数字解析）
   plugento-kernel-api/    槽位契约与事件模型（不依赖 Spring）
   plugento-kernel/        微内核运行时（Step 1 起逐步实现）
   plugento-account/       账号 / 工作区 / 成员
@@ -16,7 +17,7 @@ backend/                  Java 25 + Spring Boot 4.1.1，Maven 10 模块
   plugento-web/           REST / SSE / 鉴权 / 静态托管
   plugento-extension-sdk-java/  Java 扩展 SDK
   plugento-app/           启动、Flyway、守卫测试、集成测试
-frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）
+frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）、packages/core（API/SSE/类型）、packages/ui（基础样式）
 plugins/                  工具插件：excel（对账）、text-tools（示例）、_template（模板）
 sdk/plugin-sdk-python/    Python 插件 SDK
 docs/                     插件开发指南等产品文档

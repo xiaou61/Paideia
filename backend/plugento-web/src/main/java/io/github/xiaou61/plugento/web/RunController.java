@@ -1,6 +1,7 @@
 package io.github.xiaou61.plugento.web;
 
 import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
+import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.kernel.api.chat.ChatApi;
 import io.github.xiaou61.plugento.kernel.api.chat.RunStreamEvent;
 import io.github.xiaou61.plugento.kernel.api.chat.RunSubscription;
@@ -15,13 +16,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/v1/runs")
 public class RunController {
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     public record ConfirmRequest(long stepId, boolean approve) {}
 
@@ -73,7 +71,7 @@ public class RunController {
 
     private static void send(SseEmitter emitter, RunStreamEvent event) {
         try {
-            String payload = JSON.writeValueAsString(event.data());
+            String payload = Json.stringify(event.data());
             emitter.send(SseEmitter.event()
                     .id(String.valueOf(event.seq()))
                     .name(event.type())

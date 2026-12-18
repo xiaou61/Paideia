@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.extension;
 
+import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
 import io.github.xiaou61.plugento.kernel.api.extension.TrustLevel;
@@ -18,7 +19,6 @@ import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * 扩展管理器：Step 2 负责登记内置扩展描述与加载 {@code plugins/<id>/plugin.json}；
@@ -38,7 +38,6 @@ public class ExtensionManager {
             List<PluginSkill> skills,
             Path directory) {}
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
     private static final String API_VERSION = "plugento/v1";
 
@@ -111,7 +110,7 @@ public class ExtensionManager {
     private LoadedPlugin parsePlugin(Path dir, Path manifestFile) {
         JsonNode root;
         try {
-            root = JSON.readTree(Files.readString(manifestFile, StandardCharsets.UTF_8));
+            root = Json.mapper().readTree(Files.readString(manifestFile, StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new IllegalStateException("解析插件清单失败：" + manifestFile, e);
         }

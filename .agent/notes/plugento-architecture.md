@@ -378,12 +378,13 @@ sequenceDiagram
 
 ---
 
-## 7. 后端模块（10 个 Maven 模块）
+## 7. 后端模块（11 个 Maven 模块）
 
 > 完整模块划分（目录树、依赖规则、表归属、模块 × rc 矩阵）：[plugento-modules.md](plugento-modules.md)
 
 | 模块 | 职责 | 依赖 |
 | --- | --- | --- |
+| `plugento-common` | 零依赖通用工具：`Json`（Jackson 3）、`Digests`、`Texts`、`Errors`、`Numbers` | 仅 JDK + Jackson |
 | `plugento-kernel-api` | 所有槽位契约、`HarnessRequest / HarnessEvent`、`ToolDescriptor`、`plugin.json` 模型、扩展生命周期接口；**不依赖 Spring**，SDK 依赖它 | 仅 JDK |
 | `plugento-kernel` | 微内核运行时：槽位注册表、扩展管理器、Run 编排器 + 状态机、ToolGateway + 确认闸门、ModelGateway、ContextBuilder、事件总线 / Outbox、SecretBox、ArtifactCollector、MySQL 持久化（MyBatis + Flyway）、ModularityTest | kernel-api |
 | `plugento-account` | 用户、认证（JWT + 不透明 refresh）、工作区、成员与角色（默认 `IdentityProvider` 实现） | kernel-api |
@@ -553,7 +554,7 @@ frontend/
 本文档描述的全部内容都属于 **`0.0.1-rc.1`**，不再拆成 rc.2 / rc.3 / rc.4：
 
 - 微内核 + 全部槽位契约 + 内置默认扩展（Harness、MCP Host、OpenAI 兼容模型、本地文件存储、Web 渠道）
-- 10 个后端模块、19 张表、pnpm workspace 前端（`apps/web`、`apps/admin`、`packages/ui / core / plugin-ui`）
+- 11 个后端模块、19 张表、pnpm workspace 前端（`apps/web`、`apps/admin`、`packages/ui / core / plugin-ui`）
 - 扩展生命周期与槽位绑定、助手（AgentProfile）、技能、模型 Profile、运行记录与管理端
 - 参考插件 `plugins/excel`（4 个工具 + 对账技能）+ 扩展 SDK / 模板 / 文档
 - **POC 验收**：上传两张 Excel → 说一句话 → 拿到差异表；全程可见工具调用与确认
