@@ -1,0 +1,9 @@
+{
+  "name": "plugento-frontend",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @plugento/web dev",
+    "build": "pnpm --filter @plugento/web build",
+    "typecheck": "pnpm --filter @plugento/web typecheck"
+  }
+}
