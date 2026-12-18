@@ -53,7 +53,7 @@ plugento/
 | --- | --- | --- | --- | --- | --- |
 | `plugento-common` | 跨模块通用工具：Jackson 3 `Json`、`Digests`（SHA-256）、`Texts`（截断）、`Errors`（异常消息链）、`Numbers`（安全解析） | `io.github.xiaou61.plugento.common.util` | 仅 JDK + Jackson | 无 | rc.1 |
 | `plugento-kernel-api` | 槽位契约、`HarnessRequest / HarnessEvent`、`RunEvent`、`ToolDescriptor`、`plugin.json` 模型、扩展生命周期类型、错误码 / ID | 全部契约接口与 DTO | 仅 JDK（不依赖 Spring / MyBatis） | 无 | rc.1 |
-| `plugento-kernel` | SlotRegistry、ExtensionManager、Run 编排与状态机、ToolGateway + PolicyGate、ModelGateway、ContextBuilder、EventBus / Outbox、SecretBox、FileGateway / ArtifactCollector、MySQL 持久化 | `KernelRunApi`、`KernelAdminApi` | kernel-api | 14 张（见第 6 节） | rc.1 |
+| `plugento-kernel` | SlotRegistry、ExtensionManager、Run 编排与状态机、ToolGateway + PolicyGate、ModelGateway、ContextBuilder、EventBus / Outbox、SecretBox、FileGateway / ArtifactCollector、MySQL 持久化 | `KernelRunApi`、`KernelAdminApi` | kernel-api | 15 张（见第 6 节） | rc.1 |
 | `plugento-account` | 用户、认证（JWT + 不透明 refresh 哈希链）、工作区、成员与角色（默认 `IdentityProvider`） | `AccountApi`、`WorkspaceApi` | kernel-api | 5 张（见第 6 节） | rc.1 |
 | `plugento-builtin-harness` | 默认 `HarnessEngine`（AgentScope Java 2.x 适配，或内置薄循环；工具调用回调内核 ToolGateway） | 实现 `HarnessEngine` | kernel-api | 无 | rc.1 |
 | `plugento-builtin-mcp` | 默认 `McpHost`（基于官方 MCP Java SDK 的 stdio + Streamable HTTP 客户端、进程托管）+ `McpToolProvider` | 实现 `McpHost`、`ToolProvider` | kernel-api | 无 | rc.1 |
@@ -136,12 +136,12 @@ plugento-extension-sdk-java ──> plugento-kernel-api
 
 ---
 
-## 6. 数据表归属（19 张）
+## 6. 数据表归属（20 张）
 
 | 归属模块 | 表 |
 | --- | --- |
 | `plugento-account`（5） | `users`、`workspaces`、`memberships`、`refresh_tokens`、`workspace_settings` |
-| `plugento-kernel`（14） | `extension_installations`、`extension_install_versions`、`extension_configs`、`capability_bindings`、`agent_profiles`、`skills`、`sessions`、`messages`、`runs`、`run_steps`、`files`、`llm_profiles`、`usage_records`、`event_outbox` |
+| `plugento-kernel`（15） | `extension_installations`、`extension_install_versions`、`extension_configs`、`capability_bindings`、`agent_profiles`、`skills`、`sessions`、`messages`、`runs`、`run_steps`、`files`、`llm_profiles`、`usage_records`、`event_outbox`、`audit_logs` |
 | builtin 模块 | 无表（无状态适配器；临时文件与扩展包在数据目录） |
 
 - 迁移位置：`plugento-app/src/main/resources/db/migration/V<14 位时间戳>__描述.sql`
@@ -155,8 +155,8 @@ plugento-extension-sdk-java ──> plugento-kernel-api
 | 模块 | 职责 | 依赖 |
 | --- | --- | --- |
 | `apps/web` | 工作台：登录、会话、消息流、工具调用卡、确认卡、Artifact 面板、技能卡 | `packages/ui`、`packages/core` |
-| `apps/admin` | 管理端：扩展、槽位绑定、模型 Profile、助手、技能、成员、运行记录 | `packages/ui`、`packages/core` |
-| `packages/ui` | 设计系统组件与令牌，**纯展示** | 无（不依赖 core / router / 网络） |
+| `apps/admin` | 管理端：扩展、槽位绑定、模型 Profile、助手、技能、成员、运行记录、操作日志（统一分页） | `packages/ui`、`packages/core` |
+| `packages/ui` | 组件库：Ant Design 6 + Ant Design X 2 + ProComponents 3 封装、白蓝主题、`PagedTable` 统一分页 | 无（不依赖 core / router / 网络） |
 | `packages/core` | API 客户端、SSE 客户端、类型（OpenAPI 生成）、会话共享逻辑 | 无 UI 依赖 |
 | `packages/plugin-ui` | 插件 UI 宿主：iframe + `plugin-ui/v1` postMessage 桥 | 无 app 依赖 |
 

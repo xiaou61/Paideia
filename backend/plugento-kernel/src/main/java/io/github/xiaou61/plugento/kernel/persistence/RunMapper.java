@@ -48,6 +48,18 @@ public interface RunMapper {
 
     @Select("""
             <script>
+            SELECT COUNT(*)
+            FROM runs r JOIN sessions s ON s.id = r.session_id
+            WHERE s.workspace_id = #{workspaceId}
+            <if test="status != null and status != ''">AND r.status = #{status}</if>
+            <if test="sessionId != null">AND r.session_id = #{sessionId}</if>
+            </script>
+            """)
+    long countByWorkspace(@Param("workspaceId") long workspaceId,
+            @Param("status") String status, @Param("sessionId") Long sessionId);
+
+    @Select("""
+            <script>
             SELECT r.id, r.session_id, r.agent_profile_id, r.harness_extension_id, r.status, r.skill_key,
                    r.error_code, r.error_message, r.prompt_tokens, r.completion_tokens,
                    r.started_at, r.finished_at
@@ -55,9 +67,10 @@ public interface RunMapper {
             WHERE s.workspace_id = #{workspaceId}
             <if test="status != null and status != ''">AND r.status = #{status}</if>
             <if test="sessionId != null">AND r.session_id = #{sessionId}</if>
-            ORDER BY r.id DESC LIMIT 100
+            ORDER BY r.id DESC LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
-    List<RunRow> listByWorkspace(@Param("workspaceId") long workspaceId,
-            @Param("status") String status, @Param("sessionId") Long sessionId);
+    List<RunRow> listPageByWorkspace(@Param("workspaceId") long workspaceId,
+            @Param("status") String status, @Param("sessionId") Long sessionId,
+            @Param("limit") int limit, @Param("offset") long offset);
 }

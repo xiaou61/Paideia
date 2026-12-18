@@ -1,10 +1,11 @@
 package io.github.xiaou61.plugento.kernel.api.admin;
 
-import java.util.List;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 
 public interface ExtensionAdminApi {
 
-    List<ExtensionView> list(long workspaceId);
+    PageResult<ExtensionView> list(long workspaceId, PageQuery query);
 
     ExtensionView setEnabled(long workspaceId, String extensionId, boolean enabled);
 }

@@ -2,6 +2,8 @@ package io.github.xiaou61.plugento.kernel.application;
 
 import io.github.xiaou61.plugento.kernel.api.admin.AgentProfileApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.persistence.AgentProfileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.AgentProfileRow;
 import java.time.Instant;
@@ -19,8 +21,11 @@ public class AgentProfileService implements AgentProfileApi {
     }
 
     @Override
-    public List<AgentProfileView> list(long workspaceId) {
-        return mapper.listByWorkspace(workspaceId).stream().map(this::toView).toList();
+    public PageResult<AgentProfileView> list(long workspaceId, PageQuery query) {
+        long total = mapper.countByWorkspace(workspaceId);
+        List<AgentProfileView> items = mapper.listPageByWorkspace(workspaceId, query.size(), query.offset())
+                .stream().map(this::toView).toList();
+        return PageResult.of(items, total, query);
     }
 
     @Override

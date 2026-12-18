@@ -30,6 +30,8 @@ scripts/                  本地测试辅助脚本
 
 - 组件库统一放在 `@plugento/ui`（`frontend/packages/ui`），基于 **Ant Design 6**、**Ant Design X 2**（对话组件：Bubble / Sender / Conversations / ThoughtChain / Welcome）和 **Ant Design ProComponents 3**（ProLayout / ProTable / ModalForm），全部 MIT 协议。
 - 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；白蓝主题 token、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
+- 管理端所有列表统一使用 `PagedTable`（默认 10 条/页，可切换 10/20/50，显示总数与快速跳转）；后端统一返回 `PageResult<T>`（`items / total / page / size`）。
+- 登录与所有写操作通过 `@AuditAction` + `AuditLogInterceptor` 统一记录到 `audit_logs`，管理端「操作日志」页支持分页以及按操作人、动作、执行结果筛选。
 
 ## 环境
 

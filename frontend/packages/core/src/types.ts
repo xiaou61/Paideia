@@ -45,3 +45,11 @@ export type FileView = {
   mimeType?: string;
   size?: number;
 };
+
+/** 全站统一分页响应结构：与后端 PageResult<T> 对齐。 */
+export type PageResult<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  size: number;
+};

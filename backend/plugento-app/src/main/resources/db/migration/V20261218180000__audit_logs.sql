@@ -1,0 +1,25 @@
+-- 管理员操作日志（统一审计）：记录登录与所有写操作，供管理端日志中心分页查询。
+CREATE TABLE audit_logs (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  workspace_id BIGINT NOT NULL,
+  actor_id BIGINT NULL,
+  actor_username VARCHAR(64) NULL,
+  actor_display_name VARCHAR(100) NULL,
+  actor_role VARCHAR(16) NULL,
+  action VARCHAR(64) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  http_method VARCHAR(8) NULL,
+  path VARCHAR(500) NULL,
+  target_type VARCHAR(64) NULL,
+  target_id VARCHAR(128) NULL,
+  status_code INT NULL,
+  success TINYINT NOT NULL DEFAULT 1,
+  error_message VARCHAR(500) NULL,
+  ip VARCHAR(64) NULL,
+  user_agent VARCHAR(500) NULL,
+  created_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_audit_logs_ws_time (workspace_id, created_at),
+  KEY idx_audit_logs_ws_actor (workspace_id, actor_id),
+  KEY idx_audit_logs_ws_action (workspace_id, action)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { Skill as SkillView, User } from '@plugento/core';
+import { useEffect, useMemo, useState } from 'react';
+import type { PageResult, Skill as SkillView, User } from '@plugento/core';
 import {
   apiLogin,
   apiRequest,
@@ -17,6 +17,8 @@ import {
   Badge,
   Button,
   Card,
+  DEFAULT_PAGE_SIZE,
+  FileTextOutlined,
   Flex,
   Form,
   HistoryOutlined,
@@ -25,6 +27,7 @@ import {
   LogoutOutlined,
   ModalForm,
   PageContainer,
+  PagedTable,
   PlusOutlined,
   Popconfirm,
   ProFormSelect,
@@ -32,9 +35,9 @@ import {
   ProFormText,
   ProFormTextArea,
   ProLayout,
-  ProTable,
   ReloadOutlined,
   RobotOutlined,
+  Select,
   Space,
   Tag,
   TeamOutlined,
@@ -98,11 +101,33 @@ type RunAdminView = {
   finishedAt: string | null;
 };
 
-type Tab = 'extensions' | 'slots' | 'models' | 'assistants' | 'skills' | 'members' | 'runs';
+type AuditLogView = {
+  id: number;
+  actorId: number | null;
+  actorUsername: string | null;
+  actorDisplayName: string | null;
+  actorRole: string | null;
+  action: string;
+  description: string;
+  httpMethod: string | null;
+  path: string | null;
+  targetType: string | null;
+  targetId: string | null;
+  statusCode: number | null;
+  success: boolean;
+  errorMessage: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+};
+
+type Tab = 'extensions' | 'slots' | 'models' | 'assistants' | 'skills' | 'members' | 'runs' | 'logs';
 type LoginValues = { username: string; password: string };
 type LlmForm = { name: string; baseUrl: string; model: string; apiKey?: string; isDefault?: boolean };
 type AgentForm = { name: string; systemPrompt: string; isDefault?: boolean };
 type MemberForm = { username: string; password: string; displayName: string; role: string };
+type LogFilters = { keyword?: string; action?: string; success?: string };
+type PagedData<T> = { data: T[]; total: number; success: boolean };
 
 const TAB_TITLES: Record<Tab, string> = {
   extensions: '扩展管理',
@@ -112,6 +137,7 @@ const TAB_TITLES: Record<Tab, string> = {
   skills: '技能列表',
   members: '成员管理',
   runs: '运行记录',
+  logs: '操作日志',
 };
 
 const MENU_ITEMS = [
@@ -122,7 +148,36 @@ const MENU_ITEMS = [
   { path: '/skills', name: '技能列表', icon: <AppstoreOutlined /> },
   { path: '/members', name: '成员管理', icon: <TeamOutlined /> },
   { path: '/runs', name: '运行记录', icon: <HistoryOutlined /> },
+  { path: '/logs', name: '操作日志', icon: <FileTextOutlined /> },
 ];
+
+const AUDIT_ACTION_OPTIONS = [
+  { value: 'auth.login', label: '用户登录' },
+  { value: 'extension.update', label: '修改扩展启停状态' },
+  { value: 'extension.install', label: '安装扩展插件' },
+  { value: 'slot.bind', label: '切换槽位绑定' },
+  { value: 'llm.create', label: '新增模型配置' },
+  { value: 'llm.update', label: '修改模型配置' },
+  { value: 'llm.delete', label: '删除模型配置' },
+  { value: 'agent.create', label: '新增助手' },
+  { value: 'agent.update', label: '修改助手' },
+  { value: 'agent.delete', label: '删除助手' },
+  { value: 'member.create', label: '新增成员' },
+  { value: 'member.delete', label: '移除成员' },
+  { value: 'session.create', label: '新建会话' },
+  { value: 'session.delete', label: '删除会话' },
+  { value: 'run.start', label: '发起 Agent 运行' },
+  { value: 'run.confirm', label: '确认工具执行' },
+  { value: 'run.cancel', label: '取消 Agent 运行' },
+  { value: 'file.upload', label: '上传文件' },
+];
+
+function formatTime(value?: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('zh-CN', { hour12: false });
+}
 
 export default function App() {
   const { message } = AntApp.useApp();
@@ -132,14 +187,11 @@ export default function App() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [tab, setTab] = useState<Tab>('extensions');
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [logFilters, setLogFilters] = useState<LogFilters>({});
 
-  const [extensions, setExtensions] = useState<ExtensionView[]>([]);
-  const [slots, setSlots] = useState<SlotView[]>([]);
-  const [llmProfiles, setLlmProfiles] = useState<LlmProfileView[]>([]);
-  const [agents, setAgents] = useState<AgentProfileView[]>([]);
-  const [skills, setSkills] = useState<SkillView[]>([]);
-  const [members, setMembers] = useState<MemberView[]>([]);
-  const [runs, setRuns] = useState<RunAdminView[]>([]);
+  const reloadParams = useMemo(() => ({ reload: reloadKey }), [reloadKey]);
+  const logParams = useMemo(() => ({ ...logFilters, reload: reloadKey }), [logFilters, reloadKey]);
 
   useEffect(() => {
     if (!token) {
@@ -152,7 +204,6 @@ export default function App() {
           throw new Error('需要管理员账号');
         }
         setUser(me);
-        return refreshAll(token);
       })
       .catch((e) => {
         removeToken();
@@ -164,28 +215,50 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function refreshAll(activeToken = token) {
-    if (!activeToken) return;
-    setError('');
+  function reload() {
+    setReloadKey((key) => key + 1);
+  }
+
+  async function fetchPage<T>(
+    path: string,
+    params: { current?: number; pageSize?: number } & Record<string, unknown>,
+    extraKeys: string[] = [],
+  ): Promise<PagedData<T>> {
+    if (!token) return { data: [], total: 0, success: false };
+    const page = params.current ?? 1;
+    const size = params.pageSize ?? DEFAULT_PAGE_SIZE;
+    const query = new URLSearchParams({ page: String(page), size: String(size) });
+    for (const key of extraKeys) {
+      const value = params[key];
+      if (value !== undefined && value !== null && value !== '') {
+        query.set(key, String(value));
+      }
+    }
     try {
-      const [ext, slot, llm, agent, skill, member, run] = await Promise.all([
-        apiRequest<ExtensionView[]>('/api/v1/extensions', activeToken),
-        apiRequest<SlotView[]>('/api/v1/slots', activeToken),
-        apiRequest<LlmProfileView[]>('/api/v1/llm-profiles', activeToken),
-        apiRequest<AgentProfileView[]>('/api/v1/agent-profiles', activeToken),
-        apiRequest<SkillView[]>('/api/v1/skills', activeToken),
-        apiRequest<MemberView[]>('/api/v1/members', activeToken),
-        apiRequest<RunAdminView[]>('/api/v1/admin/runs', activeToken),
-      ]);
-      setExtensions(ext);
-      setSlots(slot);
-      setLlmProfiles(llm);
-      setAgents(agent);
-      setSkills(skill);
-      setMembers(member);
-      setRuns(run);
+      setError('');
+      const result = await apiRequest<PageResult<T>>(`${path}?${query.toString()}`, token);
+      return { data: result.items, total: result.total, success: true };
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
+      return { data: [], total: 0, success: false };
+    }
+  }
+
+  async function fetchClientPage<T>(
+    path: string,
+    params: { current?: number; pageSize?: number },
+  ): Promise<PagedData<T>> {
+    if (!token) return { data: [], total: 0, success: false };
+    const page = params.current ?? 1;
+    const size = params.pageSize ?? DEFAULT_PAGE_SIZE;
+    try {
+      setError('');
+      const all = await apiRequest<T[]>(path, token);
+      const start = (page - 1) * size;
+      return { data: all.slice(start, start + size), total: all.length, success: true };
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '加载失败');
+      return { data: [], total: 0, success: false };
     }
   }
 
@@ -200,7 +273,7 @@ export default function App() {
       storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
-      await refreshAll(result.accessToken);
+      reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : '登录失败');
     } finally {
@@ -215,7 +288,8 @@ export default function App() {
         method: 'PATCH',
         body: JSON.stringify({ enabled: !ext.enabled }),
       });
-      await refreshAll();
+      message.success(ext.enabled ? '扩展已停用' : '扩展已启用');
+      reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '操作失败');
     }
@@ -228,7 +302,7 @@ export default function App() {
       form.append('file', file);
       await uploadForm<unknown>('/api/v1/extensions/install', token, form);
       message.success('插件已安装');
-      await refreshAll();
+      reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '安装失败');
     }
@@ -237,11 +311,12 @@ export default function App() {
   async function bindSlot(slot: SlotView, extensionId: string) {
     if (!token) return;
     try {
-      const updated = await apiRequest<SlotView[]>(`/api/v1/slots/${slot.slot}/binding`, token, {
+      await apiRequest<SlotView[]>(`/api/v1/slots/${slot.slot}/binding`, token, {
         method: 'PUT',
         body: JSON.stringify({ extensionId }),
       });
-      setSlots(updated);
+      message.success('槽位绑定已更新');
+      reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '绑定失败');
     }
@@ -253,14 +328,15 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify({ ...values, apiKey: values.apiKey ?? '' }),
     });
-    await refreshAll();
+    reload();
   }
 
   async function deleteLlm(id: number) {
     if (!token) return;
     try {
       await apiRequest(`/api/v1/llm-profiles/${id}`, token, { method: 'DELETE' });
-      await refreshAll();
+      message.success('模型配置已删除');
+      reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '删除失败');
     }
@@ -272,14 +348,15 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify(values),
     });
-    await refreshAll();
+    reload();
   }
 
   async function deleteAgent(id: number) {
     if (!token) return;
     try {
       await apiRequest(`/api/v1/agent-profiles/${id}`, token, { method: 'DELETE' });
-      await refreshAll();
+      message.success('助手已删除');
+      reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '删除失败');
     }
@@ -291,14 +368,15 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify(values),
     });
-    await refreshAll();
+    reload();
   }
 
   async function deleteMember(id: number) {
     if (!token) return;
     try {
       await apiRequest(`/api/v1/members/${id}`, token, { method: 'DELETE' });
-      await refreshAll();
+      message.success('成员已移除');
+      reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '删除失败');
     }
@@ -516,7 +594,7 @@ export default function App() {
       dataIndex: 'completionTokens',
       render: (_, record) => record.completionTokens ?? '—',
     },
-    { title: '开始时间', dataIndex: 'startedAt', render: (_, record) => record.startedAt ?? '—' },
+    { title: '开始时间', dataIndex: 'startedAt', render: (_, record) => formatTime(record.startedAt) },
     {
       title: '错误',
       dataIndex: 'errorMessage',
@@ -525,6 +603,85 @@ export default function App() {
           {record.errorMessage ?? ''}
         </Typography.Text>
       ),
+    },
+  ];
+
+  const logColumns: ProColumns<AuditLogView>[] = [
+    {
+      title: '时间',
+      dataIndex: 'createdAt',
+      width: 180,
+      render: (_, record) => <Typography.Text style={{ fontSize: 12 }}>{formatTime(record.createdAt)}</Typography.Text>,
+    },
+    {
+      title: '操作人',
+      dataIndex: 'actorUsername',
+      width: 150,
+      render: (_, record) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text>{record.actorDisplayName || record.actorUsername || '—'}</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {record.actorUsername ?? `#${record.actorId ?? '-'}`} · {record.actorRole ?? '—'}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: '操作',
+      dataIndex: 'description',
+      render: (_, record) => (
+        <Space direction="vertical" size={2}>
+          <Typography.Text>{record.description}</Typography.Text>
+          <Tag style={{ width: 'fit-content' }}>{record.action}</Tag>
+        </Space>
+      ),
+    },
+    {
+      title: '目标',
+      dataIndex: 'targetType',
+      width: 150,
+      render: (_, record) =>
+        record.targetType ? (
+          <Typography.Text code>
+            {record.targetType}
+            {record.targetId ? ` #${record.targetId}` : ''}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      title: '请求',
+      dataIndex: 'path',
+      render: (_, record) => (
+        <Typography.Text code style={{ fontSize: 12 }}>
+          {record.httpMethod} {record.path}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: '结果',
+      dataIndex: 'success',
+      width: 110,
+      render: (_, record) => (
+        <Tag color={record.success ? 'green' : 'red'}>
+          {record.success ? '成功' : '失败'}
+          {record.statusCode ? ` ${record.statusCode}` : ''}
+        </Tag>
+      ),
+    },
+    { title: 'IP', dataIndex: 'ip', width: 130, render: (_, record) => record.ip ?? '—' },
+    {
+      title: '错误信息',
+      dataIndex: 'errorMessage',
+      render: (_, record) =>
+        record.errorMessage ? (
+          <Typography.Text type="danger" ellipsis={{ tooltip: true }} style={{ maxWidth: 220 }}>
+            {record.errorMessage}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
     },
   ];
 
@@ -548,6 +705,7 @@ export default function App() {
           onClick={(event) => {
             event.preventDefault();
             if (item.path) {
+              setError('');
               setTab(item.path.replace('/', '') as Tab);
             }
           }}
@@ -556,7 +714,7 @@ export default function App() {
         </a>
       )}
       actionsRender={() => [
-        <Button key="refresh" icon={<ReloadOutlined />} onClick={() => void refreshAll()}>
+        <Button key="refresh" icon={<ReloadOutlined />} onClick={reload}>
           刷新
         </Button>,
         <Button key="logout" icon={<LogoutOutlined />} onClick={logout}>
@@ -571,14 +729,14 @@ export default function App() {
         {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
         {tab === 'extensions' && (
-          <ProTable<ExtensionView>
+          <PagedTable<ExtensionView>
             rowKey="id"
             headerTitle="扩展插件"
             columns={extensionColumns}
-            dataSource={extensions}
             search={false}
             options={false}
-            pagination={false}
+            params={reloadParams}
+            request={(params) => fetchPage<ExtensionView>('/api/v1/extensions', params)}
             toolBarRender={() => [
               <Upload
                 key="install"
@@ -598,14 +756,14 @@ export default function App() {
         )}
 
         {tab === 'slots' && (
-          <ProTable<SlotView>
+          <PagedTable<SlotView>
             rowKey="slot"
             headerTitle="槽位绑定"
             columns={slotColumns}
-            dataSource={slots}
             search={false}
             options={false}
-            pagination={false}
+            params={reloadParams}
+            request={(params) => fetchClientPage<SlotView>('/api/v1/slots', params)}
           />
         )}
 
@@ -643,14 +801,14 @@ export default function App() {
                 <ProFormSwitch name="isDefault" label="设为默认" />
               </ModalForm>
             </Flex>
-            <ProTable<LlmProfileView>
+            <PagedTable<LlmProfileView>
               rowKey="id"
               headerTitle="模型配置"
               columns={llmColumns}
-              dataSource={llmProfiles}
               search={false}
               options={false}
-              pagination={false}
+              params={reloadParams}
+              request={(params) => fetchPage<LlmProfileView>('/api/v1/llm-profiles', params)}
             />
           </>
         )}
@@ -682,27 +840,27 @@ export default function App() {
                 <ProFormSwitch name="isDefault" label="设为默认" />
               </ModalForm>
             </Flex>
-            <ProTable<AgentProfileView>
+            <PagedTable<AgentProfileView>
               rowKey="id"
               headerTitle="助手配置"
               columns={agentColumns}
-              dataSource={agents}
               search={false}
               options={false}
-              pagination={false}
+              params={reloadParams}
+              request={(params) => fetchPage<AgentProfileView>('/api/v1/agent-profiles', params)}
             />
           </>
         )}
 
         {tab === 'skills' && (
-          <ProTable<SkillView>
+          <PagedTable<SkillView>
             rowKey="key"
             headerTitle="技能列表"
             columns={skillColumns}
-            dataSource={skills}
             search={false}
             options={false}
-            pagination={false}
+            params={reloadParams}
+            request={(params) => fetchClientPage<SkillView>('/api/v1/skills', params)}
           />
         )}
 
@@ -748,28 +906,78 @@ export default function App() {
                 />
               </ModalForm>
             </Flex>
-            <ProTable<MemberView>
+            <PagedTable<MemberView>
               rowKey="id"
               headerTitle="成员管理"
               columns={memberColumns}
-              dataSource={members}
               search={false}
               options={false}
-              pagination={false}
+              params={reloadParams}
+              request={(params) => fetchPage<MemberView>('/api/v1/members', params)}
             />
           </>
         )}
 
         {tab === 'runs' && (
-          <ProTable<RunAdminView>
+          <PagedTable<RunAdminView>
             rowKey="id"
             headerTitle="运行记录"
             columns={runColumns}
-            dataSource={runs}
             search={false}
             options={false}
-            pagination={false}
+            params={reloadParams}
+            request={(params) => fetchPage<RunAdminView>('/api/v1/admin/runs', params)}
           />
+        )}
+
+        {tab === 'logs' && (
+          <Flex vertical gap={12}>
+            <Flex gap={8} wrap align="center">
+              <Input.Search
+                allowClear
+                placeholder="搜索操作人 / 描述 / 路径 / 目标"
+                style={{ width: 300 }}
+                onSearch={(value) =>
+                  setLogFilters((prev) => ({ ...prev, keyword: value.trim() || undefined }))
+                }
+              />
+              <Select
+                allowClear
+                placeholder="操作类型"
+                style={{ width: 190 }}
+                value={logFilters.action}
+                onChange={(value: string | undefined) =>
+                  setLogFilters((prev) => ({ ...prev, action: value || undefined }))
+                }
+                options={AUDIT_ACTION_OPTIONS}
+              />
+              <Select
+                allowClear
+                placeholder="执行结果"
+                style={{ width: 130 }}
+                value={logFilters.success}
+                onChange={(value: string | undefined) =>
+                  setLogFilters((prev) => ({ ...prev, success: value || undefined }))
+                }
+                options={[
+                  { value: 'true', label: '成功' },
+                  { value: 'false', label: '失败' },
+                ]}
+              />
+              <Button onClick={() => setLogFilters({})}>重置筛选</Button>
+            </Flex>
+            <PagedTable<AuditLogView>
+              rowKey="id"
+              headerTitle="管理员操作日志"
+              columns={logColumns}
+              search={false}
+              options={false}
+              params={logParams}
+              request={(params) =>
+                fetchPage<AuditLogView>('/api/v1/admin/audit-logs', params, ['keyword', 'action', 'success'])
+              }
+            />
+          </Flex>
         )}
       </PageContainer>
     </ProLayout>

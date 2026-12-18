@@ -29,6 +29,7 @@ public class SlotAdminController {
         return slotAdminApi.list();
     }
 
+    @AuditAction(action = "slot.bind", description = "切换槽位绑定", targetType = "slot")
     @PutMapping("/{slot}/binding")
     public List<SlotView> bind(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable String slot,

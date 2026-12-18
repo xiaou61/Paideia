@@ -29,6 +29,7 @@ public class RunController {
         this.chatApi = chatApi;
     }
 
+    @AuditAction(action = "run.confirm", description = "确认工具执行", targetType = "run")
     @PostMapping("/{runId}/confirm")
     public org.springframework.http.ResponseEntity<Void> confirm(
             @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
@@ -46,6 +47,7 @@ public class RunController {
         return chatApi.getRun(user.workspaceId(), user.userId(), runId);
     }
 
+    @AuditAction(action = "run.cancel", description = "取消 Agent 运行", targetType = "run")
     @PostMapping("/{runId}/cancel")
     public RunView cancel(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable long runId) {

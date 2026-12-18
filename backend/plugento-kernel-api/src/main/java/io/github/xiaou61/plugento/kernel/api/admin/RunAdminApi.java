@@ -1,7 +1,8 @@
 package io.github.xiaou61.plugento.kernel.api.admin;
 
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import java.time.Instant;
-import java.util.List;
 
 public interface RunAdminApi {
 
@@ -9,5 +10,5 @@ public interface RunAdminApi {
             Integer completionTokens, String errorCode, String errorMessage,
             Instant startedAt, Instant finishedAt) {}
 
-    List<RunAdminView> list(long workspaceId, String status, Long sessionId);
+    PageResult<RunAdminView> list(long workspaceId, String status, Long sessionId, PageQuery query);
 }

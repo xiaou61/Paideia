@@ -1,6 +1,7 @@
 package io.github.xiaou61.plugento.account.api;
 
-import java.util.List;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 
 /** 账号与认证端口（Web 层只依赖这个接口）。 */
 public interface AccountApi {
@@ -15,7 +16,7 @@ public interface AccountApi {
 
     AuthenticatedUser authenticate(String accessToken);
 
-    List<UserView> listMembers(long workspaceId);
+    PageResult<UserView> listMembers(long workspaceId, PageQuery query);
 
     UserView createMember(long workspaceId, String username, String password, String displayName, String role);
 

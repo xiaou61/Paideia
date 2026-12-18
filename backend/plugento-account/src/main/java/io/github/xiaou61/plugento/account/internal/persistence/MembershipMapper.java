@@ -18,12 +18,16 @@ public interface MembershipMapper {
             """)
     Optional<MembershipRow> findFirstByUser(@Param("userId") long userId);
 
+    @Select("SELECT COUNT(*) FROM memberships WHERE workspace_id = #{workspaceId}")
+    long countMembers(@Param("workspaceId") long workspaceId);
+
     @Select("""
             SELECT m.user_id AS userId, u.username AS username, u.display_name AS displayName, m.role AS role
             FROM memberships m JOIN users u ON u.id = m.user_id
-            WHERE m.workspace_id = #{workspaceId} ORDER BY m.id ASC
+            WHERE m.workspace_id = #{workspaceId} ORDER BY m.id ASC LIMIT #{limit} OFFSET #{offset}
             """)
-    List<MemberRow> listMembers(@Param("workspaceId") long workspaceId);
+    List<MemberRow> listMembers(@Param("workspaceId") long workspaceId,
+            @Param("limit") int limit, @Param("offset") long offset);
 
     @Insert("""
             INSERT INTO memberships (workspace_id, user_id, role, created_at)

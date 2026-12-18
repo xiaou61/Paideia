@@ -3,6 +3,8 @@ package io.github.xiaou61.plugento.kernel.application;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionAdminApi;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionView;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
 import io.github.xiaou61.plugento.kernel.api.extension.TrustLevel;
@@ -37,7 +39,7 @@ public class ExtensionAdminService implements ExtensionAdminApi {
 
     @Override
     @Transactional
-    public List<ExtensionView> list(long workspaceId) {
+    public PageResult<ExtensionView> list(long workspaceId, PageQuery query) {
         Map<String, ExtensionInstallationRow> rows = sync(workspaceId);
         List<ExtensionView> out = new ArrayList<>();
         for (ExtensionManifest manifest : extensionManager.list()) {
@@ -48,7 +50,7 @@ public class ExtensionAdminService implements ExtensionAdminApi {
             out.add(toView(manifest, row));
         }
         out.sort(java.util.Comparator.comparing(ExtensionView::id));
-        return out;
+        return PageResult.slice(out, query);
     }
 
     @Override

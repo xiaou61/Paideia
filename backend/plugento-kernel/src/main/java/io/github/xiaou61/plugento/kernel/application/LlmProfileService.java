@@ -2,6 +2,8 @@ package io.github.xiaou61.plugento.kernel.application;
 
 import io.github.xiaou61.plugento.kernel.api.admin.LlmProfileApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileRow;
 import io.github.xiaou61.plugento.kernel.security.SecretBox;
@@ -22,8 +24,11 @@ public class LlmProfileService implements LlmProfileApi {
     }
 
     @Override
-    public List<LlmProfileView> list(long workspaceId) {
-        return mapper.listByWorkspace(workspaceId).stream().map(this::toView).toList();
+    public PageResult<LlmProfileView> list(long workspaceId, PageQuery query) {
+        long total = mapper.countByWorkspace(workspaceId);
+        List<LlmProfileView> items = mapper.listPageByWorkspace(workspaceId, query.size(), query.offset())
+                .stream().map(this::toView).toList();
+        return PageResult.of(items, total, query);
     }
 
     @Override

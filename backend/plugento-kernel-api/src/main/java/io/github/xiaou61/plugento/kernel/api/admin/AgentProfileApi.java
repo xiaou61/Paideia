@@ -1,6 +1,7 @@
 package io.github.xiaou61.plugento.kernel.api.admin;
 
-import java.util.List;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 
 public interface AgentProfileApi {
 
@@ -10,7 +11,7 @@ public interface AgentProfileApi {
     record AgentProfileInput(String name, String description, String systemPrompt,
             Long modelProfileId, Boolean isDefault, Boolean enabled) {}
 
-    List<AgentProfileView> list(long workspaceId);
+    PageResult<AgentProfileView> list(long workspaceId, PageQuery query);
 
     AgentProfileView create(long workspaceId, AgentProfileInput input);
 

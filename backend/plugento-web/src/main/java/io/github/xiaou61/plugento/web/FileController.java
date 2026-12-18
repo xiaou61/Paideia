@@ -29,6 +29,7 @@ public class FileController {
         this.fileApi = fileApi;
     }
 
+    @AuditAction(action = "file.upload", description = "上传文件", targetType = "file")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public FileView upload(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @RequestParam("file") MultipartFile file) throws IOException {

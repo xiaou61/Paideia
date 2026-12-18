@@ -63,8 +63,18 @@ class AdminApiIntegrationTest {
         // 1. 扩展列表 & 启停
         HttpResponse<String> exts = send("GET", "/api/v1/extensions", null, adminToken);
         assertThat(exts.statusCode()).isEqualTo(200);
-        JsonNode extList = JSON.readTree(exts.body());
-        assertThat(extList.toString()).contains("excel").contains("builtin-harness-default");
+        JsonNode extPage = JSON.readTree(exts.body());
+        assertThat(extPage.path("page").asInt()).isEqualTo(1);
+        assertThat(extPage.path("size").asInt()).isEqualTo(10);
+        assertThat(extPage.path("total").asLong()).isGreaterThanOrEqualTo(6);
+        assertThat(extPage.path("items").toString()).contains("excel").contains("builtin-harness-default");
+
+        // 统一分页：page / size 生效
+        HttpResponse<String> pagedExts = send("GET", "/api/v1/extensions?page=1&size=2", null, adminToken);
+        JsonNode pagedExtPage = JSON.readTree(pagedExts.body());
+        assertThat(pagedExtPage.path("items").size()).isEqualTo(2);
+        assertThat(pagedExtPage.path("size").asInt()).isEqualTo(2);
+        assertThat(pagedExtPage.path("total").asLong()).isGreaterThanOrEqualTo(6);
 
         try {
             HttpResponse<String> disabled = send("PATCH", "/api/v1/extensions/excel",
@@ -85,7 +95,7 @@ class AdminApiIntegrationTest {
         HttpResponse<String> installed = uploadZip(buildTestPluginZip(), "test-zip-plugin.zip", adminToken);
         assertThat(installed.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(installed.body()).get("id").asText()).isEqualTo("test-zip-plugin");
-        HttpResponse<String> afterInstall = send("GET", "/api/v1/extensions", null, adminToken);
+        HttpResponse<String> afterInstall = send("GET", "/api/v1/extensions?page=1&size=50", null, adminToken);
         assertThat(afterInstall.body()).contains("test-zip-plugin");
 
         // 2. 槽位列表与切换绑定
@@ -116,8 +126,10 @@ class AdminApiIntegrationTest {
                     Map.of("name", "测试助手-改"), adminToken);
             assertThat(patchedProfile.statusCode()).isEqualTo(200);
             assertThat(JSON.readTree(patchedProfile.body()).get("name").asText()).isEqualTo("测试助手-改");
-            HttpResponse<String> profiles = send("GET", "/api/v1/agent-profiles", null, adminToken);
-            assertThat(JSON.readTree(profiles.body()).toString()).contains("测试助手-改");
+            HttpResponse<String> profiles = send("GET", "/api/v1/agent-profiles?page=1&size=50", null, adminToken);
+            JsonNode profilePage = JSON.readTree(profiles.body());
+            assertThat(profilePage.path("total").asLong()).isGreaterThanOrEqualTo(1);
+            assertThat(profilePage.path("items").toString()).contains("测试助手-改");
         } finally {
             HttpResponse<String> deleted = send("DELETE", "/api/v1/agent-profiles/" + profileId, null, adminToken);
             assertThat(deleted.statusCode()).isEqualTo(204);
@@ -164,17 +176,39 @@ class AdminApiIntegrationTest {
             String memberToken = login(memberName, "member-pass-123");
             HttpResponse<String> forbidden = send("GET", "/api/v1/extensions", null, memberToken);
             assertThat(forbidden.statusCode()).isEqualTo(403);
-            HttpResponse<String> members = send("GET", "/api/v1/members", null, adminToken);
-            assertThat(members.body()).contains(memberName);
+            HttpResponse<String> members = send("GET", "/api/v1/members?page=1&size=50", null, adminToken);
+            JsonNode memberPage = JSON.readTree(members.body());
+            assertThat(memberPage.path("total").asLong()).isGreaterThanOrEqualTo(2);
+            assertThat(memberPage.path("items").toString()).contains(memberName);
+            HttpResponse<String> forbiddenLogs = send("GET", "/api/v1/admin/audit-logs", null, memberToken);
+            assertThat(forbiddenLogs.statusCode()).isEqualTo(403);
         } finally {
             HttpResponse<String> deleted = send("DELETE", "/api/v1/members/" + memberId, null, adminToken);
             assertThat(deleted.statusCode()).isEqualTo(204);
         }
 
-        // 6. 运行记录
-        HttpResponse<String> runs = send("GET", "/api/v1/admin/runs", null, adminToken);
+        // 6. 运行记录（统一分页响应）
+        HttpResponse<String> runs = send("GET", "/api/v1/admin/runs?page=1&size=10", null, adminToken);
         assertThat(runs.statusCode()).isEqualTo(200);
-        assertThat(JSON.readTree(runs.body()).isArray()).isTrue();
+        JsonNode runPage = JSON.readTree(runs.body());
+        assertThat(runPage.path("items").isArray()).isTrue();
+        assertThat(runPage.path("page").asInt()).isEqualTo(1);
+
+        // 7. 操作日志：登录与所有写操作被统一记录，支持分页与筛选
+        HttpResponse<String> logs = send("GET", "/api/v1/admin/audit-logs?page=1&size=20", null, adminToken);
+        assertThat(logs.statusCode()).isEqualTo(200);
+        JsonNode logPage = JSON.readTree(logs.body());
+        assertThat(logPage.path("items").isArray()).isTrue();
+        assertThat(logPage.path("total").asLong()).isGreaterThan(0);
+        String logItems = logPage.path("items").toString();
+        assertThat(logItems).contains("auth.login").contains("extension.update").contains("admin");
+        HttpResponse<String> filteredLogs = send(
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=extension.update", null, adminToken);
+        JsonNode filteredPage = JSON.readTree(filteredLogs.body());
+        assertThat(filteredPage.path("items").size()).isGreaterThan(0);
+        assertThat(filteredPage.path("items").toString()).contains("extension.update");
+        HttpResponse<String> onePerPage = send("GET", "/api/v1/admin/audit-logs?page=1&size=1", null, adminToken);
+        assertThat(JSON.readTree(onePerPage.body()).path("items").size()).isEqualTo(1);
     }
 
     private byte[] buildTestPluginZip() throws Exception {

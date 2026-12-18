@@ -415,7 +415,7 @@ sequenceDiagram
 
 ---
 
-## 8. 数据模型（19 张表，MySQL 8）
+## 8. 数据模型（20 张表，MySQL 8）
 
 **账号与工作区**
 
@@ -464,6 +464,12 @@ sequenceDiagram
 | `messages` | id, session_id, role(USER/ASSISTANT), content, run_id, created_at | 只存对话文本，工具细节在 `run_steps` |
 | `runs` | id, session_id, agent_profile_id, harness_extension_id, status, skill_key, error_code, error_message, prompt_tokens, completion_tokens, started_at, finished_at | status: PENDING / RUNNING / WAITING_CONFIRMATION / COMPLETED / FAILED / CANCELLED |
 | `run_steps` | id, run_id, seq, type(LLM_CALL/TOOL_CALL/CONFIRMATION), extension_id, tool_name, request_json, response_json, status, error_message, started_at, finished_at | UI 工具调用卡与排障都读它 |
+
+**审计与操作日志**
+
+| 表 | 关键列 | 说明 |
+| --- | --- | --- |
+| `audit_logs` | id, workspace_id, actor_id, actor_username, actor_display_name, actor_role, action, description, http_method, path, target_type, target_id, status_code, success, error_message, ip, user_agent, created_at | 统一记录登录与全部写操作，管理端操作日志页分页查询 |
 
 **事件（预留）**
 
@@ -554,7 +560,7 @@ frontend/
 本文档描述的全部内容都属于 **`0.0.1-rc.1`**，不再拆成 rc.2 / rc.3 / rc.4：
 
 - 微内核 + 全部槽位契约 + 内置默认扩展（Harness、MCP Host、OpenAI 兼容模型、本地文件存储、Web 渠道）
-- 11 个后端模块、19 张表、pnpm workspace 前端（`apps/web`、`apps/admin`、`packages/ui / core / plugin-ui`）
+- 11 个后端模块、20 张表、pnpm workspace 前端（`apps/web`、`apps/admin`、`packages/ui / core / plugin-ui`）
 - 扩展生命周期与槽位绑定、助手（AgentProfile）、技能、模型 Profile、运行记录与管理端
 - 参考插件 `plugins/excel`（4 个工具 + 对账技能）+ 扩展 SDK / 模板 / 文档
 - **POC 验收**：上传两张 Excel → 说一句话 → 拿到差异表；全程可见工具调用与确认

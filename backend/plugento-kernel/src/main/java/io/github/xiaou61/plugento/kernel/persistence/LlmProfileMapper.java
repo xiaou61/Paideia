@@ -37,12 +37,17 @@ public interface LlmProfileMapper {
             """)
     Optional<LlmProfileRow> findDefaultByWorkspace(@Param("workspaceId") long workspaceId);
 
+    @Select("SELECT COUNT(*) FROM llm_profiles WHERE workspace_id = #{workspaceId}")
+    long countByWorkspace(@Param("workspaceId") long workspaceId);
+
     @Select("""
             SELECT id, workspace_id, name, provider_kind, base_url, model, api_key_enc,
                    extra_json, is_default, enabled, created_at, updated_at
-            FROM llm_profiles WHERE workspace_id = #{workspaceId} ORDER BY is_default DESC, id ASC
+            FROM llm_profiles WHERE workspace_id = #{workspaceId}
+            ORDER BY is_default DESC, id ASC LIMIT #{limit} OFFSET #{offset}
             """)
-    List<LlmProfileRow> listByWorkspace(@Param("workspaceId") long workspaceId);
+    List<LlmProfileRow> listPageByWorkspace(@Param("workspaceId") long workspaceId,
+            @Param("limit") int limit, @Param("offset") long offset);
 
     @Insert("""
             INSERT INTO llm_profiles (workspace_id, name, provider_kind, base_url, model, api_key_enc,

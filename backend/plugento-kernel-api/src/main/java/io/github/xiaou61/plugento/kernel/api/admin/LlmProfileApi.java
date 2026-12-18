@@ -1,6 +1,7 @@
 package io.github.xiaou61.plugento.kernel.api.admin;
 
-import java.util.List;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 
 public interface LlmProfileApi {
 
@@ -10,7 +11,7 @@ public interface LlmProfileApi {
     record LlmProfileInput(String name, String providerKind, String baseUrl, String model,
             String apiKey, Boolean isDefault, Boolean enabled) {}
 
-    List<LlmProfileView> list(long workspaceId);
+    PageResult<LlmProfileView> list(long workspaceId, PageQuery query);
 
     LlmProfileView create(long workspaceId, LlmProfileInput input);
 

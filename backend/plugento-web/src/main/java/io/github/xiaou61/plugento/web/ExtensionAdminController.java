@@ -4,8 +4,9 @@ import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionAdminApi;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionInstallApi;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionView;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import java.io.IOException;
-import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -34,10 +35,13 @@ public class ExtensionAdminController {
     }
 
     @GetMapping
-    public List<ExtensionView> list(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user) {
-        return extensionAdminApi.list(user.workspaceId());
+    public PageResult<ExtensionView> list(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return extensionAdminApi.list(user.workspaceId(), new PageQuery(page, size));
     }
 
+    @AuditAction(action = "extension.update", description = "修改扩展启停状态", targetType = "extension")
     @PatchMapping("/{extensionId}")
     public ExtensionView update(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable String extensionId,
@@ -48,6 +52,7 @@ public class ExtensionAdminController {
         return extensionAdminApi.setEnabled(user.workspaceId(), extensionId, request.enabled());
     }
 
+    @AuditAction(action = "extension.install", description = "安装扩展插件", targetType = "extension")
     @PostMapping(value = "/install", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ExtensionView install(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @RequestParam("file") MultipartFile file) throws IOException {

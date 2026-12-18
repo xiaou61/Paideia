@@ -35,3 +35,4 @@ export {
 } from '@ant-design/pro-components';
 export type { ActionType, ProColumns, ProLayoutProps } from '@ant-design/pro-components';
 export { PlugentoProvider, plugentoTheme } from './theme';
+export { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, PagedTable } from './PagedTable';

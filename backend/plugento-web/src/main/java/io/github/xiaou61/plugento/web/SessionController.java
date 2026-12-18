@@ -30,6 +30,7 @@ public class SessionController {
         this.chatApi = chatApi;
     }
 
+    @AuditAction(action = "session.create", description = "新建会话", targetType = "session")
     @PostMapping
     public SessionView create(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @RequestBody(required = false) CreateSessionRequest request) {
@@ -48,6 +49,7 @@ public class SessionController {
         return chatApi.getSession(user.workspaceId(), user.userId(), sessionId);
     }
 
+    @AuditAction(action = "session.delete", description = "删除会话", targetType = "session")
     @DeleteMapping("/{sessionId}")
     public ResponseEntity<Void> delete(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable long sessionId) {
@@ -55,6 +57,7 @@ public class SessionController {
         return ResponseEntity.noContent().build();
     }
 
+    @AuditAction(action = "run.start", description = "发起 Agent 运行", targetType = "run")
     @PostMapping("/{sessionId}/runs")
     public RunView startRun(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable long sessionId,

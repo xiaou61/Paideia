@@ -12,6 +12,8 @@ import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenMappe
 import io.github.xiaou61.plugento.account.internal.persistence.RefreshTokenRow;
 import io.github.xiaou61.plugento.account.internal.persistence.UserMapper;
 import io.github.xiaou61.plugento.account.internal.persistence.UserRow;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.common.util.Digests;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -126,10 +128,12 @@ public class LocalAccountService implements AccountApi {
     }
 
     @Override
-    public List<UserView> listMembers(long workspaceId) {
-        return membershipMapper.listMembers(workspaceId).stream()
+    public PageResult<UserView> listMembers(long workspaceId, PageQuery query) {
+        long total = membershipMapper.countMembers(workspaceId);
+        List<UserView> items = membershipMapper.listMembers(workspaceId, query.size(), query.offset()).stream()
                 .map(row -> new UserView(row.userId, row.username, row.displayName, row.role, workspaceId))
                 .toList();
+        return PageResult.of(items, total, query);
     }
 
     @Override

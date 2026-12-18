@@ -2,7 +2,8 @@ package io.github.xiaou61.plugento.web;
 
 import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.kernel.api.admin.LlmProfileApi;
-import java.util.List;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -25,11 +27,14 @@ public class LlmProfileController {
     }
 
     @GetMapping
-    public List<LlmProfileApi.LlmProfileView> list(
-            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user) {
-        return llmProfileApi.list(user.workspaceId());
+    public PageResult<LlmProfileApi.LlmProfileView> list(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return llmProfileApi.list(user.workspaceId(), new PageQuery(page, size));
     }
 
+    @AuditAction(action = "llm.create", description = "新增模型配置", targetType = "llm_profile")
     @PostMapping
     public LlmProfileApi.LlmProfileView create(
             @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
@@ -37,6 +42,7 @@ public class LlmProfileController {
         return llmProfileApi.create(user.workspaceId(), input);
     }
 
+    @AuditAction(action = "llm.update", description = "修改模型配置", targetType = "llm_profile")
     @PatchMapping("/{id}")
     public LlmProfileApi.LlmProfileView update(
             @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
@@ -45,6 +51,7 @@ public class LlmProfileController {
         return llmProfileApi.update(user.workspaceId(), id, input);
     }
 
+    @AuditAction(action = "llm.delete", description = "删除模型配置", targetType = "llm_profile")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable long id) {

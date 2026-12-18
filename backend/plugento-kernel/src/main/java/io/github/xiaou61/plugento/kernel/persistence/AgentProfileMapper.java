@@ -14,13 +14,17 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface AgentProfileMapper {
 
+    @Select("SELECT COUNT(*) FROM agent_profiles WHERE workspace_id = #{workspaceId}")
+    long countByWorkspace(@Param("workspaceId") long workspaceId);
+
     @Select("""
             SELECT id, workspace_id, name, description, system_prompt, model_profile_id,
                    is_default, enabled, created_at, updated_at
             FROM agent_profiles WHERE workspace_id = #{workspaceId}
-            ORDER BY is_default DESC, id ASC
+            ORDER BY is_default DESC, id ASC LIMIT #{limit} OFFSET #{offset}
             """)
-    List<AgentProfileRow> listByWorkspace(@Param("workspaceId") long workspaceId);
+    List<AgentProfileRow> listPageByWorkspace(@Param("workspaceId") long workspaceId,
+            @Param("limit") int limit, @Param("offset") long offset);
 
     @Select("""
             SELECT id, workspace_id, name, description, system_prompt, model_profile_id,
