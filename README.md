@@ -21,6 +21,11 @@ frontend/                 pnpm workspace：apps/web（工作台）、apps/admin�
                           packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝企业主题组件库）
 plugins/                  工具插件：excel（对账）、text-tools（示例）、_template（模板）
 sdk/plugin-sdk-python/    Python 插件 SDK
+sdk/plugin-sdk-ts/        TypeScript / JavaScript 插件 SDK（MCP stdio）
+sdk/plugin-sdk-java/      零依赖 Java 插件 SDK（MCP stdio）
+sdk/channel-sdk/          渠道 SDK（Webhook 签名 / 消息结构）
+sdk/ui-sdk/               插件 UI 协议（plugin-ui/v1）说明
+sdk/harness-acp/          ACP Harness 适配说明
 docs/                     插件开发指南等产品文档
 .agent/notes/             架构与规划笔记（含 SVG 图）
 scripts/                  本地测试辅助脚本
@@ -32,6 +37,13 @@ scripts/                  本地测试辅助脚本
 - 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；白蓝主题 token、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
 - 管理端所有列表统一使用 `PagedTable`（默认 10 条/页，可切换 10/20/50，显示总数与快速跳转）；后端统一返回 `PageResult<T>`（`items / total / page / size`）。
 - 登录与所有写操作通过 `@AuditAction` + `AuditLogInterceptor` 统一记录到 `audit_logs`，管理端「操作日志」页支持分页以及按操作人、动作、执行结果筛选。
+
+## 已实现能力（0.0.1-rc.1）
+
+- **14 个槽位全部有契约与默认实现**：HARNESS、MCP_HOST、TOOL_PROVIDER、MODEL_PROVIDER、FILE_STORAGE、CONTEXT、CHANNEL、TRIGGER、EXECUTOR、POLICY、IDENTITY、EXTENSION_SOURCE、TELEMETRY、UI。
+- **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显）、插件 stderr 环形日志与健康查询。
+- **管理端**：统一分页、操作日志、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情（Steps 时间线）。
+- **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
 
 ## 环境
 

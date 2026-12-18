@@ -29,6 +29,15 @@ public interface RunMapper {
             """)
     Optional<RunRow> findById(@Param("id") long id);
 
+    @Select("""
+            SELECT r.id, r.session_id, r.agent_profile_id, r.harness_extension_id, r.status, r.skill_key,
+                   r.error_code, r.error_message, r.prompt_tokens, r.completion_tokens,
+                   r.started_at, r.finished_at
+            FROM runs r JOIN sessions s ON s.id = r.session_id
+            WHERE r.id = #{id} AND s.workspace_id = #{workspaceId}
+            """)
+    Optional<RunRow> findByIdAndWorkspace(@Param("id") long id, @Param("workspaceId") long workspaceId);
+
     @Update("""
             UPDATE runs SET status = #{status}, error_code = #{errorCode}, error_message = #{errorMessage},
                             prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens},

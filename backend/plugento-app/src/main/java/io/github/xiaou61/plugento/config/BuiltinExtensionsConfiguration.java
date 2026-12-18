@@ -6,16 +6,27 @@ import io.github.xiaou61.plugento.builtin.harness.acp.AcpHarnessEngine;
 import io.github.xiaou61.plugento.builtin.llm.OpenAiCompatibleModelProvider;
 import io.github.xiaou61.plugento.builtin.mcp.McpToolProvider;
 import io.github.xiaou61.plugento.builtin.mcp.StdioMcpHost;
+import io.github.xiaou61.plugento.kernel.api.channel.ChannelAdapter;
+import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
+import io.github.xiaou61.plugento.kernel.api.executor.RunExecutor;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
+import io.github.xiaou61.plugento.kernel.api.extension.ExtensionSource;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
+import io.github.xiaou61.plugento.kernel.api.identity.IdentityProvider;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpHost;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpServerSpec;
 import io.github.xiaou61.plugento.kernel.api.model.ModelProvider;
+import io.github.xiaou61.plugento.kernel.api.policy.PolicyProvider;
 import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
+import io.github.xiaou61.plugento.kernel.api.telemetry.TelemetryExporter;
+import io.github.xiaou61.plugento.kernel.api.tool.ToolProvider;
+import io.github.xiaou61.plugento.kernel.api.trigger.TriggerProvider;
+import io.github.xiaou61.plugento.kernel.api.ui.UiHost;
 import io.github.xiaou61.plugento.kernel.api.storage.FileStorage;
 import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
 import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
+import io.github.xiaou61.plugento.kernel.tool.AggregateToolProvider;
 import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -62,6 +73,16 @@ public class BuiltinExtensionsConfiguration {
             OpenAiCompatibleModelProvider modelProvider,
             LocalFileStorage fileStorage,
             StdioMcpHost mcpHost,
+            AggregateToolProvider aggregateToolProvider,
+            ContextProvider contextProvider,
+            ChannelAdapter channelAdapter,
+            TriggerProvider triggerProvider,
+            RunExecutor runExecutor,
+            PolicyProvider policyProvider,
+            IdentityProvider identityProvider,
+            ExtensionSource extensionSource,
+            TelemetryExporter telemetryExporter,
+            UiHost uiHost,
             @Value("${plugento.files.artifacts-dir:data/artifacts}") String artifactsDir,
             @Value("${plugento.acp.command:}") String acpCommand) {
         return args -> {
@@ -77,10 +98,50 @@ public class BuiltinExtensionsConfiguration {
             extensionManager.register(new ExtensionManifest(
                     "plugento/v1", "builtin-mcp", "内置 MCP Host（官方 Java SDK）", "0.1.0",
                     ExtensionKind.MCP_HOST, "mcp-host/v1", "stdio 子进程托管 MCP Host"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-tool-provider-registry", "MCP 工具提供者", "0.1.0",
+                    ExtensionKind.TOOL_PLUGIN, "tools/v1", "汇总 ToolRegistry 中所有插件的工具提供者"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-context-default", "默认上下文编排", "0.1.0",
+                    ExtensionKind.CONTEXT, "context/v1", "基础系统提示词、技能提示与附件路径拼装"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-channel-web", "Web 渠道适配", "0.1.0",
+                    ExtensionKind.CHANNEL, "channel/v1", "工作台 Web / SSE 渠道投递适配"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-trigger-manual", "手工触发", "0.1.0",
+                    ExtensionKind.TRIGGER, "trigger/v1", "用户在会话中手动发起 Run"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-executor-virtual", "虚拟线程执行器", "0.1.0",
+                    ExtensionKind.EXECUTOR, "executor/v1", "每个 Run 使用独立虚拟线程执行"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-policy-trust", "可信等级确认策略", "0.1.0",
+                    ExtensionKind.POLICY, "policy/v1", "仅 builtin/verified 只读工具自动执行，其余需确认"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-identity-local", "本地身份认证", "0.1.0",
+                    ExtensionKind.IDENTITY, "identity/v1", "本地账号体系 access JWT 校验"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-source-local", "本地扩展来源", "0.1.0",
+                    ExtensionKind.EXTENSION_SOURCE, "extension-source/v1", "扫描本地 plugins 与安装目录"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-telemetry-logging", "日志遥测导出", "0.1.0",
+                    ExtensionKind.TELEMETRY, "telemetry/v1", "结构化日志 + 内存事件计数"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-ui-host", "内置插件 UI 宿主", "0.1.0",
+                    ExtensionKind.UI, "plugin-ui/v1", "iframe + postMessage 插件 UI 宿主能力"));
             slotRegistry.register(SlotType.HARNESS, "builtin-harness-default", HarnessEngine.class, harnessEngine);
             slotRegistry.register(SlotType.MODEL_PROVIDER, "builtin-llm-openai", ModelProvider.class, modelProvider);
             slotRegistry.register(SlotType.FILE_STORAGE, "builtin-files-local", FileStorage.class, fileStorage);
             slotRegistry.register(SlotType.MCP_HOST, "builtin-mcp", McpHost.class, mcpHost);
+            slotRegistry.register(SlotType.TOOL_PROVIDER, "builtin-tool-provider-registry", ToolProvider.class, aggregateToolProvider);
+            slotRegistry.register(SlotType.CONTEXT, "builtin-context-default", ContextProvider.class, contextProvider);
+            slotRegistry.register(SlotType.CHANNEL, "builtin-channel-web", ChannelAdapter.class, channelAdapter);
+            slotRegistry.register(SlotType.TRIGGER, "builtin-trigger-manual", TriggerProvider.class, triggerProvider);
+            slotRegistry.register(SlotType.EXECUTOR, "builtin-executor-virtual", RunExecutor.class, runExecutor);
+            slotRegistry.register(SlotType.POLICY, "builtin-policy-trust", PolicyProvider.class, policyProvider);
+            slotRegistry.register(SlotType.IDENTITY, "builtin-identity-local", IdentityProvider.class, identityProvider);
+            slotRegistry.register(SlotType.EXTENSION_SOURCE, "builtin-source-local", ExtensionSource.class, extensionSource);
+            slotRegistry.register(SlotType.TELEMETRY, "builtin-telemetry-logging", TelemetryExporter.class, telemetryExporter);
+            slotRegistry.register(SlotType.UI, "builtin-ui-host", UiHost.class, uiHost);
             if (acpCommand != null && !acpCommand.isBlank()) {
                 List<String> command = List.of(acpCommand.trim().split("\\s+"));
                 extensionManager.register(new ExtensionManifest(

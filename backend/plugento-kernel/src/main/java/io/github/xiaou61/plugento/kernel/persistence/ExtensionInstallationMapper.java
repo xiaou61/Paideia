@@ -40,4 +40,22 @@ public interface ExtensionInstallationMapper {
 
     @Update("UPDATE extension_installations SET enabled = #{enabled}, updated_at = #{updatedAt} WHERE id = #{id}")
     int updateEnabled(@Param("id") long id, @Param("enabled") boolean enabled, @Param("updatedAt") Instant updatedAt);
+
+    @Update("""
+            UPDATE extension_installations
+            SET version = #{version}, kind = #{kind}, trust_level = #{trustLevel},
+                runtime_state = #{runtimeState}, last_error = #{lastError}, updated_at = #{updatedAt}
+            WHERE id = #{id}
+            """)
+    int updateVersionAndState(@Param("id") long id,
+            @Param("version") String version,
+            @Param("kind") String kind,
+            @Param("trustLevel") String trustLevel,
+            @Param("runtimeState") String runtimeState,
+            @Param("lastError") String lastError,
+            @Param("updatedAt") Instant updatedAt);
+
+    @Update("UPDATE extension_installations SET runtime_state = #{runtimeState}, last_error = #{lastError}, updated_at = #{updatedAt} WHERE id = #{id}")
+    int updateState(@Param("id") long id, @Param("runtimeState") String runtimeState,
+            @Param("lastError") String lastError, @Param("updatedAt") Instant updatedAt);
 }

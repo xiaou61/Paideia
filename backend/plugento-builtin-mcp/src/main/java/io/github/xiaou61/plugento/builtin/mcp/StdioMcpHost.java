@@ -22,6 +22,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.Deque;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +35,43 @@ import org.slf4j.LoggerFactory;
 public class StdioMcpHost implements McpHost {
 
     private static final Logger log = LoggerFactory.getLogger(StdioMcpHost.class);
+    private static final int MAX_LOG_LINES = 200;
+
+    private final Map<String, Deque<String>> logs = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> connected = new ConcurrentHashMap<>();
+
+    @Override
+    public List<String> logs(String extensionId, int limit) {
+        Deque<String> deque = logs.get(extensionId);
+        if (deque == null) {
+            return List.of();
+        }
+        int max = Math.max(1, Math.min(limit, 500));
+        List<String> all;
+        synchronized (deque) {
+            all = new ArrayList<>(deque);
+        }
+        int from = Math.max(0, all.size() - max);
+        return List.copyOf(all.subList(from, all.size()));
+    }
+
+    @Override
+    public boolean isConnected(String extensionId) {
+        return Boolean.TRUE.equals(connected.get(extensionId));
+    }
+
+    private void appendLog(String extensionId, String line) {
+        if (extensionId == null || line == null) {
+            return;
+        }
+        Deque<String> deque = logs.computeIfAbsent(extensionId, ignored -> new ConcurrentLinkedDeque<>());
+        synchronized (deque) {
+            deque.addLast(java.time.Instant.now() + " " + line);
+            while (deque.size() > MAX_LOG_LINES) {
+                deque.pollFirst();
+            }
+        }
+    }
 
     @Override
     public McpSession connect(McpServerSpec spec) {
@@ -62,7 +102,10 @@ public class StdioMcpHost implements McpHost {
                     return builder;
                 }
             };
-            stdio.setStdErrorHandler(line -> log.debug("[plugin:{}] {}", spec.extensionId(), line));
+            stdio.setStdErrorHandler(line -> {
+                appendLog(spec.extensionId(), line);
+                log.debug("[plugin:{}] {}", spec.extensionId(), line);
+            });
             transport = stdio;
         }
 
@@ -79,13 +122,16 @@ public class StdioMcpHost implements McpHost {
             } catch (RuntimeException ignored) {
                 // 初始化失败后尽力关闭
             }
+            appendLog(spec.extensionId(), "[启动失败] " + Errors.message(e, 300));
+            connected.put(spec.extensionId(), false);
             throw new IllegalStateException("MCP 插件启动失败：" + spec.extensionId()
                     + "（" + Errors.message(e) + "）", e);
         }
+        connected.put(spec.extensionId(), true);
         return new SdkSession(client, spec.extensionId());
     }
 
-    private static final class SdkSession implements McpSession {
+    private final class SdkSession implements McpSession {
         private final McpSyncClient client;
         private final String extensionId;
         private volatile boolean closed;
@@ -144,6 +190,7 @@ public class StdioMcpHost implements McpHost {
         @Override
         public void close() {
             closed = true;
+            connected.put(extensionId, false);
             try {
                 client.closeGracefully();
             } catch (RuntimeException e) {

@@ -12,7 +12,9 @@ import io.github.xiaou61.plugento.kernel.api.chat.RunView;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionDetail;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionView;
 import io.github.xiaou61.plugento.kernel.api.chat.SkillView;
+import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
+import io.github.xiaou61.plugento.kernel.api.telemetry.TelemetryExporter;
 import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
@@ -36,6 +38,8 @@ import io.github.xiaou61.plugento.kernel.persistence.RunStepMapper;
 import io.github.xiaou61.plugento.kernel.persistence.RunStepRow;
 import io.github.xiaou61.plugento.kernel.persistence.SessionMapper;
 import io.github.xiaou61.plugento.kernel.persistence.SessionRow;
+import io.github.xiaou61.plugento.kernel.persistence.SkillMapper;
+import io.github.xiaou61.plugento.kernel.persistence.SkillRow;
 import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
 import io.github.xiaou61.plugento.kernel.tool.ConfirmationGate;
 import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
@@ -74,6 +78,7 @@ public class ChatService implements ChatApi {
     private final ToolGateway toolGateway;
     private final ToolRegistry toolRegistry;
     private final ExtensionManager extensionManager;
+    private final SkillMapper skillMapper;
     private final AgentProfileMapper agentProfileMapper;
     private final ConfirmationGate confirmationGate;
     private final ContextBuilder contextBuilder;
@@ -90,6 +95,7 @@ public class ChatService implements ChatApi {
             ToolGateway toolGateway,
             ToolRegistry toolRegistry,
             ExtensionManager extensionManager,
+            SkillMapper skillMapper,
             AgentProfileMapper agentProfileMapper,
             ConfirmationGate confirmationGate,
             ContextBuilder contextBuilder,
@@ -104,6 +110,7 @@ public class ChatService implements ChatApi {
         this.toolGateway = toolGateway;
         this.toolRegistry = toolRegistry;
         this.extensionManager = extensionManager;
+        this.skillMapper = skillMapper;
         this.agentProfileMapper = agentProfileMapper;
         this.confirmationGate = confirmationGate;
         this.contextBuilder = contextBuilder;
@@ -150,9 +157,18 @@ public class ChatService implements ChatApi {
 
     @Override
     public List<SkillView> listSkills(long workspaceId) {
-        return extensionManager.skills().stream()
-                .map(skill -> new SkillView(skill.key(), skill.name(), skill.description()))
-                .toList();
+        List<SkillView> out = new ArrayList<>();
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (ExtensionManager.PluginSkill skill : extensionManager.skills()) {
+            keys.add(skill.key());
+            out.add(new SkillView(skill.key(), skill.name(), skill.description()));
+        }
+        for (SkillRow row : skillMapper.listEnabledByWorkspace(workspaceId)) {
+            if (keys.add(row.skillKey)) {
+                out.add(new SkillView(row.skillKey, row.name, row.description == null ? "" : row.description));
+            }
+        }
+        return out;
     }
 
     @Override
@@ -164,9 +180,15 @@ public class ChatService implements ChatApi {
         SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
         String skillPrompt = null;
         if (skillKey != null && !skillKey.isBlank()) {
-            ExtensionManager.PluginSkill skill = extensionManager.findSkill(skillKey)
-                    .orElseThrow(() -> new IllegalArgumentException("未知技能：" + skillKey));
-            skillPrompt = skill.prompt();
+            ExtensionManager.PluginSkill pluginSkill = extensionManager.findSkill(skillKey).orElse(null);
+            if (pluginSkill != null) {
+                skillPrompt = pluginSkill.prompt();
+            } else {
+                SkillRow row = skillMapper.findByKey(workspaceId, skillKey)
+                        .filter(item -> item.enabled == null || item.enabled)
+                        .orElseThrow(() -> new IllegalArgumentException("未知技能：" + skillKey));
+                skillPrompt = row.promptMd;
+            }
         }
         Instant now = Instant.now();
 
@@ -191,14 +213,20 @@ public class ChatService implements ChatApi {
         activeRuns.put(run.id, active);
 
         AgentProfileRow agentProfile = agentProfileMapper.findDefaultByWorkspace(workspaceId).orElse(null);
+        ContextProvider contextProvider;
+        try {
+            contextProvider = slotRegistry.get(SlotType.CONTEXT, ContextProvider.class);
+        } catch (RuntimeException e) {
+            contextProvider = contextBuilder;
+        }
         String basePrompt = agentProfile != null && agentProfile.systemPrompt != null
                 && !agentProfile.systemPrompt.isBlank()
                 ? agentProfile.systemPrompt
-                : contextBuilder.systemPrompt();
+                : contextProvider.systemPrompt();
         String modelProfileId = agentProfile != null && agentProfile.modelProfileId != null
                 ? String.valueOf(agentProfile.modelProfileId)
                 : null;
-        String systemPrompt = contextBuilder.buildSystemPrompt(basePrompt, skillPrompt, attachmentLines);
+        String systemPrompt = contextProvider.buildSystemPrompt(basePrompt, skillPrompt, attachmentLines);
         List<ChatMessage> history = contextBuilder.toChatMessages(messageMapper.listBySession(sessionId));
         List<ToolDescriptor> tools = toolRegistry.listDescriptors();
 
@@ -394,6 +422,8 @@ public class ChatService implements ChatApi {
                 "completionTokens", active.completionTokens.get()), null, now);
         runEventHub.publish(runId, "message.done", Map.of("text", text));
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "COMPLETED"));
+        recordTelemetry("run.completed", Map.of("runId", runId, "promptTokens", active.promptTokens.get(),
+                "completionTokens", active.completionTokens.get()));
         activeRuns.remove(runId);
     }
 
@@ -412,6 +442,7 @@ public class ChatService implements ChatApi {
         finishStep(active, "FAILED", null, truncated, now);
         runEventHub.publish(runId, "error", Map.of("message", truncated));
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "FAILED"));
+        recordTelemetry("run.failed", Map.of("runId", runId, "errorCode", String.valueOf(errorCode)));
         activeRuns.remove(runId);
     }
 
@@ -421,12 +452,21 @@ public class ChatService implements ChatApi {
                 active.promptTokens.get(), active.completionTokens.get(), now);
         finishStep(active, "CANCELLED", null, "用户取消", now);
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "CANCELLED"));
+        recordTelemetry("run.cancelled", Map.of("runId", runId));
     }
 
     private void finishCancelledFromDb(long runId) {
         Instant now = Instant.now();
         runMapper.updateFinished(runId, "CANCELLED", "CANCELLED", "用户取消", null, null, now);
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "CANCELLED"));
+    }
+
+    private void recordTelemetry(String event, Map<String, Object> attributes) {
+        try {
+            slotRegistry.get(SlotType.TELEMETRY, TelemetryExporter.class).record(event, attributes);
+        } catch (RuntimeException ignored) {
+            // 遥测失败不影响主流程
+        }
     }
 
     private void finishStep(ActiveRun active, String status, Object response, String errorMessage, Instant finishedAt) {

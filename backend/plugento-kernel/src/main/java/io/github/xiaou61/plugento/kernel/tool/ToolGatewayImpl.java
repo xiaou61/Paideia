@@ -7,6 +7,8 @@ import io.github.xiaou61.plugento.kernel.api.core.ArtifactRef;
 import io.github.xiaou61.plugento.kernel.api.core.ToolCall;
 import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
 import io.github.xiaou61.plugento.kernel.api.extension.TrustLevel;
+import io.github.xiaou61.plugento.kernel.api.policy.PolicyProvider;
+import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
 import io.github.xiaou61.plugento.kernel.api.tool.ToolGateway;
 import io.github.xiaou61.plugento.kernel.api.tool.ToolProvider;
 import io.github.xiaou61.plugento.kernel.application.ArtifactCollector;
@@ -15,6 +17,7 @@ import io.github.xiaou61.plugento.kernel.persistence.RunMapper;
 import io.github.xiaou61.plugento.kernel.persistence.RunRow;
 import io.github.xiaou61.plugento.kernel.persistence.RunStepMapper;
 import io.github.xiaou61.plugento.kernel.persistence.RunStepRow;
+import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -36,19 +39,22 @@ public class ToolGatewayImpl implements ToolGateway {
     private final RunEventHub runEventHub;
     private final ConfirmationGate confirmationGate;
     private final ArtifactCollector artifactCollector;
+    private final SlotRegistry slotRegistry;
 
     public ToolGatewayImpl(ToolRegistry toolRegistry,
             RunMapper runMapper,
             RunStepMapper runStepMapper,
             RunEventHub runEventHub,
             ConfirmationGate confirmationGate,
-            ArtifactCollector artifactCollector) {
+            ArtifactCollector artifactCollector,
+            SlotRegistry slotRegistry) {
         this.toolRegistry = toolRegistry;
         this.runMapper = runMapper;
         this.runStepMapper = runStepMapper;
         this.runEventHub = runEventHub;
         this.confirmationGate = confirmationGate;
         this.artifactCollector = artifactCollector;
+        this.slotRegistry = slotRegistry;
     }
 
     @Override
@@ -69,8 +75,8 @@ public class ToolGatewayImpl implements ToolGateway {
             return new ToolResult(call.id(), "未知工具：" + call.name(), true, List.of());
         }
         ToolRegistry.Resolved resolved = resolvedOpt.get();
-        boolean trusted = resolved.registration().trustLevel() != TrustLevel.COMMUNITY;
-        boolean needsConfirmation = !(trusted && resolved.descriptor().readOnly());
+        boolean needsConfirmation = policyRequiresConfirmation(
+                resolved.registration().trustLevel(), resolved.descriptor());
 
         Instant startedAt = Instant.now();
         RunStepRow step = new RunStepRow();
@@ -147,6 +153,18 @@ public class ToolGatewayImpl implements ToolGateway {
                 "toolName", call.name(),
                 "error", result.error()));
         return result;
+    }
+
+
+    private boolean policyRequiresConfirmation(TrustLevel trustLevel,
+            io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor descriptor) {
+        try {
+            return slotRegistry.get(SlotType.POLICY, PolicyProvider.class)
+                    .requiresConfirmation(trustLevel, descriptor);
+        } catch (RuntimeException e) {
+            return !(trustLevel != null && trustLevel != TrustLevel.COMMUNITY
+                    && descriptor != null && descriptor.readOnly());
+        }
     }
 
     private void finishStep(long stepId, String status, String responseJson, String errorMessage, Instant finishedAt) {

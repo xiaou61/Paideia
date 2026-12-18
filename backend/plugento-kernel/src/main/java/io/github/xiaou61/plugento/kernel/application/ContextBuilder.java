@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
 import io.github.xiaou61.plugento.kernel.persistence.MessageRow;
 import java.util.ArrayList;
@@ -8,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /** 上下文拼装（Step 2：基础规则 + 技能提示 + 附件路径 + 会话历史；工具列表由 Harness 请求携带）。 */
 @Component
-public class ContextBuilder {
+public class ContextBuilder implements ContextProvider {
 
     public String systemPrompt() {
         return """

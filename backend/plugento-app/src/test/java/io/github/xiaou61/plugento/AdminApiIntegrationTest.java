@@ -61,12 +61,12 @@ class AdminApiIntegrationTest {
         String adminToken = login("admin", "plugento-dev");
 
         // 1. 扩展列表 & 启停
-        HttpResponse<String> exts = send("GET", "/api/v1/extensions", null, adminToken);
+        HttpResponse<String> exts = send("GET", "/api/v1/extensions?page=1&size=50", null, adminToken);
         assertThat(exts.statusCode()).isEqualTo(200);
         JsonNode extPage = JSON.readTree(exts.body());
         assertThat(extPage.path("page").asInt()).isEqualTo(1);
-        assertThat(extPage.path("size").asInt()).isEqualTo(10);
-        assertThat(extPage.path("total").asLong()).isGreaterThanOrEqualTo(6);
+        assertThat(extPage.path("size").asInt()).isEqualTo(50);
+        assertThat(extPage.path("total").asLong()).isGreaterThanOrEqualTo(16);
         assertThat(extPage.path("items").toString()).contains("excel").contains("builtin-harness-default");
 
         // 统一分页：page / size 生效
@@ -74,7 +74,7 @@ class AdminApiIntegrationTest {
         JsonNode pagedExtPage = JSON.readTree(pagedExts.body());
         assertThat(pagedExtPage.path("items").size()).isEqualTo(2);
         assertThat(pagedExtPage.path("size").asInt()).isEqualTo(2);
-        assertThat(pagedExtPage.path("total").asLong()).isGreaterThanOrEqualTo(6);
+        assertThat(pagedExtPage.path("total").asLong()).isGreaterThanOrEqualTo(16);
 
         try {
             HttpResponse<String> disabled = send("PATCH", "/api/v1/extensions/excel",
@@ -91,19 +91,55 @@ class AdminApiIntegrationTest {
         assertThat(toolRegistry.listDescriptors().stream().map(ToolDescriptor::name))
                 .contains("excel__diff_tables");
 
-        // 1.1 上传 zip 安装插件
-        HttpResponse<String> installed = uploadZip(buildTestPluginZip(), "test-zip-plugin.zip", adminToken);
+        // 1.1 上传 zip 安装插件、升级与回滚
+        HttpResponse<String> installed = uploadZip(buildTestPluginZip("0.1.0"), "test-zip-plugin.zip", adminToken);
         assertThat(installed.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(installed.body()).get("id").asText()).isEqualTo("test-zip-plugin");
         HttpResponse<String> afterInstall = send("GET", "/api/v1/extensions?page=1&size=50", null, adminToken);
         assertThat(afterInstall.body()).contains("test-zip-plugin");
+
+        HttpResponse<String> upgraded = uploadZip(buildTestPluginZip("0.2.0"), "test-zip-plugin.zip", adminToken);
+        assertThat(upgraded.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(upgraded.body()).get("version").asText()).isEqualTo("0.2.0");
+        HttpResponse<String> versions = send(
+                "GET", "/api/v1/extensions/test-zip-plugin/versions", null, adminToken);
+        assertThat(versions.statusCode()).isEqualTo(200);
+        assertThat(versions.body()).contains("0.1.0").contains("0.2.0");
+        HttpResponse<String> rolledBack = send(
+                "POST", "/api/v1/extensions/test-zip-plugin/versions/0.1.0/rollback", null, adminToken);
+        assertThat(rolledBack.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(rolledBack.body()).get("version").asText()).isEqualTo("0.1.0");
+
+        // 1.2 扩展配置（普通值回显 + secret 加密不回显）与日志/健康
+        HttpResponse<String> configResp = send("GET", "/api/v1/extensions/text-tools/config", null, adminToken);
+        assertThat(configResp.statusCode()).isEqualTo(200);
+        JsonNode configNode = JSON.readTree(configResp.body());
+        assertThat(configNode.path("fields").toString()).contains("maxTextLength").contains("apiToken");
+        Map<String, Object> configValues = new LinkedHashMap<>();
+        configValues.put("maxTextLength", "500");
+        configValues.put("apiToken", "cfg-secret-token");
+        HttpResponse<String> savedConfig = send("PUT", "/api/v1/extensions/text-tools/config",
+                Map.of("values", configValues), adminToken);
+        assertThat(savedConfig.statusCode()).isEqualTo(200);
+        assertThat(savedConfig.body()).doesNotContain("cfg-secret-token");
+        JsonNode savedConfigNode = JSON.readTree(savedConfig.body());
+        assertThat(savedConfigNode.at("/values/maxTextLength").asText()).isEqualTo("500");
+        assertThat(savedConfigNode.path("configuredSecrets").toString()).contains("apiToken");
+        HttpResponse<String> logsResp = send("GET", "/api/v1/extensions/excel/logs?tail=10", null, adminToken);
+        assertThat(logsResp.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(logsResp.body()).get("extensionId").asText()).isEqualTo("excel");
+        HttpResponse<String> healthResp = send("GET", "/api/v1/extensions/excel/health", null, adminToken);
+        assertThat(healthResp.statusCode()).isEqualTo(200);
 
         // 2. 槽位列表与切换绑定
         responderProvider();
         HttpResponse<String> slots = send("GET", "/api/v1/slots", null, adminToken);
         assertThat(slots.statusCode()).isEqualTo(200);
         JsonNode slotList = JSON.readTree(slots.body());
-        assertThat(slotList.toString()).contains("MODEL_PROVIDER").contains("builtin-llm-openai");
+        assertThat(slotList.toString()).contains("MODEL_PROVIDER").contains("builtin-llm-openai").contains("TOOL_PROVIDER")
+                .contains("CONTEXT").contains("CHANNEL").contains("TRIGGER").contains("EXECUTOR")
+                .contains("POLICY").contains("IDENTITY").contains("EXTENSION_SOURCE")
+                .contains("TELEMETRY").contains("UI");
         HttpResponse<String> bound = send("PUT", "/api/v1/slots/MODEL_PROVIDER/binding",
                 Map.of("extensionId", "alt-model"), adminToken);
         assertThat(bound.statusCode()).isEqualTo(200);
@@ -187,6 +223,40 @@ class AdminApiIntegrationTest {
             assertThat(deleted.statusCode()).isEqualTo(204);
         }
 
+        // 5.1 自定义技能 CRUD，并合入工作台技能列表
+        Map<String, Object> skillInput = new LinkedHashMap<>();
+        skillInput.put("key", "e2e-skill");
+        skillInput.put("name", "端到端技能");
+        skillInput.put("description", "集成测试技能");
+        skillInput.put("promptMd", "按步骤处理用户请求");
+        HttpResponse<String> createdSkill = send("POST", "/api/v1/admin/skills", skillInput, adminToken);
+        assertThat(createdSkill.statusCode()).isEqualTo(200);
+        long skillId = JSON.readTree(createdSkill.body()).get("id").asLong();
+        try {
+            HttpResponse<String> skillPageResp = send("GET", "/api/v1/admin/skills?page=1&size=50", null, adminToken);
+            assertThat(skillPageResp.statusCode()).isEqualTo(200);
+            JsonNode skillPage = JSON.readTree(skillPageResp.body());
+            assertThat(skillPage.path("total").asLong()).isGreaterThanOrEqualTo(2);
+            assertThat(skillPage.path("items").toString()).contains("e2e-skill");
+            HttpResponse<String> chatSkills = send("GET", "/api/v1/skills", null, adminToken);
+            assertThat(chatSkills.body()).contains("e2e-skill");
+            HttpResponse<String> patchedSkill = send("PATCH", "/api/v1/admin/skills/" + skillId,
+                    Map.of("name", "端到端技能-改"), adminToken);
+            assertThat(patchedSkill.statusCode()).isEqualTo(200);
+            assertThat(patchedSkill.body()).contains("端到端技能-改");
+        } finally {
+            HttpResponse<String> deletedSkill = send("DELETE", "/api/v1/admin/skills/" + skillId, null, adminToken);
+            assertThat(deletedSkill.statusCode()).isEqualTo(204);
+        }
+
+        // 5.2 用量统计
+        HttpResponse<String> usagePageResp = send("GET", "/api/v1/admin/usage?page=1&size=10", null, adminToken);
+        assertThat(usagePageResp.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(usagePageResp.body()).path("items").isArray()).isTrue();
+        HttpResponse<String> summaryResp = send("GET", "/api/v1/admin/usage/summary", null, adminToken);
+        assertThat(summaryResp.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(summaryResp.body()).path("requests").asLong()).isGreaterThanOrEqualTo(0);
+
         // 6. 运行记录（统一分页响应）
         HttpResponse<String> runs = send("GET", "/api/v1/admin/runs?page=1&size=10", null, adminToken);
         assertThat(runs.statusCode()).isEqualTo(200);
@@ -211,19 +281,19 @@ class AdminApiIntegrationTest {
         assertThat(JSON.readTree(onePerPage.body()).path("items").size()).isEqualTo(1);
     }
 
-    private byte[] buildTestPluginZip() throws Exception {
+    private byte[] buildTestPluginZip(String version) throws Exception {
         String manifest = """
                 {
                   "apiVersion": "plugento/v1",
                   "id": "test-zip-plugin",
                   "name": "ZIP 测试插件",
-                  "version": "0.1.0",
+                  "version": "%s",
                   "kind": "ui",
                   "description": "zip 安装测试（无 runtime 的 UI 扩展）",
                   "trustLevel": "community",
                   "skills": []
                 }
-                """;
+                """.formatted(version);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             zip.putNextEntry(new ZipEntry("plugin.json"));

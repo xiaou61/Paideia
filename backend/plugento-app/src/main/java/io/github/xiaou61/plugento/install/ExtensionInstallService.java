@@ -3,12 +3,16 @@ package io.github.xiaou61.plugento.install;
 import io.github.xiaou61.plugento.builtin.mcp.McpToolProvider;
 import io.github.xiaou61.plugento.builtin.mcp.StdioMcpHost;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionInstallApi;
+import io.github.xiaou61.plugento.kernel.api.admin.ExtensionVersionView;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionView;
+import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
 import io.github.xiaou61.plugento.kernel.api.extension.TrustLevel;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpServerSpec;
 import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
+import io.github.xiaou61.plugento.kernel.persistence.ExtensionInstallVersionMapper;
+import io.github.xiaou61.plugento.kernel.persistence.ExtensionInstallVersionRow;
 import io.github.xiaou61.plugento.kernel.persistence.ExtensionInstallationMapper;
 import io.github.xiaou61.plugento.kernel.persistence.ExtensionInstallationRow;
 import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
@@ -20,6 +24,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -34,17 +39,20 @@ public class ExtensionInstallService implements ExtensionInstallApi {
 
     private final ExtensionManager extensionManager;
     private final ExtensionInstallationMapper installationMapper;
+    private final ExtensionInstallVersionMapper versionMapper;
     private final ToolRegistry toolRegistry;
     private final StdioMcpHost mcpHost;
     private final Path artifactsRoot;
 
     public ExtensionInstallService(ExtensionManager extensionManager,
             ExtensionInstallationMapper installationMapper,
+            ExtensionInstallVersionMapper versionMapper,
             ToolRegistry toolRegistry,
             StdioMcpHost mcpHost,
             @Value("${plugento.files.artifacts-dir:data/artifacts}") String artifactsDir) {
         this.extensionManager = extensionManager;
         this.installationMapper = installationMapper;
+        this.versionMapper = versionMapper;
         this.toolRegistry = toolRegistry;
         this.mcpHost = mcpHost;
         this.artifactsRoot = Path.of(artifactsDir).toAbsolutePath().normalize();
@@ -77,43 +85,51 @@ public class ExtensionInstallService implements ExtensionInstallApi {
             }
             ExtensionManager.LoadedPlugin candidate = extensionManager.loadPluginDirectory(pluginRoot);
             String extensionId = candidate.manifest().id();
-            Path target = Path.of(extensionManager.installDir()).toAbsolutePath().normalize().resolve(extensionId);
-            if (Files.exists(target)) {
-                deleteRecursively(target);
-            }
-            Files.createDirectories(target.getParent());
-            copyDirectory(pluginRoot, target);
-            ExtensionManager.LoadedPlugin plugin = extensionManager.loadPluginDirectory(target);
-            if (plugin.manifest().kind() == ExtensionKind.TOOL_PLUGIN && plugin.runtime() != null) {
-                ExtensionManager.PluginRuntime runtime = plugin.runtime();
-                String command = runtime.command().get(0);
-                var args = runtime.command().size() > 1
-                        ? runtime.command().subList(1, runtime.command().size())
-                        : java.util.List.<String>of();
-                String cwd = plugin.directory().resolve(runtime.cwd()).normalize().toString();
-                Map<String, String> env = new LinkedHashMap<>();
-                env.put("PLUGENTO_ARTIFACT_DIR", artifactsRoot.toString());
-                toolRegistry.register(extensionId, plugin.trustLevel(),
-                        new McpToolProvider(mcpHost,
-                                new McpServerSpec(extensionId, command, args, cwd, env, runtime.timeoutSeconds()),
-                                extensionId));
-            }
-            Instant now = Instant.now();
+            String version = candidate.manifest().version();
+            Path installRoot = Path.of(extensionManager.installDir()).toAbsolutePath().normalize();
+            Path target = installRoot.resolve(extensionId).normalize();
             ExtensionInstallationRow row = installationMapper.find(workspaceId, extensionId).orElse(null);
             if (row == null) {
                 row = new ExtensionInstallationRow();
                 row.workspaceId = workspaceId;
                 row.extensionId = extensionId;
-                row.kind = plugin.manifest().kind().name();
-                row.version = plugin.manifest().version();
-                row.trustLevel = plugin.trustLevel().name().toLowerCase();
+                row.kind = candidate.manifest().kind().name();
+                row.version = version;
+                row.trustLevel = candidate.trustLevel().name().toLowerCase();
                 row.enabled = true;
                 row.runtimeState = "READY";
-                row.createdAt = now;
-                row.updatedAt = now;
+                row.createdAt = Instant.now();
+                row.updatedAt = row.createdAt;
                 installationMapper.insert(row);
             }
-            return new ExtensionView(extensionId, plugin.manifest().name(), plugin.manifest().version(),
+            // 先把新包归档为独立版本目录，再覆盖运行目录，保证回滚时旧版本仍可恢复
+            Path archiveDir = installRoot.resolve(".versions").resolve(extensionId)
+                    .resolve(safeVersion(version) + "-" + System.currentTimeMillis()).normalize();
+            if (!archiveDir.startsWith(installRoot.resolve(".versions").normalize())) {
+                throw new IllegalArgumentException("非法扩展版本目录");
+            }
+            copyDirectory(pluginRoot, archiveDir);
+            String manifestJson = Files.readString(pluginRoot.resolve("plugin.json"), java.nio.charset.StandardCharsets.UTF_8);
+
+            if (Files.exists(target)) {
+                deleteRecursively(target);
+            }
+            copyDirectory(pluginRoot, target);
+            ExtensionManager.LoadedPlugin plugin = extensionManager.loadPluginDirectory(target);
+            registerToolProvider(plugin);
+            Instant now = Instant.now();
+            installationMapper.updateVersionAndState(row.id, version, plugin.manifest().kind().name(),
+                    plugin.trustLevel().name().toLowerCase(), "READY", null, now);
+            versionMapper.clearActive(row.id);
+            ExtensionInstallVersionRow versionRow = new ExtensionInstallVersionRow();
+            versionRow.installationId = row.id;
+            versionRow.version = version;
+            versionRow.manifestJson = manifestJson;
+            versionRow.packagePath = archiveDir.toString();
+            versionRow.active = true;
+            versionRow.installedAt = now;
+            versionMapper.insert(versionRow);
+            return new ExtensionView(extensionId, plugin.manifest().name(), version,
                     plugin.manifest().kind(), plugin.manifest().description(), plugin.trustLevel(),
                     true, "READY", false);
         } catch (IOException e) {
@@ -123,6 +139,83 @@ public class ExtensionInstallService implements ExtensionInstallApi {
                 deleteRecursively(temp);
             }
         }
+    }
+
+    @Override
+    public List<ExtensionVersionView> listVersions(long workspaceId, String extensionId) {
+        ExtensionInstallationRow row = installationMapper.find(workspaceId, extensionId)
+                .orElseThrow(() -> new NotFoundException("扩展尚未安装：" + extensionId));
+        return versionMapper.listByInstallation(row.id).stream()
+                .map(version -> new ExtensionVersionView(
+                        version.id,
+                        version.version,
+                        Boolean.TRUE.equals(version.active),
+                        version.manifestJson,
+                        version.packagePath,
+                        version.installedAt))
+                .toList();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ExtensionView rollback(long workspaceId, String extensionId, String version) {
+        ExtensionInstallationRow row = installationMapper.find(workspaceId, extensionId)
+                .orElseThrow(() -> new NotFoundException("扩展尚未安装：" + extensionId));
+        ExtensionInstallVersionRow versionRow = versionMapper.findByVersion(row.id, version)
+                .orElseThrow(() -> new NotFoundException("扩展版本不存在：" + version));
+        Path installRoot = Path.of(extensionManager.installDir()).toAbsolutePath().normalize();
+        Path packageDir = Path.of(versionRow.packagePath).toAbsolutePath().normalize();
+        Path versionsRoot = installRoot.resolve(".versions").normalize();
+        if (!packageDir.startsWith(versionsRoot) || !Files.isRegularFile(packageDir.resolve("plugin.json"))) {
+            throw new IllegalArgumentException("扩展版本包已不存在：" + version);
+        }
+        ExtensionManager.LoadedPlugin candidate = extensionManager.loadPluginDirectory(packageDir);
+        if (!extensionId.equals(candidate.manifest().id())) {
+            throw new IllegalArgumentException("扩展版本包与目标扩展不一致");
+        }
+        Path target = installRoot.resolve(extensionId).normalize();
+        if (Files.exists(target)) {
+            deleteRecursively(target);
+        }
+        try {
+            copyDirectory(packageDir, target);
+        } catch (IOException e) {
+            throw new IllegalStateException("回滚扩展失败：" + e.getMessage(), e);
+        }
+        ExtensionManager.LoadedPlugin plugin = extensionManager.loadPluginDirectory(target);
+        registerToolProvider(plugin);
+        Instant now = Instant.now();
+        installationMapper.updateVersionAndState(row.id, plugin.manifest().version(),
+                plugin.manifest().kind().name(), plugin.trustLevel().name().toLowerCase(),
+                "READY", null, now);
+        versionMapper.clearActive(row.id);
+        versionMapper.activate(versionRow.id);
+        return new ExtensionView(extensionId, plugin.manifest().name(), plugin.manifest().version(),
+                plugin.manifest().kind(), plugin.manifest().description(), plugin.trustLevel(),
+                row.enabled == null || row.enabled, "READY", false);
+    }
+
+    private void registerToolProvider(ExtensionManager.LoadedPlugin plugin) {
+        if (plugin.manifest().kind() != ExtensionKind.TOOL_PLUGIN || plugin.runtime() == null) {
+            return;
+        }
+        ExtensionManager.PluginRuntime runtime = plugin.runtime();
+        String command = runtime.command().get(0);
+        var args = runtime.command().size() > 1
+                ? runtime.command().subList(1, runtime.command().size())
+                : java.util.List.<String>of();
+        String cwd = plugin.directory().resolve(runtime.cwd()).normalize().toString();
+        Map<String, String> env = new LinkedHashMap<>();
+        env.put("PLUGENTO_ARTIFACT_DIR", artifactsRoot.toString());
+        toolRegistry.register(plugin.manifest().id(), plugin.trustLevel(),
+                new McpToolProvider(mcpHost,
+                        new McpServerSpec(plugin.manifest().id(), command, args, cwd, env, runtime.timeoutSeconds()),
+                        plugin.manifest().id()));
+    }
+
+    private static String safeVersion(String version) {
+        String cleaned = version == null ? "unknown" : version.replaceAll("[^A-Za-z0-9._-]", "_");
+        return cleaned.length() > 40 ? cleaned.substring(0, 40) : cleaned;
     }
 
     private static void unzipSafely(byte[] zipBytes, Path targetDir) throws IOException {

@@ -8,9 +8,30 @@
   "trustLevel": "community",
   "runtime": {
     "type": "stdio",
-    "command": ["python", "server.py"],
+    "command": [
+      "python",
+      "server.py"
+    ],
     "cwd": ".",
     "timeoutSeconds": 30
   },
-  "skills": []
+  "skills": [],
+  "minHostVersion": "0.0.1",
+  "config": [
+    {
+      "key": "maxTextLength",
+      "label": "最大文本长度",
+      "type": "number",
+      "default": "10000",
+      "required": false,
+      "description": "超过该长度时只返回截断提示（示例配置）"
+    },
+    {
+      "key": "apiToken",
+      "label": "示例密钥",
+      "type": "secret",
+      "required": false,
+      "description": "仅用于演示密钥加密保存与不回显"
+    }
+  ]
 }

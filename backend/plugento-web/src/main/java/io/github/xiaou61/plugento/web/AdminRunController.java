@@ -5,6 +5,7 @@ import io.github.xiaou61.plugento.kernel.api.admin.RunAdminApi;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -28,5 +29,12 @@ public class AdminRunController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
         return runAdminApi.list(user.workspaceId(), status, sessionId, new PageQuery(page, size));
+    }
+
+    @GetMapping("/{runId}/steps")
+    public java.util.List<RunAdminApi.RunStepView> steps(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable long runId) {
+        return runAdminApi.steps(user.workspaceId(), runId);
     }
 }

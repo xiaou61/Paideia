@@ -39,7 +39,9 @@ public class ExtensionManager {
             Path directory) {}
 
     private static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
+    private static final Pattern CONFIG_KEY_PATTERN = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*$");
     private static final String API_VERSION = "plugento/v1";
+    private static final String HOST_VERSION = "0.0.1";
 
     private final Map<String, ExtensionManifest> manifests = new ConcurrentHashMap<>();
     private final Map<String, LoadedPlugin> plugins = new ConcurrentHashMap<>();
@@ -130,6 +132,21 @@ public class ExtensionManager {
         }
         ExtensionKind kind = parseKind(text(root, "kind"), manifestFile);
         TrustLevel trustLevel = parseTrustLevel(text(root, "trustLevel"));
+        String minHostVersion = text(root, "minHostVersion");
+        if (minHostVersion != null && compareVersions(HOST_VERSION, minHostVersion) < 0) {
+            throw new IllegalStateException("插件需要更高版本宿主：minHostVersion=" + minHostVersion
+                    + "，当前宿主 " + HOST_VERSION + "（" + manifestFile + "）");
+        }
+        String configSchemaJson = parseConfigSchema(root.get("config"), manifestFile);
+        JsonNode capabilitiesNode = root.get("capabilities");
+        if (capabilitiesNode != null && !capabilitiesNode.isNull()
+                && !capabilitiesNode.isArray() && !capabilitiesNode.isObject()) {
+            throw new IllegalStateException("插件 capabilities 必须是数组或对象：" + manifestFile);
+        }
+        JsonNode resourceNode = root.get("resource");
+        if (resourceNode != null && !resourceNode.isNull() && !resourceNode.isObject()) {
+            throw new IllegalStateException("插件 resource 必须是对象：" + manifestFile);
+        }
 
         PluginRuntime runtime = null;
         JsonNode runtimeNode = root.get("runtime");
@@ -183,8 +200,74 @@ public class ExtensionManager {
         ExtensionManifest manifest = new ExtensionManifest(
                 apiVersion, id, name, version, kind,
                 text(root, "contractVersion") == null ? "tools/v1" : text(root, "contractVersion"),
-                description == null ? "" : description);
+                description == null ? "" : description,
+                configSchemaJson,
+                minHostVersion);
         return new LoadedPlugin(manifest, trustLevel, runtime, List.copyOf(skills), dir.toAbsolutePath().normalize());
+    }
+
+
+    /** 读取并校验插件配置字段定义；无 config 字段时返回 null。 */
+    private static String parseConfigSchema(JsonNode configNode, Path manifestFile) {
+        if (configNode == null || configNode.isNull()) {
+            return null;
+        }
+        if (!configNode.isArray()) {
+            throw new IllegalStateException("插件 config 必须是字段定义数组：" + manifestFile);
+        }
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (JsonNode field : configNode) {
+            if (field == null || !field.isObject()) {
+                throw new IllegalStateException("插件 config 字段必须是对象：" + manifestFile);
+            }
+            String key = text(field, "key");
+            String label = text(field, "label");
+            if (key == null || !CONFIG_KEY_PATTERN.matcher(key).matches()) {
+                throw new IllegalStateException("插件 config 字段 key 非法：" + key + "（" + manifestFile + "）");
+            }
+            if (label == null) {
+                throw new IllegalStateException("插件 config 字段缺少 label：" + key + "（" + manifestFile + "）");
+            }
+            if (!keys.add(key)) {
+                throw new IllegalStateException("插件 config 字段 key 重复：" + key + "（" + manifestFile + "）");
+            }
+            String type = text(field, "type");
+            if (type == null) {
+                type = "string";
+            }
+            if (!java.util.Set.of("string", "secret", "number", "boolean", "select").contains(type)) {
+                throw new IllegalStateException("插件 config 字段类型不支持：" + type + "（" + key + "，" + manifestFile + "）");
+            }
+            if ("select".equals(type)) {
+                JsonNode options = field.get("options");
+                if (options == null || !options.isArray() || options.isEmpty()) {
+                    throw new IllegalStateException("select 字段缺少 options：" + key + "（" + manifestFile + "）");
+                }
+            }
+        }
+        return Json.stringify(configNode);
+    }
+
+    private static int compareVersions(String left, String right) {
+        String[] a = left.split("-")[0].split("\\.");
+        String[] b = right.split("-")[0].split("\\.");
+        int length = Math.max(a.length, b.length);
+        for (int i = 0; i < length; i++) {
+            int av = i < a.length ? parseVersionPart(a[i]) : 0;
+            int bv = i < b.length ? parseVersionPart(b[i]) : 0;
+            if (av != bv) {
+                return Integer.compare(av, bv);
+            }
+        }
+        return 0;
+    }
+
+    private static int parseVersionPart(String part) {
+        try {
+            return Integer.parseInt(part.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static ExtensionKind parseKind(String kind, Path manifestFile) {
@@ -196,6 +279,8 @@ public class ExtensionManager {
             case "harness" -> ExtensionKind.HARNESS;
             case "mcp-host" -> ExtensionKind.MCP_HOST;
             case "model-provider" -> ExtensionKind.MODEL_PROVIDER;
+            case "context" -> ExtensionKind.CONTEXT;
+            case "extension-source" -> ExtensionKind.EXTENSION_SOURCE;
             case "channel" -> ExtensionKind.CHANNEL;
             case "trigger" -> ExtensionKind.TRIGGER;
             case "executor" -> ExtensionKind.EXECUTOR;

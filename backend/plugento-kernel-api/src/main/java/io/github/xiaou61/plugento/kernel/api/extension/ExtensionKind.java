@@ -6,6 +6,8 @@ public enum ExtensionKind {
     HARNESS,
     MCP_HOST,
     MODEL_PROVIDER,
+    CONTEXT,
+    EXTENSION_SOURCE,
     MEMORY,
     CHANNEL,
     TRIGGER,

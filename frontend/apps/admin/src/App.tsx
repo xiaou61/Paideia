@@ -15,16 +15,22 @@ import {
   AppstoreOutlined,
   Avatar,
   Badge,
+  BarChartOutlined,
   Button,
   Card,
   DEFAULT_PAGE_SIZE,
+  Descriptions,
+  Drawer,
   FileTextOutlined,
+  Empty,
   Flex,
   Form,
   HistoryOutlined,
   Input,
+  List,
   LockOutlined,
   LogoutOutlined,
+  Modal,
   ModalForm,
   PageContainer,
   PagedTable,
@@ -39,9 +45,12 @@ import {
   RobotOutlined,
   Select,
   Space,
+  Spin,
+  Statistic,
   Tag,
   TeamOutlined,
   ThunderboltOutlined,
+  Timeline,
   Typography,
   Upload,
   UploadOutlined,
@@ -121,7 +130,78 @@ type AuditLogView = {
   createdAt: string;
 };
 
-type Tab = 'extensions' | 'slots' | 'models' | 'assistants' | 'skills' | 'members' | 'runs' | 'logs';
+type ExtensionConfigField = {
+  key: string;
+  label: string;
+  type: string;
+  secret: boolean;
+  required: boolean;
+  description: string;
+  defaultValue: string | null;
+  options: string[];
+};
+
+type ExtensionConfigView = {
+  extensionId: string;
+  fields: ExtensionConfigField[];
+  values: Record<string, string>;
+  configuredSecrets: string[];
+};
+
+type ExtensionLogView = {
+  extensionId: string;
+  runtimeState: string;
+  enabled: boolean;
+  connected: boolean;
+  lastError: string | null;
+  lines: string[];
+};
+
+type ExtensionVersionView = {
+  id: number;
+  version: string;
+  active: boolean;
+  manifestJson: string;
+  packagePath: string;
+  installedAt: string;
+};
+
+type SkillAdminView = {
+  id: number | null;
+  key: string;
+  name: string;
+  description: string;
+  promptMd: string;
+  enabled: boolean;
+  builtin: boolean;
+  createdAt: string | null;
+};
+
+type SkillForm = { key: string; name: string; description?: string; promptMd: string; enabled?: boolean };
+type UsageSummary = { requests: number; promptTokens: number; completionTokens: number; avgLatencyMs: number };
+type UsageRecordView = {
+  id: number;
+  runId: number | null;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  latencyMs: number;
+  createdAt: string;
+};
+type RunStepView = {
+  id: number;
+  seq: number;
+  type: string;
+  toolName: string | null;
+  requestJson: string | null;
+  responseJson: string | null;
+  status: string;
+  errorMessage: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+type Tab = 'extensions' | 'slots' | 'models' | 'assistants' | 'skills' | 'members' | 'runs' | 'usage' | 'logs';
 type LoginValues = { username: string; password: string };
 type LlmForm = { name: string; baseUrl: string; model: string; apiKey?: string; isDefault?: boolean };
 type AgentForm = { name: string; systemPrompt: string; isDefault?: boolean };
@@ -137,6 +217,7 @@ const TAB_TITLES: Record<Tab, string> = {
   skills: '技能列表',
   members: '成员管理',
   runs: '运行记录',
+  usage: '用量统计',
   logs: '操作日志',
 };
 
@@ -148,6 +229,7 @@ const MENU_ITEMS = [
   { path: '/skills', name: '技能列表', icon: <AppstoreOutlined /> },
   { path: '/members', name: '成员管理', icon: <TeamOutlined /> },
   { path: '/runs', name: '运行记录', icon: <HistoryOutlined /> },
+  { path: '/usage', name: '用量统计', icon: <BarChartOutlined /> },
   { path: '/logs', name: '操作日志', icon: <FileTextOutlined /> },
 ];
 
@@ -155,6 +237,8 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'auth.login', label: '用户登录' },
   { value: 'extension.update', label: '修改扩展启停状态' },
   { value: 'extension.install', label: '安装扩展插件' },
+  { value: 'extension.config.update', label: '更新扩展配置' },
+  { value: 'extension.rollback', label: '回滚扩展版本' },
   { value: 'slot.bind', label: '切换槽位绑定' },
   { value: 'llm.create', label: '新增模型配置' },
   { value: 'llm.update', label: '修改模型配置' },
@@ -170,6 +254,9 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'run.confirm', label: '确认工具执行' },
   { value: 'run.cancel', label: '取消 Agent 运行' },
   { value: 'file.upload', label: '上传文件' },
+  { value: 'skill.create', label: '新增技能' },
+  { value: 'skill.update', label: '修改技能' },
+  { value: 'skill.delete', label: '删除技能' },
 ];
 
 function formatTime(value?: string | null): string {
@@ -189,6 +276,24 @@ export default function App() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [logFilters, setLogFilters] = useState<LogFilters>({});
+  const [configExt, setConfigExt] = useState<ExtensionView | null>(null);
+  const [configData, setConfigData] = useState<ExtensionConfigView | null>(null);
+  const [configValues, setConfigValues] = useState<Record<string, string>>({});
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [logsExt, setLogsExt] = useState<ExtensionView | null>(null);
+  const [logsData, setLogsData] = useState<ExtensionLogView | null>(null);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [versionsExt, setVersionsExt] = useState<ExtensionView | null>(null);
+  const [versions, setVersions] = useState<ExtensionVersionView[]>([]);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [skillModalOpen, setSkillModalOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState<SkillAdminView | null>(null);
+  const [usageSummary, setUsageSummary] = useState<UsageSummary | null>(null);
+  const [runDetailOpen, setRunDetailOpen] = useState(false);
+  const [runDetailLoading, setRunDetailLoading] = useState(false);
+  const [runDetailRun, setRunDetailRun] = useState<RunAdminView | null>(null);
+  const [runSteps, setRunSteps] = useState<RunStepView[]>([]);
 
   const reloadParams = useMemo(() => ({ reload: reloadKey }), [reloadKey]);
   const logParams = useMemo(() => ({ ...logFilters, reload: reloadKey }), [logFilters, reloadKey]);
@@ -214,6 +319,13 @@ export default function App() {
       .finally(() => setChecking(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (tab !== 'usage' || !token) return;
+    apiRequest<UsageSummary>('/api/v1/admin/usage/summary', token)
+      .then(setUsageSummary)
+      .catch((e) => message.error(e instanceof Error ? e.message : '加载用量统计失败'));
+  }, [tab, token, reloadKey, message]);
 
   function reload() {
     setReloadKey((key) => key + 1);
@@ -319,6 +431,121 @@ export default function App() {
       reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '绑定失败');
+    }
+  }
+
+  async function openExtensionConfig(ext: ExtensionView) {
+    if (!token) return;
+    try {
+      const data = await apiRequest<ExtensionConfigView>(`/api/v1/extensions/${ext.id}/config`, token);
+      setConfigExt(ext);
+      setConfigData(data);
+      setConfigValues({ ...data.values });
+      setConfigOpen(true);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '加载扩展配置失败');
+    }
+  }
+
+  async function saveExtensionConfig() {
+    if (!token || !configExt) return;
+    setConfigSaving(true);
+    try {
+      const data = await apiRequest<ExtensionConfigView>(`/api/v1/extensions/${configExt.id}/config`, token, {
+        method: 'PUT',
+        body: JSON.stringify({ values: configValues }),
+      });
+      setConfigData(data);
+      message.success('扩展配置已保存');
+      setConfigOpen(false);
+      reload();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '保存扩展配置失败');
+    } finally {
+      setConfigSaving(false);
+    }
+  }
+
+  async function openExtensionLogs(ext: ExtensionView) {
+    if (!token) return;
+    try {
+      const data = await apiRequest<ExtensionLogView>(`/api/v1/extensions/${ext.id}/logs?tail=200`, token);
+      setLogsExt(ext);
+      setLogsData(data);
+      setLogsOpen(true);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '加载扩展日志失败');
+    }
+  }
+
+  async function openExtensionVersions(ext: ExtensionView) {
+    if (!token) return;
+    try {
+      const data = await apiRequest<ExtensionVersionView[]>(`/api/v1/extensions/${ext.id}/versions`, token);
+      setVersionsExt(ext);
+      setVersions(data);
+      setVersionsOpen(true);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '加载版本历史失败');
+    }
+  }
+
+  async function rollbackVersion(version: string) {
+    if (!token || !versionsExt) return;
+    try {
+      await apiRequest<ExtensionView>(
+        `/api/v1/extensions/${versionsExt.id}/versions/${encodeURIComponent(version)}/rollback`,
+        token,
+        { method: 'POST' },
+      );
+      message.success(`已回滚到版本 ${version}`);
+      setVersionsOpen(false);
+      reload();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '回滚失败');
+    }
+  }
+
+  async function saveSkill(values: SkillForm) {
+    if (!token) throw new Error('未登录');
+    if (editingSkill?.id) {
+      await apiRequest(`/api/v1/admin/skills/${editingSkill.id}`, token, {
+        method: 'PATCH',
+        body: JSON.stringify(values),
+      });
+    } else {
+      await apiRequest('/api/v1/admin/skills', token, {
+        method: 'POST',
+        body: JSON.stringify(values),
+      });
+    }
+    reload();
+  }
+
+  async function deleteSkill(id: number) {
+    if (!token) return;
+    try {
+      await apiRequest(`/api/v1/admin/skills/${id}`, token, { method: 'DELETE' });
+      message.success('技能已删除');
+      reload();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '删除失败');
+    }
+  }
+
+  async function openRunDetail(run: RunAdminView) {
+    if (!token) return;
+    setRunDetailRun(run);
+    setRunSteps([]);
+    setRunDetailOpen(true);
+    setRunDetailLoading(true);
+    try {
+      const steps = await apiRequest<RunStepView[]>(`/api/v1/admin/runs/${run.id}/steps`, token);
+      setRunSteps(steps);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '加载运行步骤失败');
+    } finally {
+      setRunDetailLoading(false);
     }
   }
 
@@ -462,9 +689,22 @@ export default function App() {
       title: '操作',
       valueType: 'option',
       render: (_, record) => (
-        <Button size="small" onClick={() => void toggleExtension(record)}>
-          {record.enabled ? '停用' : '启用'}
-        </Button>
+        <Space wrap>
+          <Button size="small" onClick={() => void toggleExtension(record)}>
+            {record.enabled ? '停用' : '启用'}
+          </Button>
+          <Button size="small" type="link" onClick={() => void openExtensionConfig(record)}>
+            配置
+          </Button>
+          <Button size="small" type="link" onClick={() => void openExtensionLogs(record)}>
+            日志
+          </Button>
+          {!record.builtin && (
+            <Button size="small" type="link" onClick={() => void openExtensionVersions(record)}>
+              版本
+            </Button>
+          )}
+        </Space>
       ),
     },
   ];
@@ -554,10 +794,62 @@ export default function App() {
     },
   ];
 
-  const skillColumns: ProColumns<SkillView>[] = [
+  const skillColumns: ProColumns<SkillAdminView>[] = [
     { title: 'Key', dataIndex: 'key', render: (_, record) => <Typography.Text code>{record.key}</Typography.Text> },
     { title: '名称', dataIndex: 'name' },
     { title: '说明', dataIndex: 'description' },
+    {
+      title: '来源',
+      dataIndex: 'builtin',
+      width: 100,
+      render: (_, record) => (record.builtin ? <Tag color="blue">插件</Tag> : <Tag>自定义</Tag>),
+    },
+    {
+      title: '状态',
+      dataIndex: 'enabled',
+      width: 100,
+      render: (_, record) => <Badge status={record.enabled ? 'success' : 'default'} text={record.enabled ? '启用' : '停用'} />,
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      render: (_, record) =>
+        record.id == null ? (
+          '—'
+        ) : (
+          <Space>
+            <Button
+              size="small"
+              type="link"
+              onClick={() => {
+                setEditingSkill(record);
+                setSkillModalOpen(true);
+              }}
+            >
+              编辑
+            </Button>
+            <Popconfirm title="确认删除这个技能？" onConfirm={() => void deleteSkill(record.id as number)}>
+              <Button size="small" danger type="link">
+                删除
+              </Button>
+            </Popconfirm>
+          </Space>
+        ),
+    },
+  ];
+
+  const usageColumns: ProColumns<UsageRecordView>[] = [
+    { title: '时间', dataIndex: 'createdAt', render: (_, record) => formatTime(record.createdAt) },
+    { title: '模型', dataIndex: 'model', render: (_, record) => <Tag>{record.model}</Tag> },
+    { title: 'Run', dataIndex: 'runId', render: (_, record) => record.runId ?? '—' },
+    { title: 'Prompt tokens', dataIndex: 'promptTokens' },
+    { title: 'Completion tokens', dataIndex: 'completionTokens' },
+    {
+      title: '总 tokens',
+      dataIndex: 'total',
+      render: (_, record) => record.promptTokens + record.completionTokens,
+    },
+    { title: '耗时 (ms)', dataIndex: 'latencyMs' },
   ];
 
   const memberColumns: ProColumns<MemberView>[] = [
@@ -602,6 +894,15 @@ export default function App() {
         <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 260 }}>
           {record.errorMessage ?? ''}
         </Typography.Text>
+      ),
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      render: (_, record) => (
+        <Button size="small" type="link" onClick={() => void openRunDetail(record)}>
+          详情
+        </Button>
       ),
     },
   ];
@@ -853,15 +1154,29 @@ export default function App() {
         )}
 
         {tab === 'skills' && (
-          <PagedTable<SkillView>
-            rowKey="key"
-            headerTitle="技能列表"
-            columns={skillColumns}
-            search={false}
-            options={false}
-            params={reloadParams}
-            request={(params) => fetchClientPage<SkillView>('/api/v1/skills', params)}
-          />
+          <>
+            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setEditingSkill(null);
+                  setSkillModalOpen(true);
+                }}
+              >
+                新增技能
+              </Button>
+            </Flex>
+            <PagedTable<SkillAdminView>
+              rowKey={(record) => (record.id == null ? `plugin-${record.key}` : String(record.id))}
+              headerTitle="技能列表"
+              columns={skillColumns}
+              search={false}
+              options={false}
+              params={reloadParams}
+              request={(params) => fetchPage<SkillAdminView>('/api/v1/admin/skills', params)}
+            />
+          </>
         )}
 
         {tab === 'members' && (
@@ -930,6 +1245,34 @@ export default function App() {
           />
         )}
 
+        {tab === 'usage' && (
+          <Flex vertical gap={16}>
+            <Flex gap={12} wrap>
+              <Card style={{ flex: '1 1 180px' }}>
+                <Statistic title="模型调用次数" value={usageSummary?.requests ?? 0} />
+              </Card>
+              <Card style={{ flex: '1 1 180px' }}>
+                <Statistic title="Prompt Tokens" value={usageSummary?.promptTokens ?? 0} />
+              </Card>
+              <Card style={{ flex: '1 1 180px' }}>
+                <Statistic title="Completion Tokens" value={usageSummary?.completionTokens ?? 0} />
+              </Card>
+              <Card style={{ flex: '1 1 180px' }}>
+                <Statistic title="平均耗时 (ms)" value={Math.round(usageSummary?.avgLatencyMs ?? 0)} />
+              </Card>
+            </Flex>
+            <PagedTable<UsageRecordView>
+              rowKey="id"
+              headerTitle="用量明细"
+              columns={usageColumns}
+              search={false}
+              options={false}
+              params={reloadParams}
+              request={(params) => fetchPage<UsageRecordView>('/api/v1/admin/usage', params)}
+            />
+          </Flex>
+        )}
+
         {tab === 'logs' && (
           <Flex vertical gap={12}>
             <Flex gap={8} wrap align="center">
@@ -979,6 +1322,228 @@ export default function App() {
             />
           </Flex>
         )}
+
+        <Modal
+          open={configOpen}
+          title={`扩展配置：${configExt?.name ?? configExt?.id ?? ''}`}
+          okText="保存配置"
+          cancelText="取消"
+          confirmLoading={configSaving}
+          onOk={() => void saveExtensionConfig()}
+          onCancel={() => setConfigOpen(false)}
+          destroyOnHidden
+          width={560}
+        >
+          {configData && configData.fields.length > 0 ? (
+            <Form layout="vertical" style={{ marginTop: 12 }}>
+              {configData.fields.map((field) => (
+                <Form.Item
+                  key={field.key}
+                  label={field.label}
+                  required={field.required}
+                  extra={field.description || (field.secret ? '密钥只写不回显，留空表示保持已配置的值不变' : undefined)}
+                >
+                  {field.type === 'secret' ? (
+                    <Input.Password
+                      value={configValues[field.key] ?? ''}
+                      placeholder={configData.configuredSecrets.includes(field.key) ? '已配置，留空保持不变' : '请输入'}
+                      autoComplete="new-password"
+                      onChange={(event) =>
+                        setConfigValues((prev) => ({ ...prev, [field.key]: event.target.value }))
+                      }
+                    />
+                  ) : field.type === 'select' ? (
+                    <Select
+                      value={configValues[field.key] ?? field.defaultValue ?? undefined}
+                      options={field.options.map((option) => ({ value: option, label: option }))}
+                      onChange={(value) => setConfigValues((prev) => ({ ...prev, [field.key]: String(value) }))}
+                    />
+                  ) : field.type === 'boolean' ? (
+                    <Select
+                      value={configValues[field.key] ?? field.defaultValue ?? 'false'}
+                      options={[
+                        { value: 'true', label: '是' },
+                        { value: 'false', label: '否' },
+                      ]}
+                      onChange={(value) => setConfigValues((prev) => ({ ...prev, [field.key]: String(value) }))}
+                    />
+                  ) : (
+                    <Input
+                      type={field.type === 'number' ? 'number' : 'text'}
+                      value={configValues[field.key] ?? ''}
+                      placeholder={field.defaultValue ?? ''}
+                      onChange={(event) =>
+                        setConfigValues((prev) => ({ ...prev, [field.key]: event.target.value }))
+                      }
+                    />
+                  )}
+                </Form.Item>
+              ))}
+            </Form>
+          ) : (
+            <Alert type="info" showIcon message="该扩展未声明配置项" />
+          )}
+        </Modal>
+
+        <Drawer
+          open={logsOpen}
+          title={`插件日志：${logsExt?.name ?? logsExt?.id ?? ''}`}
+          width={760}
+          onClose={() => setLogsOpen(false)}
+        >
+          {logsData && (
+            <Flex vertical gap={12}>
+              <Space wrap>
+                <Badge status={logsData.enabled ? 'success' : 'default'} text={logsData.enabled ? '已启用' : '已停用'} />
+                <Tag>运行状态：{logsData.runtimeState}</Tag>
+                <Tag color={logsData.connected ? 'blue' : 'default'}>
+                  {logsData.connected ? '会话已连接' : '会话未启动'}
+                </Tag>
+                {logsData.lastError && <Typography.Text type="danger">{logsData.lastError}</Typography.Text>}
+              </Space>
+              {logsData.lines.length > 0 ? (
+                <pre className="plugento-log-view">{logsData.lines.join('\n')}</pre>
+              ) : (
+                <Empty description="暂无插件日志（插件启动后的 stderr 会记录在这里）" />
+              )}
+            </Flex>
+          )}
+        </Drawer>
+
+        <Modal
+          open={versionsOpen}
+          title={`版本历史：${versionsExt?.name ?? versionsExt?.id ?? ''}`}
+          footer={null}
+          width={720}
+          onCancel={() => setVersionsOpen(false)}
+          destroyOnHidden
+        >
+          <List
+            dataSource={versions}
+            locale={{ emptyText: '暂无版本记录（只有通过管理端 zip 安装的插件才有版本历史）' }}
+            renderItem={(item) => (
+              <List.Item
+                actions={[
+                  <Button
+                    key="rollback"
+                    size="small"
+                    disabled={item.active}
+                    onClick={() => void rollbackVersion(item.version)}
+                  >
+                    {item.active ? '当前版本' : '回滚到此版本'}
+                  </Button>,
+                ]}
+              >
+                <List.Item.Meta
+                  title={
+                    <Space>
+                      <Typography.Text code>{item.version}</Typography.Text>
+                      {item.active && <Tag color="green">当前</Tag>}
+                    </Space>
+                  }
+                  description={`安装时间：${formatTime(item.installedAt)} · ${item.packagePath}`}
+                />
+              </List.Item>
+            )}
+          />
+        </Modal>
+
+        <ModalForm<SkillForm>
+          key={editingSkill?.id ?? 'new-skill'}
+          title={editingSkill ? '编辑技能' : '新增技能'}
+          width={560}
+          open={skillModalOpen}
+          onOpenChange={setSkillModalOpen}
+          initialValues={editingSkill ?? { enabled: true }}
+          onFinish={async (values) => {
+            try {
+              await saveSkill(values);
+              message.success(editingSkill ? '技能已更新' : '技能已创建');
+              setSkillModalOpen(false);
+              setEditingSkill(null);
+              return true;
+            } catch (e) {
+              message.error(e instanceof Error ? e.message : '保存失败');
+              return false;
+            }
+          }}
+        >
+          <ProFormText name="key" label="Key" rules={[{ required: true, message: '请输入技能 Key' }]} />
+          <ProFormText name="name" label="名称" rules={[{ required: true, message: '请输入技能名称' }]} />
+          <ProFormText name="description" label="说明" />
+          <ProFormTextArea
+            name="promptMd"
+            label="技能提示词（Markdown）"
+            fieldProps={{ rows: 6 }}
+            rules={[{ required: true, message: '请输入技能提示词' }]}
+          />
+          <ProFormSwitch name="enabled" label="启用" />
+        </ModalForm>
+
+        <Drawer
+          open={runDetailOpen}
+          title={`运行详情：Run #${runDetailRun?.id ?? ''}`}
+          width={760}
+          onClose={() => setRunDetailOpen(false)}
+        >
+          {runDetailRun && (
+            <Flex vertical gap={16}>
+              <Descriptions column={2} size="small" bordered>
+                <Descriptions.Item label="状态">
+                  <Tag color={runDetailRun.status === 'COMPLETED' ? 'green' : runDetailRun.status === 'FAILED' ? 'red' : 'blue'}>
+                    {runDetailRun.status}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="会话">#{runDetailRun.sessionId}</Descriptions.Item>
+                <Descriptions.Item label="Prompt tokens">{runDetailRun.promptTokens ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label="Completion tokens">{runDetailRun.completionTokens ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label="开始时间">{formatTime(runDetailRun.startedAt)}</Descriptions.Item>
+                <Descriptions.Item label="结束时间">{formatTime(runDetailRun.finishedAt)}</Descriptions.Item>
+                {runDetailRun.errorMessage && (
+                  <Descriptions.Item label="错误" span={2}>
+                    <Typography.Text type="danger">{runDetailRun.errorMessage}</Typography.Text>
+                  </Descriptions.Item>
+                )}
+              </Descriptions>
+              {runDetailLoading ? (
+                <Flex justify="center" style={{ padding: 24 }}>
+                  <Spin />
+                </Flex>
+              ) : runSteps.length === 0 ? (
+                <Empty description="该运行暂无步骤记录" />
+              ) : (
+                <Timeline
+                  items={runSteps.map((step) => ({
+                    color: step.status === 'SUCCESS' ? 'green' : step.status === 'FAILED' ? 'red' : 'blue',
+                    children: (
+                      <Flex vertical gap={4}>
+                        <Space wrap>
+                          <Typography.Text strong>
+                            #{step.seq} {step.type}
+                          </Typography.Text>
+                          {step.toolName && <Typography.Text code>{step.toolName}</Typography.Text>}
+                          <Tag color={step.status === 'SUCCESS' ? 'green' : step.status === 'FAILED' ? 'red' : 'default'}>
+                            {step.status}
+                          </Tag>
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatTime(step.startedAt)} → {formatTime(step.finishedAt)}
+                          </Typography.Text>
+                        </Space>
+                        {step.errorMessage && <Typography.Text type="danger">{step.errorMessage}</Typography.Text>}
+                        {step.requestJson && (
+                          <pre className="plugento-log-view" style={{ maxHeight: 140 }}>{step.requestJson}</pre>
+                        )}
+                        {step.responseJson && (
+                          <pre className="plugento-log-view" style={{ maxHeight: 140 }}>{step.responseJson}</pre>
+                        )}
+                      </Flex>
+                    ),
+                  }))}
+                />
+              )}
+            </Flex>
+          )}
+        </Drawer>
       </PageContainer>
     </ProLayout>
   );

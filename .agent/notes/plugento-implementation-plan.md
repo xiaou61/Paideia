@@ -14,6 +14,7 @@
 - [x] Step 3 管理端与扩展闭环（扩展启停 + extension_installations、槽位绑定 capability_bindings、助手、模型 Profile（密钥加密）、成员、运行记录、技能展示、apps/admin）
 - [x] Step 4 扩展性验证与收尾（Python 插件 SDK + 插件模板 + text-tools 第二插件 + ACP Harness 适配 + docs/plugin-development.md + 2 个前端构建）
 - [x] 质量补强（通用工具 plugento-common、@plugento/core/ui、Ant Design 6 组件库封装、统一分页 PageQuery/PageResult + PagedTable、audit_logs 操作日志中心）
+- [x] 完整能力补齐（14 个槽位契约与默认实现、扩展配置/日志健康/升级回滚、自定义技能 CRUD、用量统计、运行详情时间线、Java 扩展 SDK、TS/Java 插件 SDK、channel/ui SDK、plugin-ui 宿主）
 
 ---
 

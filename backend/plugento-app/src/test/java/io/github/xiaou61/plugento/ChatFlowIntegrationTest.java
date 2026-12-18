@@ -133,6 +133,14 @@ class ChatFlowIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM usage_records WHERE run_id = ?", Integer.class, runId)).isEqualTo(1);
 
+        // 9.1 管理端运行详情：步骤时间线接口返回 run_steps
+        HttpResponse<String> stepsResp = get("/api/v1/admin/runs/" + runId + "/steps", access);
+        assertThat(stepsResp.statusCode()).isEqualTo(200);
+        JsonNode steps = JSON.readTree(stepsResp.body());
+        assertThat(steps.isArray()).isTrue();
+        assertThat(steps.size()).isGreaterThanOrEqualTo(1);
+        assertThat(steps.toString()).contains("LLM_CALL").contains("SUCCESS");
+
         // 10. refresh 轮换 + 旧 refresh 重用检测
         HttpResponse<String> refreshed = postJson("/api/v1/auth/refresh",
                 Map.of("refreshToken", refresh), null);
