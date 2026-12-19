@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.kernel.api.admin.SkillAdminApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
@@ -9,7 +10,9 @@ import io.github.xiaou61.plugento.kernel.persistence.SkillMapper;
 import io.github.xiaou61.plugento.kernel.persistence.SkillRow;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -99,6 +102,7 @@ public class SkillAdminService implements SkillAdminApi {
         row.enabled = true;
         row.createdAt = Instant.now();
         mapper.insert(row);
+        AuditChanges.record(null, snapshot(row));
         return toView(row);
     }
 
@@ -139,6 +143,7 @@ public class SkillAdminService implements SkillAdminApi {
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("技能 Key 已存在：" + key);
         }
+        AuditChanges.record(null, snapshot(row));
         return toView(row);
     }
 
@@ -147,6 +152,7 @@ public class SkillAdminService implements SkillAdminApi {
     public SkillAdminView update(long workspaceId, long id, SkillAdminInput input) {
         SkillRow row = mapper.findById(id, workspaceId)
                 .orElseThrow(() -> new NotFoundException("技能不存在"));
+        Map<String, Object> before = snapshot(row);
         if (input == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
@@ -177,15 +183,30 @@ public class SkillAdminService implements SkillAdminApi {
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("技能 Key 已存在：" + row.skillKey);
         }
+        AuditChanges.record(before, snapshot(row));
         return toView(row);
     }
 
     @Override
     @Transactional
     public void delete(long workspaceId, long id) {
+        SkillRow row = mapper.findById(id, workspaceId)
+                .orElseThrow(() -> new NotFoundException("技能不存在"));
+        Map<String, Object> before = snapshot(row);
         if (mapper.delete(id, workspaceId) == 0) {
             throw new NotFoundException("技能不存在");
         }
+        AuditChanges.record(before, null);
+    }
+
+    private static Map<String, Object> snapshot(SkillRow row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("key", row.skillKey);
+        map.put("name", row.name);
+        map.put("description", row.description);
+        map.put("promptMd", row.promptMd);
+        map.put("enabled", Boolean.TRUE.equals(row.enabled));
+        return map;
     }
 
     private static SkillAdminView toView(SkillRow row) {

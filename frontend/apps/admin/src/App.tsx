@@ -136,6 +136,8 @@ type AuditLogView = {
   statusCode: number | null;
   success: boolean;
   errorMessage: string | null;
+  requestJson: string | null;
+  changesJson: string | null;
   ip: string | null;
   userAgent: string | null;
   createdAt: string;
@@ -298,6 +300,10 @@ const SLOT_GROUPS: { title: string; slots: string[] }[] = [
 
 const AUDIT_ACTION_OPTIONS = [
   { value: 'auth.login', label: '用户登录' },
+  { value: 'auth.login.failed', label: '用户登录失败' },
+  { value: 'auth.refresh', label: '刷新登录令牌' },
+  { value: 'auth.refresh.failed', label: '刷新令牌失败' },
+  { value: 'auth.logout', label: '退出登录' },
   { value: 'extension.update', label: '修改扩展启停状态' },
   { value: 'extension.install', label: '安装扩展插件' },
   { value: 'extension.config.update', label: '更新扩展配置' },
@@ -328,6 +334,15 @@ function formatTime(value?: string | null): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString('zh-CN', { hour12: false });
+}
+
+function prettyJson(value?: string | null): string {
+  if (!value) return '';
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
 }
 
 function AgentIconUpload({
@@ -433,6 +448,7 @@ export default function App() {
   const [runDetailLoading, setRunDetailLoading] = useState(false);
   const [runDetailRun, setRunDetailRun] = useState<RunAdminView | null>(null);
   const [runSteps, setRunSteps] = useState<RunStepView[]>([]);
+  const [auditDetail, setAuditDetail] = useState<AuditLogView | null>(null);
 
   const reloadParams = useMemo(() => ({ reload: reloadKey }), [reloadKey]);
   const logParams = useMemo(() => ({ ...logFilters, reload: reloadKey }), [logFilters, reloadKey]);
@@ -834,6 +850,12 @@ export default function App() {
   }
 
   function logout() {
+    if (token) {
+      void apiRequest<void>('/api/v1/auth/logout', token, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }).catch(() => undefined);
+    }
     removeToken();
     setToken(null);
     setUser(null);
@@ -1207,6 +1229,16 @@ export default function App() {
         ) : (
           '—'
         ),
+    },
+    {
+      title: '详情',
+      valueType: 'option',
+      width: 80,
+      render: (_, record) => (
+        <Button size="small" type="link" onClick={() => setAuditDetail(record)}>
+          查看
+        </Button>
+      ),
     },
   ];
 
@@ -2213,6 +2245,72 @@ export default function App() {
                   }))}
                 />
               )}
+            </Flex>
+          )}
+        </Drawer>
+
+        <Drawer
+          open={auditDetail != null}
+          title={`操作详情：${auditDetail?.description ?? ''}`}
+          width={720}
+          onClose={() => setAuditDetail(null)}
+        >
+          {auditDetail && (
+            <Flex vertical gap={16}>
+              <Descriptions column={2} size="small" bordered>
+                <Descriptions.Item label="操作人">
+                  {auditDetail.actorDisplayName || auditDetail.actorUsername || '—'}
+                </Descriptions.Item>
+                <Descriptions.Item label="角色">{auditDetail.actorRole ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label="动作">
+                  <Space direction="vertical" size={2}>
+                    <Typography.Text>{auditDetail.description}</Typography.Text>
+                    <Tag style={{ width: 'fit-content' }}>{auditDetail.action}</Tag>
+                  </Space>
+                </Descriptions.Item>
+                <Descriptions.Item label="结果">
+                  <Tag color={auditDetail.success ? 'green' : 'red'}>
+                    {auditDetail.success ? '成功' : '失败'}
+                    {auditDetail.statusCode ? ` ${auditDetail.statusCode}` : ''}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="目标">
+                  {auditDetail.targetType ? `${auditDetail.targetType}${auditDetail.targetId ? ` #${auditDetail.targetId}` : ''}` : '—'}
+                </Descriptions.Item>
+                <Descriptions.Item label="请求">
+                  {auditDetail.httpMethod} {auditDetail.path}
+                </Descriptions.Item>
+                <Descriptions.Item label="IP">{auditDetail.ip ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label="时间">{formatTime(auditDetail.createdAt)}</Descriptions.Item>
+                {auditDetail.errorMessage && (
+                  <Descriptions.Item label="错误" span={2}>
+                    <Typography.Text type="danger">{auditDetail.errorMessage}</Typography.Text>
+                  </Descriptions.Item>
+                )}
+                {auditDetail.userAgent && (
+                  <Descriptions.Item label="User-Agent" span={2}>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {auditDetail.userAgent}
+                    </Typography.Text>
+                  </Descriptions.Item>
+                )}
+              </Descriptions>
+              <div>
+                <Typography.Title level={5}>请求参数（已脱敏）</Typography.Title>
+                {auditDetail.requestJson ? (
+                  <pre className="plugento-log-view">{prettyJson(auditDetail.requestJson)}</pre>
+                ) : (
+                  <Typography.Text type="secondary">无请求参数</Typography.Text>
+                )}
+              </div>
+              <div>
+                <Typography.Title level={5}>变更前后差异</Typography.Title>
+                {auditDetail.changesJson ? (
+                  <pre className="plugento-log-view">{prettyJson(auditDetail.changesJson)}</pre>
+                ) : (
+                  <Typography.Text type="secondary">该操作未记录字段级变更</Typography.Text>
+                )}
+              </div>
             </Flex>
           )}
         </Drawer>

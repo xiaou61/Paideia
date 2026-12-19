@@ -360,6 +360,12 @@ export default function App() {
   }
 
   async function logout() {
+    if (token) {
+      await apiRequest<void>('/api/v1/auth/logout', token, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }).catch(() => undefined);
+    }
     removeToken();
     setToken(null);
     setUser(null);

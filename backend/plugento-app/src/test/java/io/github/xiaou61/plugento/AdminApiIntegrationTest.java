@@ -63,6 +63,9 @@ class AdminApiIntegrationTest {
     @DisplayName("管理端闭环：扩展启停、槽位绑定、助手、模型 Profile（密钥加密）、成员、运行记录；非管理员 403")
     void adminEndpointsFlow() throws Exception {
         String adminToken = login("admin", "plugento-dev");
+        HttpResponse<String> failedLogin = send("POST", "/api/v1/auth/login",
+                Map.of("username", "admin", "password", "wrong-password-123"), null);
+        assertThat(failedLogin.statusCode()).isEqualTo(401);
 
         // 1. 扩展列表 & 启停
         HttpResponse<String> exts = send("GET", "/api/v1/extensions?page=1&size=50", null, adminToken);
@@ -353,6 +356,27 @@ class AdminApiIntegrationTest {
         JsonNode filteredPage = JSON.readTree(filteredLogs.body());
         assertThat(filteredPage.path("items").size()).isGreaterThan(0);
         assertThat(filteredPage.path("items").toString()).contains("extension.update");
+        HttpResponse<String> failedLoginLogs = send(
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=auth.login.failed", null, adminToken);
+        assertThat(failedLoginLogs.statusCode()).isEqualTo(200);
+        assertThat(failedLoginLogs.body()).contains("auth.login.failed").contains("\"success\":false")
+                .doesNotContain("wrong-password-123");
+        HttpResponse<String> agentUpdateLogs = send(
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=agent.update", null, adminToken);
+        assertThat(agentUpdateLogs.statusCode()).isEqualTo(200);
+        assertThat(agentUpdateLogs.body()).contains("requestJson").contains("changesJson")
+                .contains("before").contains("after").contains("测试助手-改");
+        HttpResponse<String> configUpdateLogs = send(
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=extension.config.update", null, adminToken);
+        assertThat(configUpdateLogs.statusCode()).isEqualTo(200);
+        assertThat(configUpdateLogs.body()).contains("requestJson").contains("changesJson")
+                .doesNotContain("cfg-secret-token").contains("******");
+        HttpResponse<String> logoutResp = send("POST", "/api/v1/auth/logout", Map.of(), adminToken);
+        assertThat(logoutResp.statusCode()).isEqualTo(204);
+        HttpResponse<String> logoutLogs = send(
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=auth.logout", null, adminToken);
+        assertThat(logoutLogs.statusCode()).isEqualTo(200);
+        assertThat(logoutLogs.body()).contains("auth.logout");
         HttpResponse<String> onePerPage = send("GET", "/api/v1/admin/audit-logs?page=1&size=1", null, adminToken);
         assertThat(JSON.readTree(onePerPage.body()).path("items").size()).isEqualTo(1);
     }

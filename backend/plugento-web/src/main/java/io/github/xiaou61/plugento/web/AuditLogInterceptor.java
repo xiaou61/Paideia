@@ -3,10 +3,12 @@ package io.github.xiaou61.plugento.web;
 import io.github.xiaou61.plugento.account.api.AccountApi;
 import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.account.api.UserView;
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.common.util.Errors;
 import io.github.xiaou61.plugento.kernel.api.admin.AuditLogApi;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -30,6 +32,8 @@ public class AuditLogInterceptor implements HandlerInterceptor {
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
             Object handler, Exception ex) {
+        // 无论是否命中注解都清理当前线程的变更采集，避免线程复用时串数据
+        Map<String, Map<String, Object>> changes = AuditChanges.drain();
         if (!(handler instanceof HandlerMethod handlerMethod)) {
             return;
         }
@@ -64,6 +68,8 @@ public class AuditLogInterceptor implements HandlerInterceptor {
                     response.getStatus(),
                     success,
                     WebAuditSupport.errorMessage(ex),
+                    WebAuditSupport.requestJson(request),
+                    WebAuditSupport.changesJson(changes),
                     WebAuditSupport.clientIp(request),
                     WebAuditSupport.userAgent(request)));
         } catch (RuntimeException e) {

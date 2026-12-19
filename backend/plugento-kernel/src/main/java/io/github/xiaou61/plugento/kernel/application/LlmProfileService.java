@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.kernel.api.admin.LlmProfileApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
@@ -8,7 +9,9 @@ import io.github.xiaou61.plugento.kernel.persistence.LlmProfileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileRow;
 import io.github.xiaou61.plugento.kernel.security.SecretBox;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +57,7 @@ public class LlmProfileService implements LlmProfileApi {
         row.createdAt = now;
         row.updatedAt = now;
         mapper.insert(row);
+        AuditChanges.record(null, snapshot(row));
         return toView(row);
     }
 
@@ -62,6 +66,7 @@ public class LlmProfileService implements LlmProfileApi {
     public LlmProfileView update(long workspaceId, long id, LlmProfileInput input) {
         LlmProfileRow existing = mapper.findByIdAndWorkspace(id, workspaceId)
                 .orElseThrow(() -> new NotFoundException("模型 Profile 不存在"));
+        Map<String, Object> before = snapshot(existing);
         String name = input != null && !isBlank(input.name()) ? input.name().trim() : existing.name;
         String providerKind = input != null && !isBlank(input.providerKind())
                 ? input.providerKind().trim() : existing.providerKind;
@@ -78,14 +83,31 @@ public class LlmProfileService implements LlmProfileApi {
         Instant now = Instant.now();
         mapper.update(id, workspaceId, name, providerKind, baseUrl, model, apiKeyEnc, isDefault, enabled, now);
         LlmProfileRow updated = mapper.findByIdAndWorkspace(id, workspaceId).orElse(existing);
+        AuditChanges.record(before, snapshot(updated));
         return toView(updated);
     }
 
     @Override
     public void delete(long workspaceId, long id) {
+        LlmProfileRow existing = mapper.findByIdAndWorkspace(id, workspaceId)
+                .orElseThrow(() -> new NotFoundException("模型 Profile 不存在"));
+        Map<String, Object> before = snapshot(existing);
         if (mapper.delete(id, workspaceId) == 0) {
             throw new NotFoundException("模型 Profile 不存在");
         }
+        AuditChanges.record(before, null);
+    }
+
+    private static Map<String, Object> snapshot(LlmProfileRow row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("name", row.name);
+        map.put("providerKind", row.providerKind);
+        map.put("baseUrl", row.baseUrl);
+        map.put("model", row.model);
+        map.put("hasApiKey", row.apiKeyEnc != null && !row.apiKeyEnc.isBlank());
+        map.put("isDefault", Boolean.TRUE.equals(row.isDefault));
+        map.put("enabled", Boolean.TRUE.equals(row.enabled));
+        return map;
     }
 
     private LlmProfileView toView(LlmProfileRow row) {

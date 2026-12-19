@@ -190,6 +190,12 @@ class ChatFlowIntegrationTest {
         HttpResponse<String> afterReuse = postJson("/api/v1/auth/refresh",
                 Map.of("refreshToken", newRefresh), null);
         assertThat(afterReuse.statusCode()).isEqualTo(401);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.refresh'", Integer.class))
+                .isGreaterThanOrEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.refresh.failed'", Integer.class))
+                .isGreaterThanOrEqualTo(1);
 
         // 11. 删会话与测试 Agent
         HttpResponse<String> deleted = delete("/api/v1/sessions/" + sessionId, newAccess);

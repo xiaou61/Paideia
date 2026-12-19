@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionAdminApi;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionView;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
@@ -77,8 +78,16 @@ public class ExtensionAdminService implements ExtensionAdminApi {
                 .orElseThrow(() -> new NotFoundException("扩展不存在：" + extensionId));
         Map<String, ExtensionInstallationRow> rows = sync(workspaceId);
         ExtensionInstallationRow row = rows.get(extensionId);
+        boolean beforeEnabled = row.enabled == null || row.enabled;
         installationMapper.updateEnabled(row.id, enabled, Instant.now());
         row.enabled = enabled;
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("extensionId", extensionId);
+        before.put("enabled", beforeEnabled);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("extensionId", extensionId);
+        after.put("enabled", enabled);
+        AuditChanges.record("enabled", before, after);
         if (manifest.kind() == ExtensionKind.TOOL_PLUGIN) {
             toolRegistry.setEnabled(extensionId, enabled);
         }
@@ -125,8 +134,25 @@ public class ExtensionAdminService implements ExtensionAdminApi {
         ExtensionInstallationRow installation = installationMapper.find(workspaceId, extensionId)
                 .orElseThrow(() -> new NotFoundException("扩展尚未安装：" + extensionId));
         Map<String, String> incoming = values == null ? Map.of() : values;
-        Instant now = Instant.now();
+        Map<String, ExtensionConfigRow> saved = new LinkedHashMap<>();
+        for (ExtensionConfigRow existing : configMapper.listByInstallation(installation.id)) {
+            saved.put(existing.configKey, existing);
+        }
+        Map<String, String> beforeConfig = new LinkedHashMap<>();
+        Map<String, String> afterConfig = new LinkedHashMap<>();
         for (ExtensionConfigField field : ExtensionConfigSchema.parse(manifest.configSchemaJson())) {
+            ExtensionConfigRow existing = saved.get(field.key());
+            if (existing != null && existing.valueEnc != null && !existing.valueEnc.isBlank()) {
+                if (field.secret()) {
+                    beforeConfig.put(field.key(), "******");
+                } else {
+                    try {
+                        beforeConfig.put(field.key(), secretBox.decrypt(existing.valueEnc));
+                    } catch (RuntimeException ignored) {
+                        // 旧密文无法解密时不做差异对比
+                    }
+                }
+            }
             if (!incoming.containsKey(field.key())) {
                 continue;
             }
@@ -137,13 +163,27 @@ public class ExtensionAdminService implements ExtensionAdminApi {
             if (field.secret() && value.isBlank()) {
                 continue;
             }
+            if (field.secret()) {
+                afterConfig.put(field.key(), "******（已更新）");
+            } else {
+                afterConfig.put(field.key(), value);
+            }
             ExtensionConfigRow row = new ExtensionConfigRow();
             row.installationId = installation.id;
             row.configKey = field.key();
             row.valueEnc = secretBox.encrypt(value);
             row.isSecret = field.secret();
-            row.updatedAt = now;
+            row.updatedAt = Instant.now();
             configMapper.upsert(row);
+        }
+        if (!beforeConfig.equals(afterConfig)) {
+            Map<String, Object> before = new LinkedHashMap<>();
+            before.put("extensionId", extensionId);
+            before.put("values", beforeConfig);
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("extensionId", extensionId);
+            after.put("values", afterConfig);
+            AuditChanges.record("config", before, after);
         }
         toolRegistry.resetProvider(extensionId);
     }

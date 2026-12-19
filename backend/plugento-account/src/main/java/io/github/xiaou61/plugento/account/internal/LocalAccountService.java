@@ -15,10 +15,13 @@ import io.github.xiaou61.plugento.account.internal.persistence.UserRow;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.common.util.Digests;
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -172,15 +175,31 @@ public class LocalAccountService implements AccountApi {
         membership.role = normalizedRole;
         membership.createdAt = now;
         membershipMapper.insert(membership);
-        return new UserView(user.id, user.username, user.displayName, normalizedRole, workspaceId);
+        UserView view = new UserView(user.id, user.username, user.displayName, normalizedRole, workspaceId);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("workspaceId", workspaceId);
+        after.put("userId", view.id());
+        after.put("username", view.username());
+        after.put("displayName", view.displayName());
+        after.put("role", view.role());
+        AuditChanges.record("member", null, after);
+        return view;
     }
 
     @Override
     @Transactional
     public void deleteMember(long workspaceId, long userId) {
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("workspaceId", workspaceId);
+        before.put("userId", userId);
+        userMapper.findById(userId).ifPresent(user -> {
+            before.put("username", user.username);
+            before.put("displayName", user.displayName);
+        });
         if (membershipMapper.deleteByWorkspaceAndUser(workspaceId, userId) == 0) {
             throw new IllegalArgumentException("成员不存在");
         }
+        AuditChanges.record("member", before, null);
     }
 
     private LoginResult issueTokens(UserRow user, MembershipRow membership, String familyId) {

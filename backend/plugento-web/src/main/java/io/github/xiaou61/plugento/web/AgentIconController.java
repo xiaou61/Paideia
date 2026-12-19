@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.web;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -68,7 +69,9 @@ public class AgentIconController {
             throw new IllegalArgumentException("非法图标路径");
         }
         Files.write(target, bytes);
-        return new IconUploadResult("/api/v1/agent-icons/" + fileName);
+        String url = "/api/v1/agent-icons/" + fileName;
+        AuditChanges.record("icon", null, java.util.Map.of("url", url));
+        return new IconUploadResult(url);
     }
 
     @GetMapping("/api/v1/agent-icons/{fileName}")

@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.kernel.api.admin.SlotAdminApi;
 import io.github.xiaou61.plugento.kernel.api.admin.SlotView;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
@@ -11,6 +12,7 @@ import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -95,7 +97,15 @@ public class SlotAdminService implements SlotAdminApi {
         if (slotRegistry.available(type).stream().noneMatch(id -> id.equals(extensionId))) {
             throw new NotFoundException("槽位没有可用的扩展实现：" + extensionId);
         }
+        String previousExtensionId = slotRegistry.activeExtension(type).orElse(null);
         slotRegistry.bind(type, extensionId);
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("slot", type.name());
+        before.put("extensionId", previousExtensionId);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("slot", type.name());
+        after.put("extensionId", extensionId);
+        AuditChanges.record("binding", before, after);
 
         bindingMapper.deleteBySlot(workspaceId, type.name());
         CapabilityBindingRow row = new CapabilityBindingRow();

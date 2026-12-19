@@ -3,7 +3,7 @@
 **插件化的企业 Agent 工作台底座**：把企业已有系统接成插件，业务人员用一句人话把活干完。
 
 - 当前版本：`0.0.1-rc.1`（Step 0–4：微内核 / 登录 / 流式会话、Excel 对账 POC、扩展与槽位管理、最小前端与管理端、插件 SDK 模板与 ACP Harness 适配）
-- 架构、业务架构图、模块划分、实现计划、参考项目笔记都在 [`.agent/notes/`](.agent/notes/)（建议先从 [plugento-implementation-plan.md](.agent/notes/plugento-implementation-plan.md) 看起）
+- 架构、业务架构图、模块划分、实现计划、参考项目笔记都在 [`.agent/notes/`](.agent/notes/)（建议先从 [plugento-implementation-plan.md](.agent/notes/plugento-implementation-plan.md) 看起）；专题讨论记录放 [`.agent/topics/`](.agent/topics/)，其中 [Agent 运行追踪](.agent/topics/agent-run-tracing.md) 待专题讨论
 
 ## 目录
 
@@ -36,7 +36,7 @@ scripts/                  本地测试辅助脚本
 - 组件库统一放在 `@plugento/ui`（`frontend/packages/ui`），基于 **Ant Design 6**、**Ant Design X 2**（对话组件：Bubble / Sender / Conversations / ThoughtChain / Welcome）和 **Ant Design ProComponents 3**（ProLayout / ProTable / ModalForm），全部 MIT 协议。
 - 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；简约白蓝企业主题 token（`theme.tsx`）、CSS 变量与基础样式（`styles/base.css`）、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
 - 管理端所有列表统一使用 `PagedTable`（默认 10 条/页，可切换 10/20/50，显示总数与快速跳转）；后端统一返回 `PageResult<T>`（`items / total / page / size`）。
-- 登录与所有写操作通过 `@AuditAction` + `AuditLogInterceptor` 统一记录到 `audit_logs`，管理端「操作日志」页支持分页以及按操作人、动作、执行结果筛选。
+- 登录（含失败）、令牌刷新（含失败）、退出与所有写操作通过 `@AuditAction` + `AuditLogInterceptor` 统一记录到 `audit_logs`；审计详情包含脱敏后的请求参数与字段级 before/after 变更差异（密码、令牌、密钥等自动打码），管理端「操作日志」页支持分页、按操作人/动作/结果筛选，并可点开详情抽屉查看请求与变更 JSON。
 
 ## 已实现能力（0.0.1-rc.1）
 

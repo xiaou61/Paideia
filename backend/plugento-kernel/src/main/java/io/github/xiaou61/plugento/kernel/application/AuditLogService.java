@@ -20,7 +20,8 @@ public class AuditLogService implements AuditLogApi {
 
     @Override
     public void record(AuditLogEntry entry) {
-        if (entry == null || entry.workspaceId() <= 0 || isBlank(entry.action())) {
+        // workspaceId = 0 表示全局认证事件（如登录失败），管理端查询时会一并返回
+        if (entry == null || entry.workspaceId() < 0 || isBlank(entry.action())) {
             return;
         }
         AuditLogRow row = new AuditLogRow();
@@ -33,6 +34,8 @@ public class AuditLogService implements AuditLogApi {
         row.description = entry.description();
         row.httpMethod = entry.httpMethod();
         row.path = entry.path();
+        row.requestJson = entry.requestJson();
+        row.changesJson = entry.changesJson();
         row.targetType = entry.targetType();
         row.targetId = entry.targetId();
         row.statusCode = entry.statusCode();
@@ -70,6 +73,8 @@ public class AuditLogService implements AuditLogApi {
                         row.statusCode,
                         Boolean.TRUE.equals(row.success),
                         row.errorMessage,
+                        row.requestJson,
+                        row.changesJson,
                         row.ip,
                         row.userAgent,
                         row.createdAt))

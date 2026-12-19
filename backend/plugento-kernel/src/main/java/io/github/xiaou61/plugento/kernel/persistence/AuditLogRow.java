@@ -13,6 +13,8 @@ public class AuditLogRow {
     public String description;
     public String httpMethod;
     public String path;
+    public String requestJson;
+    public String changesJson;
     public String targetType;
     public String targetId;
     public Integer statusCode;

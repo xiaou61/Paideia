@@ -22,6 +22,8 @@ public interface AuditLogApi {
             Integer statusCode,
             boolean success,
             String errorMessage,
+            String requestJson,
+            String changesJson,
             String ip,
             String userAgent) {}
 
@@ -40,6 +42,8 @@ public interface AuditLogApi {
             Integer statusCode,
             boolean success,
             String errorMessage,
+            String requestJson,
+            String changesJson,
             String ip,
             String userAgent,
             Instant createdAt) {}

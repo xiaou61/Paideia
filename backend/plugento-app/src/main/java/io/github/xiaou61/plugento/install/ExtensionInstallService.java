@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.install;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.builtin.mcp.McpToolProvider;
 import io.github.xiaou61.plugento.builtin.mcp.StdioMcpHost;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionInstallApi;
@@ -93,6 +94,7 @@ public class ExtensionInstallService implements ExtensionInstallApi {
             Path installRoot = Path.of(extensionManager.installDir()).toAbsolutePath().normalize();
             Path target = installRoot.resolve(extensionId).normalize();
             ExtensionInstallationRow row = installationMapper.find(workspaceId, extensionId).orElse(null);
+            String previousVersion = row == null ? null : row.version;
             if (row == null) {
                 row = new ExtensionInstallationRow();
                 row.workspaceId = workspaceId;
@@ -133,6 +135,13 @@ public class ExtensionInstallService implements ExtensionInstallApi {
             versionRow.active = true;
             versionRow.installedAt = now;
             versionMapper.insert(versionRow);
+            Map<String, Object> before = new LinkedHashMap<>();
+            before.put("extensionId", extensionId);
+            before.put("version", previousVersion);
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("extensionId", extensionId);
+            after.put("version", version);
+            AuditChanges.record("version", before, after);
             return new ExtensionView(extensionId, plugin.manifest().name(), version,
                     plugin.manifest().kind(), plugin.manifest().description(), plugin.trustLevel(),
                     true, "READY", false);
@@ -194,6 +203,13 @@ public class ExtensionInstallService implements ExtensionInstallApi {
                 "READY", null, now);
         versionMapper.clearActive(row.id);
         versionMapper.activate(versionRow.id);
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("extensionId", extensionId);
+        before.put("version", row.version);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("extensionId", extensionId);
+        after.put("version", plugin.manifest().version());
+        AuditChanges.record("version", before, after);
         return new ExtensionView(extensionId, plugin.manifest().name(), plugin.manifest().version(),
                 plugin.manifest().kind(), plugin.manifest().description(), plugin.trustLevel(),
                 row.enabled == null || row.enabled, "READY", false);

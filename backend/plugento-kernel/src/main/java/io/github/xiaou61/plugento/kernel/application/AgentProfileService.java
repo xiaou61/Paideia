@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.common.util.AuditChanges;
 import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.kernel.api.admin.AgentProfileApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
@@ -9,8 +10,10 @@ import io.github.xiaou61.plugento.kernel.persistence.AgentProfileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.AgentProfileRow;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,6 +96,7 @@ public class AgentProfileService implements AgentProfileApi {
         row.createdAt = now;
         row.updatedAt = now;
         mapper.insert(row);
+        AuditChanges.record(null, snapshot(row));
         return toView(row);
     }
 
@@ -124,6 +128,7 @@ public class AgentProfileService implements AgentProfileApi {
         row.createdAt = now;
         row.updatedAt = now;
         mapper.insert(row);
+        AuditChanges.record(null, snapshot(row));
         return toView(row);
     }
 
@@ -132,6 +137,7 @@ public class AgentProfileService implements AgentProfileApi {
     public AgentProfileView update(long workspaceId, long id, AgentProfileInput input) {
         AgentProfileRow row = mapper.findById(id, workspaceId)
                 .orElseThrow(() -> new NotFoundException("Agent 不存在"));
+        Map<String, Object> before = snapshot(row);
         if (input != null) {
             if (input.name() != null && !input.name().isBlank()) {
                 row.name = input.name().trim();
@@ -166,14 +172,19 @@ public class AgentProfileService implements AgentProfileApi {
         }
         row.updatedAt = Instant.now();
         mapper.update(row);
+        AuditChanges.record(before, snapshot(row));
         return toView(row);
     }
 
     @Override
     public void delete(long workspaceId, long id) {
+        AgentProfileRow row = mapper.findById(id, workspaceId)
+                .orElseThrow(() -> new NotFoundException("Agent 不存在"));
+        Map<String, Object> before = snapshot(row);
         if (mapper.delete(id, workspaceId) == 0) {
             throw new NotFoundException("Agent 不存在");
         }
+        AuditChanges.record(before, null);
     }
 
     /** 解析 agent_profiles.skill_keys_json（字符串数组）；历史数据或异常 JSON 视作空组合。 */
@@ -218,6 +229,20 @@ public class AgentProfileService implements AgentProfileApi {
 
     private static String normalizeCategory(String category) {
         return category == null || category.isBlank() ? DEFAULT_CATEGORY : category.trim();
+    }
+
+    private static Map<String, Object> snapshot(AgentProfileRow row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("name", row.name);
+        map.put("icon", row.icon);
+        map.put("description", row.description);
+        map.put("category", row.category);
+        map.put("systemPrompt", row.systemPrompt);
+        map.put("modelProfileId", row.modelProfileId);
+        map.put("skillKeys", parseSkillKeys(row.skillKeysJson));
+        map.put("isDefault", Boolean.TRUE.equals(row.isDefault));
+        map.put("enabled", Boolean.TRUE.equals(row.enabled));
+        return map;
     }
 
     private AgentProfileView toView(AgentProfileRow row) {

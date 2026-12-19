@@ -12,11 +12,11 @@ public interface AuditLogMapper {
 
     @Insert("""
             INSERT INTO audit_logs (workspace_id, actor_id, actor_username, actor_display_name, actor_role,
-                                    action, description, http_method, path, target_type, target_id,
-                                    status_code, success, error_message, ip, user_agent, created_at)
+                                    action, description, http_method, path, request_json, changes_json,
+                                    target_type, target_id, status_code, success, error_message, ip, user_agent, created_at)
             VALUES (#{workspaceId}, #{actorId}, #{actorUsername}, #{actorDisplayName}, #{actorRole},
-                    #{action}, #{description}, #{httpMethod}, #{path}, #{targetType}, #{targetId},
-                    #{statusCode}, #{success}, #{errorMessage}, #{ip}, #{userAgent}, #{createdAt})
+                    #{action}, #{description}, #{httpMethod}, #{path}, #{requestJson}, #{changesJson},
+                    #{targetType}, #{targetId}, #{statusCode}, #{success}, #{errorMessage}, #{ip}, #{userAgent}, #{createdAt})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(AuditLogRow row);
@@ -24,7 +24,7 @@ public interface AuditLogMapper {
     @Select("""
             <script>
             SELECT COUNT(*) FROM audit_logs
-            WHERE workspace_id = #{workspaceId}
+            WHERE (workspace_id = #{workspaceId} OR workspace_id = 0)
             <if test="keyword != null and keyword != ''">
               AND (actor_username LIKE CONCAT('%', #{keyword}, '%')
                    OR actor_display_name LIKE CONCAT('%', #{keyword}, '%')
@@ -45,10 +45,10 @@ public interface AuditLogMapper {
     @Select("""
             <script>
             SELECT id, workspace_id, actor_id, actor_username, actor_display_name, actor_role,
-                   action, description, http_method, path, target_type, target_id,
-                   status_code, success, error_message, ip, user_agent, created_at
+                   action, description, http_method, path, request_json, changes_json,
+                   target_type, target_id, status_code, success, error_message, ip, user_agent, created_at
             FROM audit_logs
-            WHERE workspace_id = #{workspaceId}
+            WHERE (workspace_id = #{workspaceId} OR workspace_id = 0)
             <if test="keyword != null and keyword != ''">
               AND (actor_username LIKE CONCAT('%', #{keyword}, '%')
                    OR actor_display_name LIKE CONCAT('%', #{keyword}, '%')
