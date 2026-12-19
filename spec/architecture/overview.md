@@ -12,7 +12,7 @@
 
 ![Plugento 业务架构](diagrams/plugento-business-architecture.svg)
 
-> 运行追踪专题架构与业务流程图见 [07-audit-and-tracing.md](07-audit-and-tracing.md) 与 `diagrams/agent-run-tracing-*.svg`。
+> 运行追踪专题架构与业务流程图见 [operations/audit-and-tracing.md](../operations/audit-and-tracing.md) 与 `diagrams/agent-run-tracing-*.svg`。
 
 ## 2. 后端 11 个 Maven 模块
 
@@ -122,36 +122,16 @@ pnpm workspace（`frontend/`）：
           ──► LLM Provider（OpenAI 兼容，可经代理）
 ```
 
-> 实际地址、端口映射、凭据、服务器信息不在仓库内记录，见部署环境本机配置与 [08-security-and-config.md](08-security-and-config.md)/[09-testing-and-delivery.md](09-testing-and-delivery.md)。
+> 实际地址、端口映射、凭据、服务器信息不在仓库内记录，见部署环境本机配置与 [operations/security-and-config.md](../operations/security-and-config.md)/[operations/testing-and-delivery.md](../operations/testing-and-delivery.md)。
 
 ## 7. 关键架构决策索引
 
-- 微内核 + 槽位 + SDK：[ADR-0001](adr/ADR-0001-microkernel-slots-and-sdks.md)
-- 多 Agent 与市场：[ADR-0002](adr/ADR-0002-multi-agent-and-marketplace.md)
-- 白蓝简约企业 UI（取代玻璃主题）：[ADR-0003](adr/ADR-0003-clean-white-blue-enterprise-ui.md)
-- 统一分页与操作审计：[ADR-0004](adr/ADR-0004-pagination-and-audit-center.md)
-- 运行追踪 MVP：[ADR-0005](adr/ADR-0005-agent-run-tracing-mvp.md)
-- OTLP Protobuf/gRPC、采样与 Trace UI：[ADR-0006](adr/ADR-0006-otlp-protobuf-grpc-sampling-trace-ui.md)
-- JWT `jti` 唯一性：[ADR-0007](adr/ADR-0007-jwt-jti.md)
-- 扩展配置环境变量注入：[ADR-0008](adr/ADR-0008-extension-config-env-injection.md)
-- Spec 元仓库：[ADR-0009](adr/ADR-0009-spec-meta-repo.md)
-- 对齐业界实践（宪章/质量属性/需求追溯/自动校验）：[ADR-0010](adr/ADR-0010-align-spec-repo-with-industry-practices.md)
-
-## 8. arc42 章节对照
-
-本仓库采用按领域拆分的规格文件，而非单文件 arc42；对应关系如下：
-
-| arc42 章节 | Plugento 落点 |
-| --- | --- |
-| 1 引言与目标（含质量目标） | [00-product-overview.md](00-product-overview.md)、[10-quality-attributes.md](10-quality-attributes.md) §1 |
-| 2 约束 | [10-quality-attributes.md](10-quality-attributes.md) §4、[08-security-and-config.md](08-security-and-config.md) |
-| 3 上下文与范围 | [00-product-overview.md](00-product-overview.md) §7、本文 §1/§6 |
-| 4 解决方案策略 | [CONSTITUTION.md](CONSTITUTION.md)、本文 §2–§4 |
-| 5 构建块视图 | 本文 §2–§3（模块/槽位）、[02-domain-data-model.md](02-domain-data-model.md) |
-| 6 运行时视图 | 本文 §4、[07-audit-and-tracing.md](07-audit-and-tracing.md) |
-| 7 部署视图 | 本文 §6、[09-testing-and-delivery.md](09-testing-and-delivery.md) §4 |
-| 8 横切概念 | [07-audit-and-tracing.md](07-audit-and-tracing.md)、[08-security-and-config.md](08-security-and-config.md)、[04-frontend-ux.md](04-frontend-ux.md) |
-| 9 架构决策 | [adr/README.md](adr/README.md) |
-| 10 质量需求 | [10-quality-attributes.md](10-quality-attributes.md) §1–§3 |
-| 11 风险与技术债 | [10-quality-attributes.md](10-quality-attributes.md) §5、[ROADMAP.md](ROADMAP.md) |
-| 12 术语表 | [glossary.md](glossary.md) |
+- 微内核 + 槽位 + SDK：[ADR-0001](../adr/ADR-0001-microkernel-slots-and-sdks.md)
+- 多 Agent 与市场：[ADR-0002](../adr/ADR-0002-multi-agent-and-marketplace.md)
+- 白蓝简约企业 UI（取代玻璃主题）：[ADR-0003](../adr/ADR-0003-clean-white-blue-enterprise-ui.md)
+- 统一分页与操作审计：[ADR-0004](../adr/ADR-0004-pagination-and-audit-center.md)
+- 运行追踪 MVP：[ADR-0005](../adr/ADR-0005-agent-run-tracing-mvp.md)
+- OTLP Protobuf/gRPC、采样与 Trace UI：[ADR-0006](../adr/ADR-0006-otlp-protobuf-grpc-sampling-trace-ui.md)
+- JWT `jti` 唯一性：[ADR-0007](../adr/ADR-0007-jwt-jti.md)
+- 扩展配置环境变量注入：[ADR-0008](../adr/ADR-0008-extension-config-env-injection.md)
+- Spec 元仓库：[ADR-0009](../adr/ADR-0009-spec-meta-repo.md)

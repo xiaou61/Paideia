@@ -33,13 +33,13 @@ HTTP 请求
 ```
 
 - 全局认证事件（登录/登录失败/刷新/刷新失败/退出）写 `workspace_id=0`；管理端审计查询可见全局事件 + 当前工作区事件。
-- 审计动作共 28 个（认证 5 + 业务 23），完整清单见 [03-api-spec.md](03-api-spec.md#6-审计动作清单)。
+- 审计动作共 28 个（认证 5 + 业务 23），完整清单见 [api/api.md](../api/api.md#6-审计动作清单)。
 - `run.start` 通过请求属性 `plugento.audit.targetId` 回填 `runId`，使运行记录与操作日志可以互链。
 - 登录失败时记录尝试的用户名（如有）、IP、UA 与失败原因；密码绝不出现在 `requestJson`/`changesJson`。
 
 ### 2. 查询与展示
 
-- 接口：`GET /api/v1/admin/audit-logs?page=&size=&keyword=&action=&success=`；`keyword` 模糊匹配操作人、描述、动作、路径、targetId；分页见 [03-api-spec.md](03-api-spec.md)。
+- 接口：`GET /api/v1/admin/audit-logs?page=&size=&keyword=&action=&success=`；`keyword` 模糊匹配操作人、描述、动作、路径、targetId；分页见 [api/api.md](../api/api.md)。
 - 管理端「操作日志」页：统一 `PagedTable`（每页 10/20/50 + 总数 + 跳页），筛选区含动作下拉（中文标签）、关键字、成功/失败；列：时间、操作人（姓名/账号/角色）、动作（中文）、描述、目标（targetType/targetId）、方法与路径、状态码/成功徽标、IP、操作「查看」。
 - **详情抽屉**：基础信息 `Descriptions` + 请求参数（脱敏 JSON 格式化）+ 变更前后对比（before/after）+ 错误信息 + User-Agent；若 targetType=run 且 targetId 存在，可点击“查看运行追踪”打开运行详情抽屉的对应 Tab；运行详情里的审计 Tab 也可反跳审计详情。
 
@@ -64,9 +64,9 @@ HTTP 请求
 
 ### 5. 架构图与业务流程图
 
-![Agent 运行追踪技术架构](diagrams/agent-run-tracing-architecture.svg)
+![Agent 运行追踪技术架构](../architecture/diagrams/agent-run-tracing-architecture.svg)
 
-![Agent 运行追踪业务流程](diagrams/agent-run-tracing-business-flow.svg)
+![Agent 运行追踪业务流程](../architecture/diagrams/agent-run-tracing-business-flow.svg)
 
 ### 6. 组件一览
 
@@ -86,7 +86,7 @@ HTTP 请求
 
 ### 7. 数据模型、状态与保留
 
-表结构与索引见 [02-domain-data-model.md](02-domain-data-model.md#14-运行追踪plugento-kernel-tracejdbc3-张)。
+表结构与索引见 [architecture/data-model.md](../architecture/data-model.md#14-运行追踪plugento-kernel-tracejdbc3-张)。
 
 - `trace_runs`：每次 Run 一行摘要（状态、模型、tokens、耗时、错误、trace_id、起止时间）。
 - `trace_spans`：LLM_CALL、TOOL_CALL 及 OTLP_SPAN；`seq` 内存递增用于排序，确认 stepId 使用 seq；`request_summary/response_summary/attributes_json` 存截断摘要。

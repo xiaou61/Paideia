@@ -86,7 +86,7 @@ Run ──► AgentProfile（会话绑定）+ 本次临时 skillKey
 
 - 工作台：`GET /api/v1/agents`、`GET /api/v1/skills`、`POST /api/v1/sessions`。
 - 管理端：`/api/v1/agent-profiles`（CRUD、`GET /templates`、`POST /templates/{key}/install`、`POST /icon`）、`/api/v1/agent-icons/{fileName}`、`/api/v1/admin/skills`（CRUD、`GET /templates`、`POST /templates/{key}/install`）。
-- 详细字段/状态码见 [03-api-spec.md](03-api-spec.md) 与 [02-domain-data-model.md](02-domain-data-model.md)。
+- 详细字段/状态码见 [api/api.md](../api/api.md) 与 [architecture/data-model.md](../architecture/data-model.md)。
 
 ## 6. 约束与后续方向
 

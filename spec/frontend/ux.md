@@ -116,4 +116,4 @@ frontend/
 
 ## 8. 历史
 
-- 曾实现“玻璃拟态”主题（提交 `f9195788`），实际评审后被否；在 `08bf4117` 整体替换为当前白蓝企业风。[ADR-0003](adr/ADR-0003-clean-white-blue-enterprise-ui.md)
+- 曾实现“玻璃拟态”主题（提交 `f9195788`），实际评审后被否；在 `08bf4117` 整体替换为当前白蓝企业风。[ADR-0003](../adr/ADR-0003-clean-white-blue-enterprise-ui.md)

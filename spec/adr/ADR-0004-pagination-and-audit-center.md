@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-19
-- 相关：[03-api-spec.md](../03-api-spec.md)、[04-frontend-ux.md](../04-frontend-ux.md)、[07-audit-and-tracing.md](../07-audit-and-tracing.md)
+- 相关：[api/api.md](../api/api.md)、[frontend/ux.md](../frontend/ux.md)、[operations/audit-and-tracing.md](../operations/audit-and-tracing.md)
 
 ## 背景
 

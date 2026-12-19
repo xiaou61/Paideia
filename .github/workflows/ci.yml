@@ -74,14 +74,3 @@ jobs:
           python-version: '3.12'
       - name: Python plugin SDK syntax check
         run: python -m py_compile sdk/plugin-sdk-python/plugento_sdk.py sdk/channel-sdk/channel_sdk.py plugins/excel/server.py plugins/text-tools/server.py
-
-  docs:
-    name: Docs and spec checks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Validate spec meta-repo and docs
-        run: python scripts/spec-check.py

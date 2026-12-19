@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-19
-- 相关：[07-audit-and-tracing.md](../07-audit-and-tracing.md)、[03-api-spec.md](../03-api-spec.md)
+- 相关：[operations/audit-and-tracing.md](../operations/audit-and-tracing.md)、[api/api.md](../api/api.md)
 
 ## 背景
 

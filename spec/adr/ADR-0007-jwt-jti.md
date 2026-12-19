@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-19
-- 相关：[08-security-and-config.md](../08-security-and-config.md)、[09-testing-and-delivery.md](../09-testing-and-delivery.md)
+- 相关：[operations/security-and-config.md](../operations/security-and-config.md)、[operations/testing-and-delivery.md](../operations/testing-and-delivery.md)
 
 ## 背景
 

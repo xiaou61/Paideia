@@ -76,9 +76,6 @@ cd sdk/plugin-sdk-ts && node --test test/plugin.test.mjs
 
 # 后端打包（产出 backend/plugento-app/target/plugento-app-<version>.jar）
 cd backend && mvn -B -DskipTests package
-
-# 文档与 spec 元仓库校验（零依赖，任意目录可跑）
-python scripts/spec-check.py
 ```
 
 - 测试 profile：`src/test/resources/application-test.yml` 使用 `PLUGENTO_TEST_DB_*`，Flyway 加载 `db/migration` + `db/devdata`，Trace 使用内存队列、采样率 1.0、gRPC 关闭（由专门测试启动/覆盖）。
@@ -92,41 +89,38 @@ python scripts/spec-check.py
 | --- | --- | --- |
 | `backend`（Backend tests） | ubuntu-latest，MySQL 8.0 service，Temurin Java 25，Python 3.12 | checkout → 安装 `openpyxl==3.1.5` → `bash scripts/test-db.sh mvn -B -pl plugento-app -am test` → `javac` 编译 Java 插件 SDK |
 | `frontend`（Frontend and SDK checks） | ubuntu-latest，pnpm 12，Node 24，Python 3.12 | checkout → `pnpm install --frozen-lockfile` → `pnpm -r build` → `node --test test/plugin.test.mjs` → `python -m py_compile ...` |
-| `docs`（Docs and spec checks） | ubuntu-latest，Python 3.12 | checkout → `python scripts/spec-check.py`（清单/链接/锚点/标题层级/ADR/版本/敏感扫描/CI 接入检查） |
 
 - CI 中 MySQL 的 `root/root` 仅为一次性容器凭据；测试 profile 中的 auth/secret key 为测试专用假值。
-- 合并前必须三个 job 全绿；历史上曾因 JWT 同秒签发相同导致 `ChatFlowIntegrationTest` 失败，修复见 [ADR-0007](adr/ADR-0007-jwt-jti.md)。
-- `docs` job 依据 [ADR-0010](adr/ADR-0010-align-spec-repo-with-industry-practices.md) 新增；本地等价命令 `python scripts/spec-check.py`。
+- 合并前必须两个 job 全绿；历史上曾因 JWT 同秒签发相同导致 `ChatFlowIntegrationTest` 失败，修复见 [ADR-0007](../adr/ADR-0007-jwt-jti.md)。
 
 ## 4. 交付流程（Runbook）
 
 > 地址、端口、账号、口令、服务器路径等只存在运维本机/服务器，不写入本仓库。
 
-1. **变更前**：在 `spec/` 中更新/新增规格、需求编号与 ADR（如涉及决策），按 [CONSTITUTION.md](CONSTITUTION.md) 与 [feature-spec-template.md](process/feature-spec-template.md) 写清目标/非目标/验收；必要时在 `.agent/` 记录调研过程。
+1. **变更前**：在 `spec/` 中更新/新增规格与 ADR（如涉及决策），必要时在 `.agent/` 记录调研过程。
 2. **本地验证**：后端测试（`scripts/test-db.sh`）、前端构建、SDK 检查；涉及界面时本地或预发自测。
 3. **打包**：`mvn -B -DskipTests package` 确认成功且 jar 大小合理（避免锁文件/半成品包）；前端 `pnpm -r build` 产出 `apps/web/dist`、`apps/admin/dist`。
 4. **部署**：仅部署到运维指定的当前服务器（quick-server；旧服务器已停用不再同步）。上传 jar 与前端 dist → 替换产物 → 重启 `plugento.service` → 查看服务状态与健康检查。
 5. **生产配置**：服务器 `EnvironmentFile`（600）配置业务库、`PLUGENTO_AUTH_SECRET`、`PLUGENTO_SECRET_KEY`、模型 Key、Trace 相关变量；Redis 使用独立 DB 编号避免与同机其他业务冲突；OTLP API Key 单独文件保管。
 6. **反向代理**：nginx 同源提供 `/`（web）、`/admin/`（admin）、`/api/`、`/v1/traces`、`/actuator/health`；`/v1/traces` 需单独 location 反代到后端。
 7. **部署后验证**：健康检查、工作台/管理端冒烟、关键 API、OTLP smoke（正确/错误 key、采样）、日志无异常；gRPC 端口需云安全组/防火墙放行才可从公网直连。
-8. **提交与推送**：代码 + `spec/` 更新 + `CHANGELOG.md`（如对外可见）+ `.agent/` 必要记录一起提交；提交信息说明变更；跑 `python scripts/spec-check.py` 自检；按需 `git push`（需用户授权）。
+8. **提交与推送**：代码 + `spec/` 更新 + `.agent/` 必要记录一起提交；提交信息说明变更；按需 `git push`（需用户授权）。
 9. **回滚**：保留上一版 jar 与前端产物；数据库迁移只增不回滚，回滚应用前确认旧版本兼容新表结构。
 
 ## 5. 版本与发布
 
 - 版本从 `0.0.1` 起，按 `0.0.1-rc.N` 迭代（当前 `0.0.1-rc.1`）。
 - 未经用户明确指示不发正式版、不打 tag、不创建 GitHub Release。
-- 每次发布/迭代需更新 `spec/MANIFEST.yaml` 的 `spec_version` 与 `last_updated`，并在 [implementation-log.md](process/implementation-log.md) 记录验证结果。
+- 每个需求完成后同步更新相关 `spec/` 文档并在提交中说明验证结果。
 
 ## 6. 质量门禁（合并/推送前）
 
 - [ ] 后端相关测试通过（至少受影响的集成测试 + `ModularityTest` + `MigrationVersionFormatTest`）
 - [ ] 前端 `pnpm -r build` 通过（若改前端）
 - [ ] SDK 检查通过（若改 SDK/插件）
-- [ ] `spec/` 已同步（接口/表/环境变量/页面/决策/实现日志/需求追溯/CHANGELOG）
-- [ ] `python scripts/spec-check.py` 通过
+- [ ] `spec/` 已同步（接口/表/环境变量/页面/决策/实现日志）
 - [ ] 敏感信息扫描无命中；未提交忽略文件
-- [ ] CI 三个 job（backend / frontend / docs）绿（推送后确认）
+- [ ] CI 两个 job 绿（推送后确认）
 
 ## 7. 当前测试与交付缺口
 

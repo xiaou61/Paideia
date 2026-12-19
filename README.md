@@ -3,7 +3,7 @@
 **插件化的企业 Agent 工作台底座**：把企业已有系统接成插件，业务人员用一句人话把活干完。
 
 - 当前版本：`0.0.1-rc.1`（微内核 + 14 槽位、登录与流式会话、Excel 对账 POC、多 Agent 与技能市场、扩展生命周期与配置注入、统一分页与管理员审计、白蓝简约企业 UI、Agent 运行追踪与 OTLP/采样）
-- **设计与规范真源（元仓库）在 [`spec/`](spec/README.md)**：工程宪章（[`CONSTITUTION.md`](spec/CONSTITUTION.md)）、产品、架构、领域数据模型、API、前端 UX、多 Agent/技能、扩展/SDK、审计与追踪、安全配置、测试交付、质量属性与风险（[`10`](spec/10-quality-attributes.md)）、需求追溯矩阵（[`11`](spec/11-requirements-traceability.md)）、路线图（[`ROADMAP.md`](spec/ROADMAP.md)）、业界参考（[`REFERENCES.md`](spec/REFERENCES.md)）、ADR 决策记录与实现过程日志都在这里；每个新需求必须同步更新，规则见 [`AGENTS.md`](AGENTS.md) 与 [`spec/README.md`](spec/README.md)，变更记录见 [`CHANGELOG.md`](CHANGELOG.md)
+- **设计与规范真源（元仓库）在 [`spec/`](spec/README.md)**：按文件夹分为 `product/`、`architecture/`（含 `diagrams/`）、`api/`、`frontend/`、`agents/`、`extensions/`、`operations/`、`adr/`，覆盖产品、架构与数据、接口、前端、Agent/技能、扩展/SDK、审计追踪、安全配置、测试交付与决策记录；新需求同步更新对应文档即可，约定见 [`AGENTS.md`](AGENTS.md) 与 [`spec/README.md`](spec/README.md)
 - 过程笔记与专题调研保留在 [`.agent/notes/`](.agent/notes/) 与 [`.agent/topics/`](.agent/topics/)（[Agent 运行追踪](.agent/topics/agent-run-tracing.md) 已调研并落地 MVP 与增强，待压测）
 
 ## 目录
@@ -28,7 +28,7 @@ sdk/channel-sdk/          渠道 SDK（Webhook 签名 / 消息结构）
 sdk/ui-sdk/               插件 UI 协议（plugin-ui/v1）说明
 sdk/harness-acp/          ACP Harness 适配说明
 docs/                     插件开发指南等产品文档
-spec/                     设计与规范元仓库（00–09 规格、adr/、process/、diagrams/，每个需求同步更新）
+spec/                     设计与规范元仓库（按文件夹：product/ architecture/ api/ frontend/ agents/ extensions/ operations/ adr/）
 .agent/notes/             架构与规划笔记（含 SVG 图）
 scripts/                  本地测试辅助脚本
 ```
@@ -63,11 +63,9 @@ cd backend && mvn -B -DskipTests package                # 打可执行 jar
 
 cd frontend
 pnpm install && pnpm -r build                           # 前端类型检查 + 构建（apps/web、apps/admin）
-
-python scripts/spec-check.py                            # 文档与 spec 元仓库校验（零依赖，CI docs job 同款）
 ```
 
-数据库相关测试统一走 `scripts/test-db.sh`（见下）。插件开发与接入见 [docs/plugin-development.md](docs/plugin-development.md)。CI（`.github/workflows/ci.yml`）包含 `backend`、`frontend`、`docs` 三个 job。
+数据库相关测试统一走 `scripts/test-db.sh`（见下）。插件开发与接入见 [docs/plugin-development.md](docs/plugin-development.md)。
 
 ## 本地运行
 

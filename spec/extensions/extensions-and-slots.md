@@ -4,7 +4,7 @@
 
 ## 1. 扩展类型
 
-- **内置扩展（builtin）**：随应用启动注册，16 个 manifest（14 个槽位默认实现中 EXECUTOR/POLICY 各多一个替代实现，见 [01-architecture.md](01-architecture.md#3-14-个能力槽位)）。`ExtensionManager` 启动时登记，管理端列表标记 `builtin=true`。
+- **内置扩展（builtin）**：随应用启动注册，16 个 manifest（14 个槽位默认实现中 EXECUTOR/POLICY 各多一个替代实现，见 [architecture/overview.md](../architecture/overview.md#3-14-个能力槽位)）。`ExtensionManager` 启动时登记，管理端列表标记 `builtin=true`。
 - **工具插件（tool-plugin）**：外部目录 `plugins/<id>/` 或管理端 zip 安装；实现 MCP（stdio 或 Streamable HTTP）并由 `McpToolProvider` 接入 `ToolRegistry`。
 - **外部 Harness（harness-acp）**：设置 `PLUGENTO_ACP_COMMAND` 后登记为 `HARNESS` 槽位可选实现，通过 Agent Client Protocol v1 驱动外部 Agent 进程。
 
@@ -72,7 +72,7 @@
 
 - `SlotRegistry` 维护 14 个 `SlotType` 的已登记实现与 active 实现；`register` 登记并激活、`offer` 仅登记、`bind` 切换并写 `capability_bindings`。
 - `GET /api/v1/slots` 返回中文 `label/description/currentExtensionId/options`；`PUT /api/v1/slots/{slot}/binding {extensionId}` 校验实现类型后切换。审计 `slot.bind`。
-- 管理端拖拽或点击切换；14 槽位分组见 [04-frontend-ux.md](04-frontend-ux.md#52-页面清单)。
+- 管理端拖拽或点击切换；14 槽位分组见 [frontend/ux.md](../frontend/ux.md#52-页面清单)。
 - 约束：同一时刻每槽位仅一个 active 实现；持久化后重启由启动装配恢复（当前 rc.1 以内存 `SlotRegistry` 为运行真值，绑定记录落库供展示/审计）。
 
 ## 7. SDK 与开发工具
@@ -87,7 +87,7 @@
 | `sdk/harness-acp/` | 文档 | 外部 Harness 接入说明（ACP v1） |
 | `sdk/ui-sdk/` | 文档 | 插件 UI 协议 `plugin-ui/v1`（iframe + postMessage） |
 
-开发指南：[docs/plugin-development.md](../docs/plugin-development.md)；后台测试：`McpToolProviderTest`、`ExtensionManifestBuilderTest`、`CommunityPluginTrustTest`、`ExcelReconcilePocTest`。
+开发指南：[docs/plugin-development.md](../../docs/plugin-development.md)；后台测试：`McpToolProviderTest`、`ExtensionManifestBuilderTest`、`CommunityPluginTrustTest`、`ExcelReconcilePocTest`。
 
 ## 8. 安全边界（必须保持）
 

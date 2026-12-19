@@ -36,7 +36,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | 项 | 实现 |
 | --- | --- |
 | 密码 | BCrypt 哈希存储（`users.password_hash`），接口永不返回 |
-| Access Token | HS256 JWT，`plugento.auth.issuer=plugento`，TTL `15m`（`token-ttl`），含随机 `jti`（同秒签发也不同，见 [ADR-0007](adr/ADR-0007-jwt-jti.md)），密钥 `PLUGENTO_AUTH_SECRET`（生产必须配置强随机值） |
+| Access Token | HS256 JWT，`plugento.auth.issuer=plugento`，TTL `15m`（`token-ttl`），含随机 `jti`（同秒签发也不同，见 [ADR-0007](../adr/ADR-0007-jwt-jti.md)），密钥 `PLUGENTO_AUTH_SECRET`（生产必须配置强随机值） |
 | Refresh Token | 不透明随机串，仅存 SHA-256 哈希（`refresh_tokens.token_hash`），TTL `14d`；每次刷新轮换并撤销旧记录；已撤销 token 重放 → 吊销整个 `family_id` |
 | 角色 | `ADMIN` / `MEMBER`；`AuthFilter` 对管理员路径（`/api/v1/extensions/**`、`/slots/**`、`/llm-profiles/**`、`/agent-profiles/**`、`/members/**`、`/admin/**`）校验 `ADMIN`，否则 403 |
 | 公开端点 | `POST /api/v1/auth/login`、`/refresh`、`/logout`；`GET /api/v1/agent-icons/{fileName}`；非 `/api/v1/` 路径（如 OTLP `/v1/traces` 由自身 key 校验）不经 `AuthFilter` |
@@ -55,7 +55,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 
 ## 4. 输入与边界防护
 
-- **审计脱敏**：`WebAuditSupport` 对敏感键递归替换 `******`，并截断长字符串/JSON（见 [07-audit-and-tracing.md](07-audit-and-tracing.md)）。
+- **审计脱敏**：`WebAuditSupport` 对敏感键递归替换 `******`，并截断长字符串/JSON（见 [operations/audit-and-tracing.md](audit-and-tracing.md)）。
 - **文件上传**：工作台附件经 `files` 表登记并由 `FileStorage` 落盘；下载按 id 鉴权，不暴露任意路径。
 - **Agent 图标**：≤1MB，magic number 校验 PNG/JPG/WebP/GIF；文件名 UUID 生成；读取仅允许安全文件名并返回 `X-Content-Type-Options: nosniff` 与长缓存；图标上传仅管理员。
 - **扩展包**：zip ≤20MB；解压前校验条目路径（拒绝绝对路径、`..`、符号链接/越界）；manifest `id` 与目录/安装目标匹配；技能 `file` 不得逃出插件目录；版本归档与回滚同样校验。
@@ -142,4 +142,4 @@ PLUGENTO_TRACE_OTLP_API_KEY=<random-key>
 - 新增敏感字段：是否需 `SecretBox` 加密、是否在接口/审计/日志/异常信息中脱敏。
 - 新增文件读写/解压：路径规范化与目录约束、大小上限、扩展名与内容校验。
 - 新增环境变量：同步更新本文件与 `.env.example`（只写名称与占位），并检查 `application.yml` 默认值不含真实值。
-- 修改认证/权限：补充或更新 `AdminApiIntegrationTest` 等集成测试，并更新 [03-api-spec.md](03-api-spec.md) 与 ADR（如属架构决策）。
+- 修改认证/权限：补充或更新 `AdminApiIntegrationTest` 等集成测试，并更新 [api/api.md](../api/api.md) 与 ADR（如属架构决策）。

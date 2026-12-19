@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-19
-- 相关：[06-extensions-slots-sdk.md](../06-extensions-slots-sdk.md)、[08-security-and-config.md](../08-security-and-config.md)
+- 相关：[extensions/extensions-and-slots.md](../extensions/extensions-and-slots.md)、[operations/security-and-config.md](../operations/security-and-config.md)
 
 ## 背景
 

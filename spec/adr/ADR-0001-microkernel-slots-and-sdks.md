@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-18
-- 相关：[01-architecture.md](../01-architecture.md)、[06-extensions-slots-sdk.md](../06-extensions-slots-sdk.md)
+- 相关：[architecture/overview.md](../architecture/overview.md)、[extensions/extensions-and-slots.md](../extensions/extensions-and-slots.md)
 
 ## 背景
 

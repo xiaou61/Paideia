@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-19
-- 相关：[05-agents-skills-marketplace.md](../05-agents-skills-marketplace.md)
+- 相关：[agents/agents-and-skills.md](../agents/agents-and-skills.md)
 
 ## 背景
 
