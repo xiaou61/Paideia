@@ -1,6 +1,5 @@
 package io.github.xiaou61.plugento.kernel.application;
 
-import io.github.xiaou61.plugento.common.util.Json;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionAdminApi;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionView;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
@@ -9,9 +8,10 @@ import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
 import io.github.xiaou61.plugento.kernel.api.extension.TrustLevel;
-import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpHost;
 import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
+import io.github.xiaou61.plugento.kernel.extension.ExtensionConfigSchema;
+import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
 import io.github.xiaou61.plugento.kernel.persistence.ExtensionConfigMapper;
 import io.github.xiaou61.plugento.kernel.persistence.ExtensionConfigRow;
 import io.github.xiaou61.plugento.kernel.persistence.ExtensionInstallationMapper;
@@ -28,7 +28,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 /** 扩展管理：把内置扩展与本地插件同步到 extension_installations，并支持启停。 */
 @Service
@@ -95,7 +94,7 @@ public class ExtensionAdminService implements ExtensionAdminApi {
         sync(workspaceId);
         ExtensionInstallationRow installation = installationMapper.find(workspaceId, extensionId)
                 .orElseThrow(() -> new NotFoundException("扩展尚未安装：" + extensionId));
-        List<ExtensionConfigField> fields = parseConfigFields(manifest.configSchemaJson());
+        List<ExtensionConfigField> fields = ExtensionConfigSchema.parse(manifest.configSchemaJson());
         Map<String, ExtensionConfigRow> saved = new LinkedHashMap<>();
         for (ExtensionConfigRow row : configMapper.listByInstallation(installation.id)) {
             saved.put(row.configKey, row);
@@ -127,7 +126,7 @@ public class ExtensionAdminService implements ExtensionAdminApi {
                 .orElseThrow(() -> new NotFoundException("扩展尚未安装：" + extensionId));
         Map<String, String> incoming = values == null ? Map.of() : values;
         Instant now = Instant.now();
-        for (ExtensionConfigField field : parseConfigFields(manifest.configSchemaJson())) {
+        for (ExtensionConfigField field : ExtensionConfigSchema.parse(manifest.configSchemaJson())) {
             if (!incoming.containsKey(field.key())) {
                 continue;
             }
@@ -146,6 +145,7 @@ public class ExtensionAdminService implements ExtensionAdminApi {
             row.updatedAt = now;
             configMapper.upsert(row);
         }
+        toolRegistry.resetProvider(extensionId);
     }
 
     @Override
@@ -170,55 +170,6 @@ public class ExtensionAdminService implements ExtensionAdminApi {
                 connected,
                 installation == null ? null : installation.lastError,
                 lines);
-    }
-
-    private static List<ExtensionConfigField> parseConfigFields(String configSchemaJson) {
-        if (configSchemaJson == null || configSchemaJson.isBlank()) {
-            return List.of();
-        }
-        List<ExtensionConfigField> fields = new ArrayList<>();
-        try {
-            JsonNode array = Json.mapper().readTree(configSchemaJson);
-            if (array == null || !array.isArray()) {
-                return List.of();
-            }
-            for (JsonNode node : array) {
-                String key = text(node, "key");
-                if (key == null) {
-                    continue;
-                }
-                String type = text(node, "type");
-                String kind = type == null ? "string" : type;
-                List<String> options = new ArrayList<>();
-                JsonNode optionsNode = node.get("options");
-                if (optionsNode != null && optionsNode.isArray()) {
-                    for (JsonNode option : optionsNode) {
-                        options.add(option.asText());
-                    }
-                }
-                fields.add(new ExtensionConfigField(
-                        key,
-                        text(node, "label") == null ? key : text(node, "label"),
-                        kind,
-                        "secret".equals(kind),
-                        node.path("required").asBoolean(false),
-                        text(node, "description") == null ? "" : text(node, "description"),
-                        text(node, "default"),
-                        options));
-            }
-        } catch (RuntimeException ignored) {
-            return List.of();
-        }
-        return fields;
-    }
-
-    private static String text(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        String text = value.asText();
-        return text.isBlank() ? null : text;
     }
 
     private Map<String, ExtensionInstallationRow> sync(long workspaceId) {

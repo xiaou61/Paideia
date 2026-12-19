@@ -2,13 +2,16 @@ package io.github.xiaou61.plugento.builtin.mcp;
 
 import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
 import io.github.xiaou61.plugento.kernel.api.core.ToolResult;
+import io.github.xiaou61.plugento.kernel.api.extension.ExtensionConfigProvider;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpCallResult;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpHost;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpServerSpec;
 import io.github.xiaou61.plugento.kernel.api.mcp.McpSession;
 import io.github.xiaou61.plugento.kernel.api.tool.ToolProvider;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 把一个 MCP 插件包装成内核的 ToolProvider：工具名统一加 {@code {extensionId}__} 前缀；
@@ -19,13 +22,25 @@ public class McpToolProvider implements ToolProvider {
     private final McpHost host;
     private final McpServerSpec spec;
     private final String extensionId;
+    private final ExtensionConfigProvider configProvider;
     private volatile McpSession session;
     private volatile List<ToolDescriptor> cachedTools;
 
     public McpToolProvider(McpHost host, McpServerSpec spec, String extensionId) {
+        this(host, spec, extensionId, null);
+    }
+
+    public McpToolProvider(McpHost host, McpServerSpec spec, String extensionId,
+            ExtensionConfigProvider configProvider) {
         this.host = host;
         this.spec = spec;
         this.extensionId = extensionId;
+        this.configProvider = configProvider;
+    }
+
+    @Override
+    public synchronized void reset() {
+        resetSession();
     }
 
     @Override
@@ -76,7 +91,14 @@ public class McpToolProvider implements ToolProvider {
             return session;
         }
         closeQuietly();
-        session = host.connect(spec);
+        McpServerSpec effective = spec;
+        if (configProvider != null) {
+            Map<String, String> env = new LinkedHashMap<>(spec.env());
+            env.putAll(configProvider.configEnv(extensionId));
+            effective = new McpServerSpec(spec.extensionId(), spec.command(), spec.args(),
+                    spec.cwd(), env, spec.timeoutSeconds());
+        }
+        session = host.connect(effective);
         cachedTools = null;
         return session;
     }

@@ -91,6 +91,16 @@ class ChatFlowIntegrationTest {
         assertThat(created.statusCode()).isEqualTo(200);
         long sessionId = JSON.readTree(created.body()).get("id").asLong();
 
+        // 4.1 会话列表统一分页
+        HttpResponse<String> sessionsPage = get("/api/v1/sessions?page=1&size=1", access);
+        assertThat(sessionsPage.statusCode()).isEqualTo(200);
+        JsonNode sessionsPageJson = JSON.readTree(sessionsPage.body());
+        assertThat(sessionsPageJson.path("page").asInt()).isEqualTo(1);
+        assertThat(sessionsPageJson.path("size").asInt()).isEqualTo(1);
+        assertThat(sessionsPageJson.path("total").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(sessionsPageJson.path("items").size()).isLessThanOrEqualTo(1);
+        assertThat(sessionsPageJson.path("items").toString()).contains("集成测试会话");
+
         // 5. 发消息
         HttpResponse<String> started = postJson("/api/v1/sessions/" + sessionId + "/runs",
                 Map.of("content", "你好"), access);

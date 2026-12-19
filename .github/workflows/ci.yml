@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      PLUGENTO_TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/plugento_test?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8
+      PLUGENTO_TEST_DB_USER: root
+      PLUGENTO_TEST_DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install plugin runtime dependencies
+        run: pip install openpyxl==3.1.5
+      - name: Backend tests (reactive MySQL)
+        run: bash scripts/test-db.sh mvn -B -pl plugento-app -am test
+      - name: Java plugin SDK compile check
+        run: |
+          mkdir -p /tmp/plugin-sdk-classes
+          javac -d /tmp/plugin-sdk-classes sdk/plugin-sdk-java/src/main/java/io/github/xiaou61/plugento/pluginsdk/*.java
+
+  frontend:
+    name: Frontend and SDK checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Build frontend packages and apps
+        working-directory: frontend
+        run: pnpm -r build
+      - name: TypeScript plugin SDK tests
+        working-directory: sdk/plugin-sdk-ts
+        run: node --test test/plugin.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python plugin SDK syntax check
+        run: python -m py_compile sdk/plugin-sdk-python/plugento_sdk.py sdk/channel-sdk/channel_sdk.py plugins/excel/server.py plugins/text-tools/server.py

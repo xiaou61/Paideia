@@ -1,5 +1,7 @@
 package io.github.xiaou61.plugento.kernel.api.chat;
 
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -8,7 +10,7 @@ public interface ChatApi {
 
     SessionView createSession(long workspaceId, long userId, String title);
 
-    List<SessionView> listSessions(long workspaceId, long userId);
+    PageResult<SessionView> listSessions(long workspaceId, long userId, PageQuery query);
 
     SessionDetail getSession(long workspaceId, long userId, long sessionId);
 

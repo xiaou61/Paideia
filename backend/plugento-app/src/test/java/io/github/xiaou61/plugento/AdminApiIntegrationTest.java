@@ -3,6 +3,7 @@ package io.github.xiaou61.plugento;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
+import io.github.xiaou61.plugento.kernel.api.extension.ExtensionConfigProvider;
 import io.github.xiaou61.plugento.kernel.api.model.ModelChunk;
 import io.github.xiaou61.plugento.kernel.api.model.ModelEndpoint;
 import io.github.xiaou61.plugento.kernel.api.model.ModelProvider;
@@ -47,6 +48,9 @@ class AdminApiIntegrationTest {
 
     @Autowired
     ToolRegistry toolRegistry;
+
+    @Autowired
+    ExtensionConfigProvider extensionConfigProvider;
 
     @Autowired
     JdbcTemplate jdbcTemplate;
@@ -125,6 +129,9 @@ class AdminApiIntegrationTest {
         JsonNode savedConfigNode = JSON.readTree(savedConfig.body());
         assertThat(savedConfigNode.at("/values/maxTextLength").asText()).isEqualTo("500");
         assertThat(savedConfigNode.path("configuredSecrets").toString()).contains("apiToken");
+        assertThat(extensionConfigProvider.configEnv("text-tools"))
+                .containsEntry("PLUGENTO_CONFIG_maxTextLength", "500")
+                .containsEntry("PLUGENTO_CONFIG_apiToken", "cfg-secret-token");
         HttpResponse<String> logsResp = send("GET", "/api/v1/extensions/excel/logs?tail=10", null, adminToken);
         assertThat(logsResp.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(logsResp.body()).get("extensionId").asText()).isEqualTo("excel");

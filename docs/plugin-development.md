@@ -43,7 +43,7 @@ plugins/<id>/
   - `builtin` / `verified`：只读工具（MCP `annotations.readOnlyHint = true`）直接执行；
   - `community`（默认）：**所有工具都先弹确认卡**，即使标了只读（对齐 MCP 规范：annotations 仅在可信服务器上才可信）。
 - `runtime`：目前支持 `stdio`（`command` 为参数数组）；若 `command[0]` 是 `http://` / `https://` 则按 Streamable HTTP MCP 端点连接（预留给第三方 MCP 平台）。
-- 进程环境变量会注入 `PLUGENTO_ARTIFACT_DIR`（产出文件目录）。
+- 进程环境变量会注入 `PLUGENTO_ARTIFACT_DIR`（产出文件目录）；清单 `config` 中声明的每个字段（已保存值优先，否则默认值）会以 `PLUGENTO_CONFIG_<key>` 注入，如 `PLUGENTO_CONFIG_maxTextLength`。管理端保存配置后，下一次工具调用会自动重建插件进程使新配置生效。
 
 ## 3. 工具定义
 

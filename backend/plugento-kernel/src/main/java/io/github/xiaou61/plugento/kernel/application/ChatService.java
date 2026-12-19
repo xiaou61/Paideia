@@ -12,6 +12,8 @@ import io.github.xiaou61.plugento.kernel.api.chat.RunView;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionDetail;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionView;
 import io.github.xiaou61.plugento.kernel.api.chat.SkillView;
+import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
+import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
 import io.github.xiaou61.plugento.kernel.api.telemetry.TelemetryExporter;
@@ -135,8 +137,12 @@ public class ChatService implements ChatApi {
     }
 
     @Override
-    public List<SessionView> listSessions(long workspaceId, long userId) {
-        return sessionMapper.listOwned(workspaceId, userId).stream().map(this::toView).toList();
+    public PageResult<SessionView> listSessions(long workspaceId, long userId, PageQuery query) {
+        long total = sessionMapper.countOwned(workspaceId, userId);
+        List<SessionView> items = sessionMapper
+                .listOwnedPage(workspaceId, userId, query.size(), query.offset())
+                .stream().map(this::toView).toList();
+        return PageResult.of(items, total, query);
     }
 
     @Override

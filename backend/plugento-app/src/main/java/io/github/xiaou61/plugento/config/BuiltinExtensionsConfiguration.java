@@ -9,6 +9,7 @@ import io.github.xiaou61.plugento.builtin.mcp.StdioMcpHost;
 import io.github.xiaou61.plugento.kernel.api.channel.ChannelAdapter;
 import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
 import io.github.xiaou61.plugento.kernel.api.executor.RunExecutor;
+import io.github.xiaou61.plugento.kernel.api.extension.ExtensionConfigProvider;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionSource;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
@@ -83,6 +84,7 @@ public class BuiltinExtensionsConfiguration {
             ExtensionSource extensionSource,
             TelemetryExporter telemetryExporter,
             UiHost uiHost,
+            ExtensionConfigProvider extensionConfigProvider,
             @Value("${plugento.files.artifacts-dir:data/artifacts}") String artifactsDir,
             @Value("${plugento.acp.command:}") String acpCommand) {
         return args -> {
@@ -169,7 +171,7 @@ public class BuiltinExtensionsConfiguration {
                 McpServerSpec spec = new McpServerSpec(
                         plugin.manifest().id(), command, argsList, cwd, env, runtime.timeoutSeconds());
                 toolRegistry.register(plugin.manifest().id(), plugin.trustLevel(),
-                        new McpToolProvider(mcpHost, spec, plugin.manifest().id()));
+                        new McpToolProvider(mcpHost, spec, plugin.manifest().id(), extensionConfigProvider));
                 log.info("已加载工具插件：{}（{} 个技能，trust={}）",
                         plugin.manifest().id(), plugin.skills().size(), plugin.trustLevel());
             }

@@ -6,6 +6,7 @@ import io.github.xiaou61.plugento.kernel.api.admin.ExtensionInstallApi;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionVersionView;
 import io.github.xiaou61.plugento.kernel.api.admin.ExtensionView;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
+import io.github.xiaou61.plugento.kernel.api.extension.ExtensionConfigProvider;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionKind;
 import io.github.xiaou61.plugento.kernel.api.extension.ExtensionManifest;
 import io.github.xiaou61.plugento.kernel.api.extension.TrustLevel;
@@ -42,6 +43,7 @@ public class ExtensionInstallService implements ExtensionInstallApi {
     private final ExtensionInstallVersionMapper versionMapper;
     private final ToolRegistry toolRegistry;
     private final StdioMcpHost mcpHost;
+    private final ExtensionConfigProvider extensionConfigProvider;
     private final Path artifactsRoot;
 
     public ExtensionInstallService(ExtensionManager extensionManager,
@@ -49,12 +51,14 @@ public class ExtensionInstallService implements ExtensionInstallApi {
             ExtensionInstallVersionMapper versionMapper,
             ToolRegistry toolRegistry,
             StdioMcpHost mcpHost,
+            ExtensionConfigProvider extensionConfigProvider,
             @Value("${plugento.files.artifacts-dir:data/artifacts}") String artifactsDir) {
         this.extensionManager = extensionManager;
         this.installationMapper = installationMapper;
         this.versionMapper = versionMapper;
         this.toolRegistry = toolRegistry;
         this.mcpHost = mcpHost;
+        this.extensionConfigProvider = extensionConfigProvider;
         this.artifactsRoot = Path.of(artifactsDir).toAbsolutePath().normalize();
     }
 
@@ -210,7 +214,7 @@ public class ExtensionInstallService implements ExtensionInstallApi {
         toolRegistry.register(plugin.manifest().id(), plugin.trustLevel(),
                 new McpToolProvider(mcpHost,
                         new McpServerSpec(plugin.manifest().id(), command, args, cwd, env, runtime.timeoutSeconds()),
-                        plugin.manifest().id()));
+                        plugin.manifest().id(), extensionConfigProvider));
     }
 
     private static String safeVersion(String version) {

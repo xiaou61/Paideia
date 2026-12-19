@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FileView, Message, Session, SessionDetail, Skill, User } from '@plugento/core';
+import type { FileView, Message, PageResult, Session, SessionDetail, Skill, User } from '@plugento/core';
 import {
   apiLogin,
   apiRequest,
@@ -18,6 +18,7 @@ import {
   Card,
   CheckOutlined,
   Conversations,
+  DEFAULT_PAGE_SIZE,
   DownloadOutlined,
   Empty,
   ExclamationCircleOutlined,
@@ -29,9 +30,12 @@ import {
   LockOutlined,
   LogoutOutlined,
   MessageOutlined,
+  PAGE_SIZE_OPTIONS,
+  Pagination,
   PaperClipOutlined,
   PlusOutlined,
   RobotOutlined,
+  Select,
   Sender,
   Space,
   Tag,
@@ -79,6 +83,9 @@ export default function App() {
   const [checking, setChecking] = useState(Boolean(token));
   const [loggingIn, setLoggingIn] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [sessionTotal, setSessionTotal] = useState(0);
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -119,10 +126,16 @@ export default function App() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, streamingText, toolCards, pendingConfirmation]);
 
-  async function loadSessions(activeToken: string) {
-    const list = await apiRequest<Session[]>('/api/v1/sessions', activeToken);
-    setSessions(list);
-    return list;
+  async function loadSessions(activeToken: string, page = sessionPage, size = sessionPageSize) {
+    const result = await apiRequest<PageResult<Session>>(
+      `/api/v1/sessions?page=${page}&size=${size}`,
+      activeToken,
+    );
+    setSessions(result.items);
+    setSessionPage(result.page);
+    setSessionPageSize(result.size);
+    setSessionTotal(result.total);
+    return result;
   }
 
   async function loadSkills(activeToken: string) {
@@ -155,9 +168,12 @@ export default function App() {
       storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
-      const [list] = await Promise.all([loadSessions(result.accessToken), loadSkills(result.accessToken)]);
-      if (list.length > 0) {
-        await openSession(list[0].id, result.accessToken);
+      const [page] = await Promise.all([
+        loadSessions(result.accessToken, 1, sessionPageSize),
+        loadSkills(result.accessToken),
+      ]);
+      if (page.items.length > 0) {
+        await openSession(page.items[0].id, result.accessToken);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : '登录失败');
@@ -173,7 +189,7 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ title: '新会话' }),
       });
-      await loadSessions(token);
+      await loadSessions(token, 1, sessionPageSize);
       await openSession(created.id, token);
     } catch (e) {
       setError(e instanceof Error ? e.message : '创建会话失败');
@@ -278,7 +294,7 @@ export default function App() {
         const detail = await apiRequest<SessionDetail>(`/api/v1/sessions/${currentSessionId}`, token);
         setMessages(detail.messages);
         setStreamingText('');
-        await loadSessions(token);
+        await loadSessions(token, 1, sessionPageSize);
       } catch {
         // 保留当前界面，错误已在上面展示
       }
@@ -446,6 +462,36 @@ export default function App() {
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有会话" />
             )}
           </div>
+          {sessionTotal > 0 && (
+            <Flex
+              vertical
+              gap={6}
+              style={{ borderTop: `1px solid ${antdToken.colorBorder}`, paddingTop: 8 }}
+            >
+              <Flex align="center" justify="space-between">
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  共 {sessionTotal} 个会话
+                </Typography.Text>
+                <Select
+                  size="small"
+                  value={sessionPageSize}
+                  options={PAGE_SIZE_OPTIONS.map((option) => ({ value: option, label: `${option} 条/页` }))}
+                  onChange={(size) => void loadSessions(token, 1, size)}
+                  style={{ width: 96 }}
+                />
+              </Flex>
+              <Flex justify="center">
+                <Pagination
+                  size="small"
+                  current={sessionPage}
+                  pageSize={sessionPageSize}
+                  total={sessionTotal}
+                  showSizeChanger={false}
+                  onChange={(page) => void loadSessions(token, page)}
+                />
+              </Flex>
+            </Flex>
+          )}
         </Flex>
       </Layout.Sider>
 

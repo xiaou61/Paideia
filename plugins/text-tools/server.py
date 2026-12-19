@@ -13,6 +13,21 @@ plugin = Plugin(name="text-tools", version="0.1.0")
 EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
+def _max_text_length():
+    raw = os.environ.get("PLUGENTO_CONFIG_maxTextLength", "10000")
+    try:
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        return 10000
+
+
+def _too_long(text):
+    limit = _max_text_length()
+    if len(text) > limit:
+        return f"文本长度 {len(text)} 超过配置上限 {limit}（PLUGENTO_CONFIG_maxTextLength）"
+    return None
+
+
 @plugin.tool(
     "word_count",
     "统计文本的字符数、词数与行数",
@@ -25,6 +40,9 @@ EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 )
 def word_count(arguments):
     text = str(arguments.get("text", ""))
+    too_long = _too_long(text)
+    if too_long:
+        return too_long
     result = {
         "chars": len(text),
         "words": len(text.split()),
@@ -45,6 +63,9 @@ def word_count(arguments):
 )
 def extract_emails(arguments):
     text = str(arguments.get("text", ""))
+    too_long = _too_long(text)
+    if too_long:
+        return too_long
     return json.dumps({"emails": EMAIL_PATTERN.findall(text)}, ensure_ascii=False)
 
 

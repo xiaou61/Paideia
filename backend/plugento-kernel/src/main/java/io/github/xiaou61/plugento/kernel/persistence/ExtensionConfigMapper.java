@@ -15,6 +15,15 @@ public interface ExtensionConfigMapper {
             """)
     List<ExtensionConfigRow> listByInstallation(@Param("installationId") long installationId);
 
+    @Select("""
+            SELECT c.id, c.installation_id, c.config_key, c.value_enc, c.is_secret, c.updated_at
+            FROM extension_configs c
+            JOIN extension_installations i ON i.id = c.installation_id
+            WHERE i.extension_id = #{extensionId} AND i.enabled = 1
+            ORDER BY c.updated_at DESC, c.id DESC
+            """)
+    List<ExtensionConfigRow> listByExtensionId(@Param("extensionId") String extensionId);
+
     @Insert("""
             INSERT INTO extension_configs (installation_id, config_key, value_enc, is_secret, updated_at)
             VALUES (#{installationId}, #{configKey}, #{valueEnc}, #{isSecret}, #{updatedAt})

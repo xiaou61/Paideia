@@ -10,4 +10,7 @@ public interface ToolProvider {
     List<ToolDescriptor> listTools();
 
     ToolResult invoke(String toolName, String argumentsJson);
+
+    /** 配置或实现变更后丢弃已有会话/缓存，下次调用重新建立；无状态实现无需覆盖。 */
+    default void reset() {}
 }

@@ -27,9 +27,32 @@ public class ToolRegistry {
     private final Set<String> disabled = ConcurrentHashMap.newKeySet();
 
     public void register(String extensionId, TrustLevel trustLevel, ToolProvider provider) {
-        registrations.removeIf(reg -> reg.extensionId().equals(extensionId));
+        registrations.removeIf(reg -> {
+            if (reg.extensionId().equals(extensionId)) {
+                resetQuietly(reg.provider());
+                return true;
+            }
+            return false;
+        });
         registrations.add(new Registration(extensionId, trustLevel, provider));
         disabled.remove(extensionId);
+    }
+
+    /** 扩展配置保存后重置对应提供者，让懒启动的插件进程按新环境变量重连。 */
+    public void resetProvider(String extensionId) {
+        for (Registration registration : registrations) {
+            if (registration.extensionId().equals(extensionId)) {
+                resetQuietly(registration.provider());
+            }
+        }
+    }
+
+    private static void resetQuietly(ToolProvider provider) {
+        try {
+            provider.reset();
+        } catch (RuntimeException ignored) {
+            // 重置失败不影响后续重新连接
+        }
     }
 
     public void setEnabled(String extensionId, boolean enabled) {

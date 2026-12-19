@@ -29,11 +29,17 @@ public interface SessionMapper {
             @Param("workspaceId") long workspaceId, @Param("userId") long userId);
 
     @Select("""
+            SELECT COUNT(*) FROM sessions WHERE workspace_id = #{workspaceId} AND user_id = #{userId}
+            """)
+    long countOwned(@Param("workspaceId") long workspaceId, @Param("userId") long userId);
+
+    @Select("""
             SELECT id, workspace_id, user_id, agent_profile_id, title, created_at, updated_at
             FROM sessions WHERE workspace_id = #{workspaceId} AND user_id = #{userId}
-            ORDER BY updated_at DESC, id DESC
+            ORDER BY updated_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
             """)
-    List<SessionRow> listOwned(@Param("workspaceId") long workspaceId, @Param("userId") long userId);
+    List<SessionRow> listOwnedPage(@Param("workspaceId") long workspaceId, @Param("userId") long userId,
+            @Param("limit") int limit, @Param("offset") long offset);
 
     @Update("UPDATE sessions SET updated_at = #{updatedAt} WHERE id = #{id}")
     int touch(@Param("id") long id, @Param("updatedAt") Instant updatedAt);
