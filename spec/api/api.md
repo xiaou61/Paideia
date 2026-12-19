@@ -108,7 +108,7 @@
 
 ## 5. 模型路由网关 API（独立 Go 服务 `gateway/`）
 
-网关默认同端口同时提供数据面 `/v1/*`、管理 API `/admin/api/*` 与内嵌管理 UI；与 Plugento 后端 `/api/v1` 独立，部署说明见 [gateway/README.md](../../gateway/README.md)。
+Go 网关数据面 `/v1/*` 对外提供模型调用；管理 API `/admin/api/*` 只在内网监听（默认 `127.0.0.1:9000`），由 Plugento 管理端通过后端无感代理访问（见 5.3）；独立管理页 `apps/gateway` 仅作开发/可选入口，生产环境 8042 反代只暴露 `/v1/*` 与 `/healthz`。部署说明见 [gateway/README.md](../../gateway/README.md)。
 
 ### 5.1 数据面（OpenAI 兼容）
 
@@ -140,6 +140,18 @@
 | GET | `/admin/api/requests?page=&size=&status=&model=` | 请求日志分页（`{items,total,page,size}`，默认 1/10，size ≤100） |
 | GET | `/admin/api/requests/{id}` | 请求详情（含 `breakdown` 上下文分块与 `routeTrace` 路由轨迹） |
 
+### 5.3 Plugento 管理端无感代理（`/api/v1/admin/gateway/**`）
+
+浏览器只携带 Plugento 管理端 JWT 访问 `/api/v1/admin/gateway/**`（`AuthFilter` 校验 `ADMIN` 角色，等同其他 `/api/v1/admin/**`）；`GatewayAdminProxyController` 在后端注入内部 `PLUGENTO_GATEWAY_ADMIN_TOKEN` 后转发到内网 Go 网关 `/admin/api/**`，浏览器不接触网关管理 Token，也没有 OAuth 或第二个登录页。需配置 `plugento.gateway.enabled=true`（对应环境变量 `PLUGENTO_GATEWAY_ENABLED`、`PLUGENTO_GATEWAY_URL`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`）；关闭时代理不注册（404）、能力清单不含 `model-gateway`、管理端不显示「路由网关」菜单。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/admin/gateway/{overview,providers,models,client-keys,requests,requests/{id}}` 等 | 透传 GET 到网关管理 API（白名单路径：`overview / stream / providers* / keys/* / models* / client-keys* / requests*`） |
+| GET | `/api/v1/admin/gateway/stream` | SSE 透传网关实时事件流（`text/event-stream`，关闭缓冲，逐块 flush） |
+| POST/PATCH/DELETE | `/api/v1/admin/gateway/**` | 透传到网关管理 API 写接口；审计动作 `gateway.config`（请求体中 `apiKey` 由 `WebAuditSupport` 脱敏） |
+
+- 网关不可达时返回 502 `{"error":"模型路由网关暂不可用"}`；未知子路径返回 404。
+
 ## 6. OTLP 接入（对外）
 
 | 协议 | 路径/端口 | Content-Type | 鉴权 |
@@ -155,7 +167,7 @@
 
 ## 7. 审计动作清单
 
-`auth.login`、`auth.login.failed`、`auth.refresh`、`auth.refresh.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`llm.models.fetch`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`、`external.install`、`external.create`、`external.update`、`external.delete`。
+`auth.login`、`auth.login.failed`、`auth.refresh`、`auth.refresh.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`llm.models.fetch`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`、`external.install`、`external.create`、`external.update`、`external.delete`、`gateway.config`。
 
 ## 8. 错误与审计注意点
 

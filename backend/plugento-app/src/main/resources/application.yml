@@ -63,6 +63,10 @@ plugento:
       base-url: ${PLUGENTO_LLM_BASE_URL:}
       model: ${PLUGENTO_LLM_MODEL:}
       api-key: ${PLUGENTO_LLM_API_KEY:}
+  gateway:
+    enabled: ${PLUGENTO_GATEWAY_ENABLED:false}
+    base-url: ${PLUGENTO_GATEWAY_URL:http://127.0.0.1:9000}
+    admin-token: ${PLUGENTO_GATEWAY_ADMIN_TOKEN:}
   web:
     allowed-origins:
       - http://localhost:5173

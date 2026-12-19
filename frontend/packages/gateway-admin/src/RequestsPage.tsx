@@ -13,10 +13,11 @@ import {
   type TableProps,
 } from '@plugento/ui';
 import type { PageResult, RequestLog } from './api';
-import { api, formatDuration, formatNumber, formatTime } from './api';
+import { formatDuration, formatNumber, formatTime, useGatewayClient } from './api';
 import { RequestDetailContent } from './RequestDetail';
 
 export default function RequestsPage() {
+  const client = useGatewayClient();
   const [items, setItems] = useState<RequestLog[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -34,7 +35,7 @@ export default function RequestsPage() {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (status) params.set('status', status);
     if (modelFilter) params.set('model', modelFilter);
-    api<PageResult<RequestLog>>(`/admin/api/requests?${params.toString()}`)
+    client.request<PageResult<RequestLog>>(`/requests?${params.toString()}`)
       .then((result) => {
         if (!alive) return;
         setItems(result.items);
@@ -46,12 +47,12 @@ export default function RequestsPage() {
     return () => {
       alive = false;
     };
-  }, [page, size, status, modelFilter]);
+  }, [client, page, size, status, modelFilter]);
 
   async function openDetail(id: string) {
     setDetailLoading(true);
     try {
-      setDetail(await api<RequestLog>(`/admin/api/requests/${id}`));
+      setDetail(await client.request<RequestLog>(`/requests/${id}`));
     } finally {
       setDetailLoading(false);
     }

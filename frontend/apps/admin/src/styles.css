@@ -1,4 +1,5 @@
 @import '@plugento/ui/styles/base.css';
+@import '@plugento/gateway-admin/styles.css';
 
 .plugento-admin-shell {
   min-height: 100vh;

@@ -1,3 +1,6 @@
+import { createContext, createElement, useContext } from 'react';
+import type { ReactNode } from 'react';
+
 export type ProviderKey = {
   id: number;
   providerId: number;
@@ -142,52 +145,77 @@ export type PageResult<T> = {
   size: number;
 };
 
-const TOKEN_KEY = 'plugento_gateway_admin_token';
+export type GatewayClientOptions = {
+  /** 网关管理 API 基地址：独立网关用 `/admin/api`，嵌入 Plugento 管理端用 `/api/v1/admin/gateway`。 */
+  baseUrl: string;
+  getToken: () => string;
+  onUnauthorized?: () => void;
+};
 
-export function getAdminToken(): string {
-  return window.localStorage.getItem(TOKEN_KEY) ?? '';
-}
+export class GatewayClient {
+  private readonly baseUrl: string;
+  private readonly getToken: () => string;
+  private readonly onUnauthorized?: () => void;
 
-export function setAdminToken(token: string) {
-  if (token) {
-    window.localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    window.localStorage.removeItem(TOKEN_KEY);
+  constructor(options: GatewayClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.getToken = options.getToken;
+    this.onUnauthorized = options.onUnauthorized;
   }
-}
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getAdminToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(init?.headers as Record<string, string> | undefined),
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  get streamUrl(): string {
+    return `${this.baseUrl}/stream`;
   }
-  const res = await fetch(path, { ...init, headers });
-  if (res.status === 401) {
-    window.dispatchEvent(new Event('gw-unauthorized'));
+
+  authHeaders(): Record<string, string> {
+    const token = this.getToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
   }
-  if (!res.ok) {
-    const text = await res.text();
-    let message = `HTTP ${res.status}`;
-    try {
-      const parsed = JSON.parse(text);
-      message = parsed?.error?.message ?? parsed?.error ?? message;
-    } catch {
-      if (text) message = text;
+
+  async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...this.authHeaders(),
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+    const res = await fetch(`${this.baseUrl}/${path.replace(/^\/+/, '')}`, { ...init, headers });
+    if (res.status === 401) {
+      this.onUnauthorized?.();
     }
-    throw new Error(message);
+    if (!res.ok) {
+      const text = await res.text();
+      let message = `HTTP ${res.status}`;
+      try {
+        const parsed = JSON.parse(text);
+        message = parsed?.error?.message ?? parsed?.error ?? message;
+      } catch {
+        if (text) message = text;
+      }
+      throw new Error(message);
+    }
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    return (await res.json()) as T;
   }
-  if (res.status === 204) {
-    return undefined as T;
+
+  post<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
+    return this.request<T>(path, { method, body: JSON.stringify(body) });
   }
-  return (await res.json()) as T;
 }
 
-export function postJSON<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
-  return api<T>(path, { method, body: JSON.stringify(body) });
+const GatewayClientContext = createContext<GatewayClient | null>(null);
+
+export function GatewayClientProvider({ client, children }: { client: GatewayClient; children: ReactNode }) {
+  return createElement(GatewayClientContext.Provider, { value: client }, children);
+}
+
+export function useGatewayClient(): GatewayClient {
+  const client = useContext(GatewayClientContext);
+  if (!client) {
+    throw new Error('useGatewayClient 必须在 GatewayClientProvider 内使用');
+  }
+  return client;
 }
 
 export function formatNumber(value?: number | null): string {

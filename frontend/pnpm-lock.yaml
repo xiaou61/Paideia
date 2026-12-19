@@ -13,6 +13,9 @@ importers:
       '@plugento/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@plugento/gateway-admin':
+        specifier: workspace:*
+        version: link:../../packages/gateway-admin
       '@plugento/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -41,6 +44,9 @@ importers:
 
   apps/gateway:
     dependencies:
+      '@plugento/gateway-admin':
+        specifier: workspace:*
+        version: link:../../packages/gateway-admin
       '@plugento/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -99,6 +105,28 @@ importers:
         version: 7.3.8
 
   packages/core: {}
+
+  packages/gateway-admin:
+    dependencies:
+      '@plugento/ui':
+        specifier: workspace:*
+        version: link:../ui
+      react:
+        specifier: '>=18.0.0'
+        version: 19.3.1
+      react-dom:
+        specifier: '>=18.0.0'
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
 
   packages/plugin-ui:
     devDependencies:

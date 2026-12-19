@@ -8,6 +8,7 @@ import type {
   SkillTemplate,
   User,
 } from '@plugento/core';
+import { GatewayAdminPanel, GatewayClient, GatewayClientProvider } from '@plugento/gateway-admin';
 import {
   apiLogin,
   apiRequest,
@@ -299,7 +300,7 @@ type RunTraceView = {
   auditLogs: AuditLogView[];
 };
 
-type Tab = 'extensions' | 'slots' | 'models' | 'agents' | 'skills' | 'external' | 'members' | 'runs' | 'usage' | 'logs';
+type Tab = 'extensions' | 'slots' | 'models' | 'gateway' | 'agents' | 'skills' | 'external' | 'members' | 'runs' | 'usage' | 'logs';
 type LoginValues = { username: string; password: string };
 type LlmForm = {
   name: string;
@@ -328,6 +329,7 @@ const TAB_TITLES: Record<Tab, string> = {
   extensions: '扩展管理',
   slots: '槽位绑定',
   models: '模型配置',
+  gateway: '路由网关',
   agents: 'Agent 市场',
   skills: '技能市场',
   external: '运行底座',
@@ -341,6 +343,7 @@ const TAB_SUBTITLES: Record<Tab, string> = {
   extensions: '安装、启停与配置插件，管理扩展的版本、日志和密钥',
   slots: '通过拖拽为 14 个微内核槽位切换实现，全部能力皆可替换',
   models: '配置可用的模型服务与默认模型',
+  gateway: '模型路由网关：Provider / Key、模型路由、客户端 Key 与实时流转图',
   agents: '管理多 Agent：每个 Agent 可组合多个技能并绑定到会话',
   skills: '管理插件技能与自定义技能，可从模板市场快速安装',
   external: '管理 Agent 可选的运行底座（Claude Code / Codex / Pi），在 Docker 云端沙箱中执行',
@@ -384,20 +387,21 @@ const MENU_ITEMS: MenuProps['items'] = [
   },
 ];
 
-function menuItemsWithExternal(externalEnabled: boolean): MenuProps['items'] {
+function menuItemsWithCapabilities(externalEnabled: boolean, gatewayEnabled: boolean): MenuProps['items'] {
   const items = MENU_ITEMS ?? [];
-  if (!externalEnabled) {
+  if (!externalEnabled && !gatewayEnabled) {
     return items;
   }
   return items.map((group) => {
     if (group && 'label' in group && group.label === '能力接入' && 'children' in group) {
-      return {
-        ...group,
-        children: [
-          ...(group.children ?? []),
-          { key: 'external', label: '运行底座', icon: <DeploymentUnitOutlined /> },
-        ],
-      };
+      const extra: NonNullable<MenuProps['items']> = [];
+      if (gatewayEnabled) {
+        extra.push({ key: 'gateway', label: '路由网关', icon: <DeploymentUnitOutlined /> });
+      }
+      if (externalEnabled) {
+        extra.push({ key: 'external', label: '运行底座', icon: <DeploymentUnitOutlined /> });
+      }
+      return { ...group, children: [...(group.children ?? []), ...extra] };
     }
     return group;
   });
@@ -452,6 +456,7 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'skill.create', label: '新增技能' },
   { value: 'skill.update', label: '修改技能' },
   { value: 'skill.delete', label: '删除技能' },
+  { value: 'gateway.config', label: '修改模型路由网关配置' },
   { value: 'external.install', label: '安装运行底座模板' },
   { value: 'external.create', label: '新增运行底座' },
   { value: 'external.update', label: '修改运行底座' },
@@ -787,11 +792,27 @@ export default function App() {
   const [runTrace, setRunTrace] = useState<RunTraceView | null>(null);
   const [auditDetail, setAuditDetail] = useState<AuditLogView | null>(null);
   const [externalEnabled, setExternalEnabled] = useState(false);
+  const [gatewayEnabled, setGatewayEnabled] = useState(false);
   const [externalStatus, setExternalStatus] = useState<ExternalAgentStatus | null>(null);
   const [externalRuntimes, setExternalRuntimes] = useState<ExternalAgentView[]>([]);
   const [externalModalOpen, setExternalModalOpen] = useState(false);
   const [editingRuntime, setEditingRuntime] = useState<ExternalAgentView | null>(null);
 
+  const gatewayClient = useMemo(
+    () =>
+      token
+        ? new GatewayClient({
+            baseUrl: '/api/v1/admin/gateway',
+            getToken: () => token,
+            onUnauthorized: () => {
+              removeToken();
+              setToken(null);
+              setUser(null);
+            },
+          })
+        : null,
+    [token],
+  );
   const reloadParams = useMemo(() => ({ reload: reloadKey }), [reloadKey]);
   const logParams = useMemo(() => ({ ...logFilters, reload: reloadKey }), [logFilters, reloadKey]);
 
@@ -832,6 +853,7 @@ export default function App() {
         if (!active) return;
         const enabled = caps.capabilities.includes('external-agents');
         setExternalEnabled(enabled);
+        setGatewayEnabled(caps.capabilities.includes('model-gateway'));
         if (enabled) {
           apiRequest<ExternalAgentStatus>('/api/v1/admin/external-agents/status', token)
             .then((status) => {
@@ -847,6 +869,7 @@ export default function App() {
       .catch(() => {
         if (!active) return;
         setExternalEnabled(false);
+        setGatewayEnabled(false);
         setExternalStatus(null);
       });
     return () => {
@@ -1303,6 +1326,7 @@ export default function App() {
     setToken(null);
     setUser(null);
     setExternalEnabled(false);
+    setGatewayEnabled(false);
     setExternalStatus(null);
     setExternalRuntimes([]);
   }
@@ -1888,7 +1912,7 @@ export default function App() {
         <Menu
           mode="inline"
           selectedKeys={[tab]}
-          items={menuItemsWithExternal(externalEnabled)}
+          items={menuItemsWithCapabilities(externalEnabled, gatewayEnabled)}
           onClick={({ key }) => {
             setError('');
             setTab(key as Tab);
@@ -2087,6 +2111,12 @@ export default function App() {
             ))}
             {slots.length === 0 && <Empty description="暂无槽位信息" />}
           </Flex>
+        )}
+
+        {tab === 'gateway' && gatewayClient && (
+          <GatewayClientProvider client={gatewayClient}>
+            <GatewayAdminPanel />
+          </GatewayClientProvider>
         )}
 
         {tab === 'models' && (

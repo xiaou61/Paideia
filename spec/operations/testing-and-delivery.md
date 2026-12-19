@@ -14,7 +14,7 @@
 | `plugento-builtin-mcp` | `McpToolProviderTest` | MCP 工具发现、调用、错误处理 |
 | `plugento-extension-sdk-java` | `ExtensionManifestBuilderTest` | Java 扩展 SDK manifest 构建与校验 |
 
-### 1.2 后端应用集成测试（`plugento-app`，共 14 个，真实 MySQL + 真实插件进程）
+### 1.2 后端应用集成测试（`plugento-app`，共 15 个，真实 MySQL + 真实插件进程）
 
 | 测试类 | 用例数 | 覆盖 |
 | --- | --- | --- |
@@ -27,11 +27,12 @@
 | `TraceIntegrationTest` | 4 | OTLP JSON、OTLP Protobuf、采样（保留/丢弃）、retention 清理 |
 | `TraceGrpcIntegrationTest` | 1 | gRPC OTLP 鉴权与入库 |
 | `ExternalAgentIntegrationTest` | 1 | 外部运行底座：模块能力清单、内置底座补齐、底座 CRUD/密钥不回显、创建 Agent 选择 `runtimeKind`、`/agents` 目录、会话绑定 AgentProfile、ACP 运行（文本/工具/权限请求）、SSE、审计、底座停用后创建会话 400 与清理 |
+| `GatewayAdminProxyIntegrationTest` | 1 | 网关管理无感代理：`model-gateway` 能力清单、匿名 401、JWT 转发、后端注入内部 Token、写请求透传、SSE 透传、未知路径 404 |
 | `ArchitectureGuardTest` | 4 | 固定架构检查：kernel-api 框架无关、Controller 不直连持久化层、`/api/v1` 写接口必须有 `@AuditAction`（`AuthController` 手动审计白名单）、前端业务应用只通过 `@plugento/ui` 引用组件库 |
 
 ### 1.3 前端与 SDK 检查
 
-- `cd frontend && pnpm -r build`：`@plugento/core`、`@plugento/ui`、`@plugento/plugin-ui`、`apps/web`、`apps/admin`、`apps/gateway` 类型检查与构建（`apps/gateway` 产物输出到 `gateway/internal/web/dist` 并由 Go embed 打包）。
+- `cd frontend && pnpm -r build`：`@plugento/core`、`@plugento/ui`、`@plugento/plugin-ui`、`@plugento/gateway-admin`、`apps/web`、`apps/admin`、`apps/gateway` 类型检查与构建（`apps/gateway` 产物输出到 `gateway/internal/web/dist` 并由 Go embed 打包）。
 - `cd gateway && go test ./...`：Go 模型路由网关单测/集成测试（`internal/contextinfo` token 估算与上下文分块、`internal/gateway` 假上游回退/流式 usage/Responses/客户端 Key 鉴权/管理员鉴权测试）。
 - `cd sdk/plugin-sdk-ts && node --test test/plugin.test.mjs`：TS 插件 SDK 单测。
 - `python -m py_compile sdk/plugin-sdk-python/plugento_sdk.py sdk/channel-sdk/channel_sdk.py plugins/excel/server.py plugins/text-tools/server.py`：Python 插件/SDK 语法检查。
@@ -43,7 +44,7 @@
 - 管理端：9 个页面、分页（10/20/50/跳页）、Agent 模板/图标上传、技能模板、槽位拖拽、扩展安装/配置/日志/回滚、运行详情三 Tabs、审计详情与互链。
 - 对外 OTLP：`POST /v1/traces`（JSON/Protobuf）正确/错误 key、采样行为；gRPC 4317 端口监听与鉴权（公网可达性取决于防火墙放行）。
 - 外部运行底座（模块开启时）：管理端「运行底座」查看/编辑内置底座；「Agent 市场」新建 Agent 选择运行底座（Claude Code / Codex / Pi）；工作台选择该 Agent → 新建会话 → 流式文本与工具卡片；运行记录/审计可见。
-- 模型路由网关：管理端登录（Admin Token）→ 新增 Provider/Key → 新增模型路由 → 签发客户端 Key → 用虚拟 Key 调 `/v1/chat/completions`（流式/非流式）与 `/v1/responses` → 流转图出现实时动画与最近请求 → 请求日志详情展示路由轨迹与上下文分块；验证无鉴权 401、错误模型 403/404、失败回退与 Key 冷却。
+- 模型路由网关（嵌入形态）：登录 Plugento 管理端 → 能力清单含 `model-gateway` 时出现「路由网关」菜单（无二次登录/Admin Token 输入）→ 新增 Provider/Key → 新增模型路由 → 签发客户端 Key → 用虚拟 Key 调 8042 `/v1/chat/completions`（流式/非流式）与 `/v1/responses` → 管理端流转图实时动画与最近请求更新、SSE 经后端代理「实时更新」→ 请求日志详情展示路由轨迹与上下文分块；验证 8042 根路径/`/admin/api` 404、`/v1/*` 无 Key 401、错误模型 403/404、失败回退与 Key 冷却。
 - 自测时使用临时测试数据并在必要时清理；不得把真实管理员口令、key 写入仓库或截图文档。
 
 ## 2. 本地运行测试
@@ -111,8 +112,8 @@ cd backend && mvn -B -DskipTests package
 2. **本地验证**：后端测试（`scripts/test-db.sh`）、前端构建、SDK 检查；涉及界面时本地或预发自测。
 3. **打包**：`mvn -B -DskipTests package` 确认成功且 jar 大小合理（避免锁文件/半成品包）；前端 `pnpm -r build` 产出 `apps/web/dist`、`apps/admin/dist` 与内嵌到 Go 的 `gateway/internal/web/dist`；如部署网关，再交叉编译 Linux `plugento-gateway` 二进制。
 4. **部署**：仅部署到运维指定的当前服务器（quick-server；旧服务器已停用不再同步）。上传 jar 与前端 dist → 替换产物 → 重启 `plugento.service` → 查看服务状态与健康检查；网关为可选服务（独立 systemd unit + 数据目录 + 600 权限 `EnvironmentFile`），重启/升级时替换二进制并检查 `/healthz`。
-5. **生产配置**：服务器 `EnvironmentFile`（600）配置业务库、`PLUGENTO_AUTH_SECRET`、`PLUGENTO_SECRET_KEY`、模型 Key、Trace 相关变量；网关注入 `PLUGENTO_GATEWAY_SECRET_KEY`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`、`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true`；Redis 使用独立 DB 编号避免与同机其他业务冲突；OTLP API Key 单独文件保管。
-6. **反向代理**：nginx 同源提供 `/`（web）、`/admin/`（admin）、`/api/`、`/v1/traces`、`/actuator/health`；`/v1/traces` 需单独 location 反代到后端；网关可单独一个 nginx 端口反代到其监听地址（关闭 `proxy_buffering`、`proxy_read_timeout` ≥ 600s 以支持 SSE/长流）。
+5. **生产配置**：服务器 `EnvironmentFile`（600）配置业务库、`PLUGENTO_AUTH_SECRET`、`PLUGENTO_SECRET_KEY`、模型 Key、Trace 相关变量；网关注入 `PLUGENTO_GATEWAY_SECRET_KEY`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`、`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true`；Plugento 后端注入 `PLUGENTO_GATEWAY_ENABLED=true`、`PLUGENTO_GATEWAY_URL=http://127.0.0.1:9000` 与相同值的 `PLUGENTO_GATEWAY_ADMIN_TOKEN`；Redis 使用独立 DB 编号避免与同机其他业务冲突；OTLP API Key 单独文件保管。
+6. **反向代理**：nginx 同源提供 `/`（web）、`/admin/`（admin）、`/api/`、`/v1/traces`、`/actuator/health`；`/v1/traces` 需单独 location 反代到后端；网关单独一个 nginx 端口只反代 `/v1/` 与 `/healthz` 到网关回环地址（其余路径 404；关闭 `proxy_buffering`、`proxy_read_timeout` ≥ 600s 以支持 SSE/长流），管理页经 Plugento 管理端 `/api/` 代理访问。
 7. **部署后验证**：健康检查、工作台/管理端冒烟、关键 API、OTLP smoke（正确/错误 key、采样）、日志无异常；gRPC 端口需云安全组/防火墙放行才可从公网直连。
 8. **提交与推送**：代码 + `spec/` 更新 + `.agent/` 必要记录一起提交；提交信息说明变更；按需 `git push`（需用户授权）。
 9. **回滚**：保留上一版 jar 与前端产物；数据库迁移只增不回滚，回滚应用前确认旧版本兼容新表结构。

@@ -66,9 +66,11 @@ class AdminApiIntegrationTest {
         // 默认配置下可选模块（外部 Agent）关闭：能力清单不包含它，对应管理接口 404
         HttpResponse<String> capabilities = send("GET", "/api/v1/capabilities", null, adminToken);
         assertThat(capabilities.statusCode()).isEqualTo(200);
-        assertThat(capabilities.body()).doesNotContain("external-agents");
+        assertThat(capabilities.body()).doesNotContain("external-agents").doesNotContain("model-gateway");
         HttpResponse<String> externalStatus = send("GET", "/api/v1/admin/external-agents/status", null, adminToken);
         assertThat(externalStatus.statusCode()).isEqualTo(404);
+        HttpResponse<String> gatewayStatus = send("GET", "/api/v1/admin/gateway/overview", null, adminToken);
+        assertThat(gatewayStatus.statusCode()).isEqualTo(404);
         HttpResponse<String> failedLogin = send("POST", "/api/v1/auth/login",
                 Map.of("username", "admin", "password", "wrong-password-123"), null);
         assertThat(failedLogin.statusCode()).isEqualTo(401);

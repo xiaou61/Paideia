@@ -11,7 +11,8 @@
   "dependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@plugento/ui": "workspace:*"
+    "@plugento/ui": "workspace:*",
+    "@plugento/gateway-admin": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

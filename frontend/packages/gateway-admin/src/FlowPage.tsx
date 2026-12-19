@@ -14,13 +14,12 @@ import type {
   RequestLog,
 } from './api';
 import {
-  api,
   formatCompact,
   formatDuration,
   formatNumber,
   formatClock,
-  getAdminToken,
   truncateText,
+  useGatewayClient,
 } from './api';
 import { RequestDetailContent } from './RequestDetail';
 
@@ -101,6 +100,7 @@ function stageColor(stage: FlowStage): string {
 }
 
 export default function FlowPage() {
+  const client = useGatewayClient();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [flows, setFlows] = useState<FlowState[]>([]);
@@ -114,15 +114,15 @@ export default function FlowPage() {
   const loadData = useCallback(async () => {
     try {
       const [ov, ps] = await Promise.all([
-        api<Overview>('/admin/api/overview'),
-        api<Provider[]>('/admin/api/providers'),
+        client.request<Overview>('/overview'),
+        client.request<Provider[]>('/providers'),
       ]);
       setOverview(ov);
       setProviders(ps);
     } catch {
-      // 401 由全局事件处理
+      // 401 由客户端 onUnauthorized 处理
     }
-  }, []);
+  }, [client]);
 
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) return;
@@ -242,8 +242,8 @@ export default function FlowPage() {
 
     const connect = async () => {
       try {
-        const res = await fetch('/admin/api/stream', {
-          headers: { Authorization: `Bearer ${getAdminToken()}` },
+        const res = await fetch(client.streamUrl, {
+          headers: client.authHeaders(),
           signal: controller.signal,
         });
         if (!res.ok || !res.body) {
@@ -286,7 +286,7 @@ export default function FlowPage() {
       controller.abort();
       if (retryTimer) window.clearTimeout(retryTimer);
     };
-  }, [scheduleRefresh]);
+  }, [client, scheduleRefresh]);
 
   const slots = providers.slice(0, 4);
   const animating = flows.slice(-6);
@@ -302,7 +302,7 @@ export default function FlowPage() {
   const openRequest = async (id: string) => {
     setDetailLoading(true);
     try {
-      setDetail(await api<RequestLog>(`/admin/api/requests/${id}`));
+      setDetail(await client.request<RequestLog>(`/requests/${id}`));
     } catch {
       // 忽略
     } finally {

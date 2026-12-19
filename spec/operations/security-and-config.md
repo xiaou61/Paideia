@@ -138,8 +138,11 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_GATEWAY_ADMIN_TOKEN` 🔒 | 空（管理 API 无鉴权，启动告警） | 管理 API 与管理 UI 登录 Token；生产必须设置 |
 | `PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY` | `false` | `true` 时 `/v1/*` 必须携带有效虚拟客户端 Key（`sk-plg-...`）；生产建议 `true` |
 | `PLUGENTO_GATEWAY_WEB_DIR` | 空（内嵌 UI） | 可选：使用外置管理 UI 静态目录 |
+| `PLUGENTO_GATEWAY_ENABLED`（Plugento 后端） | `false` | 为 `true` 时注册 `GatewayAdminProxyController` 与 `model-gateway` 能力，管理端显示「路由网关」菜单 |
+| `PLUGENTO_GATEWAY_URL`（Plugento 后端） | `http://127.0.0.1:9000` | Plugento 后端访问内网 Go 网关管理 API 的基地址 |
+| `PLUGENTO_GATEWAY_ADMIN_TOKEN`（Plugento 后端）🔒 | 空 | 与 Go 网关的 `PLUGENTO_GATEWAY_ADMIN_TOKEN` 保持一致；仅 Java 后端代理注入，不下发前端；浏览器只使用现有 Plugento JWT |
 
-- 安全约束：上游 Key 只以 `enc:v1:` 密文落库、接口与日志只出现脱敏前缀；客户端虚拟 Key 只存 SHA-256 哈希、明文只在创建响应返回一次；请求日志默认不保存完整请求/响应正文；管理端 Token 通过 `Authorization: Bearer` 或 `X-Admin-Token` 传递。真实密钥只写在服务器本机 `EnvironmentFile`（如 `/opt/plugento-gateway/gateway.env`，权限 600），不入库仓库。
+- 安全约束：上游 Key 只以 `enc:v1:` 密文落库、接口与日志只出现脱敏前缀；客户端虚拟 Key 只存 SHA-256 哈希、明文只在创建响应返回一次；请求日志默认不保存完整请求/响应正文；管理端 Token 通过 `Authorization: Bearer` 或 `X-Admin-Token` 传递；生产环境网关管理 API 只监听回环，8042 反代只暴露 `/v1/*` 与 `/healthz`，管理请求统一经 Plugento 后端代理并校验管理员 JWT。真实密钥只写在服务器本机 `EnvironmentFile`（如 `/opt/plugento-gateway/gateway.env` 与 `/opt/plugento-app/plugento.env`，权限 600），不入库仓库。
 
 ### 5.5 测试专用
 

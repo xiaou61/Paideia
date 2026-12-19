@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="292" viewBox="0 0 680 292" role="img">
+  <title>网关管理页嵌入 Plugento 管理端的无感鉴权链路</title>
+  <desc>浏览器使用已登录的 Plugento JWT 请求管理端页面，经 Plugento 后端校验管理员权限并注入内部 Token 后转发到内网 Go 网关管理 API。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <style>
+      text { font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
+      .th { font-size: 14px; font-weight: 500; }
+      .ts { font-size: 12px; }
+      .arr { stroke: #475569; stroke-width: 1.2; fill: none; }
+      .c-gray rect { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 0.8; }
+      .c-gray .th { fill: #1e293b; } .c-gray .ts { fill: #475569; }
+      .c-blue rect { fill: #e6f1fb; stroke: #185fa5; stroke-width: 0.8; }
+      .c-blue .th { fill: #0c447c; } .c-blue .ts { fill: #185fa5; }
+      .c-teal rect { fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.8; }
+      .c-teal .th { fill: #085041; } .c-teal .ts { fill: #0f6e56; }
+      .c-purple rect { fill: #eeedfe; stroke: #534ab7; stroke-width: 0.8; }
+      .c-purple .th { fill: #3c3489; } .c-purple .ts { fill: #534ab7; }
+    </style>
+  </defs>
+
+  <g class="c-gray">
+    <rect x="24" y="56" width="144" height="84" rx="10"/>
+    <text class="th" x="96" y="84" text-anchor="middle" dominant-baseline="central">浏览器 · 管理端</text>
+    <text class="ts" x="96" y="106" text-anchor="middle" dominant-baseline="central">同一登录态 JWT</text>
+    <text class="ts" x="96" y="124" text-anchor="middle" dominant-baseline="central">打开「路由网关」菜单</text>
+  </g>
+  <line class="arr" x1="168" y1="98" x2="194" y2="98" marker-end="url(#arrow)"/>
+
+  <g class="c-blue">
+    <rect x="196" y="56" width="196" height="84" rx="10"/>
+    <text class="th" x="294" y="82" text-anchor="middle" dominant-baseline="central">Plugento 后端代理</text>
+    <text class="ts" x="294" y="104" text-anchor="middle" dominant-baseline="central">校验 ADMIN 权限</text>
+    <text class="ts" x="294" y="122" text-anchor="middle" dominant-baseline="central">自动注入内部 Token</text>
+  </g>
+  <line class="arr" x1="392" y1="98" x2="418" y2="98" marker-end="url(#arrow)"/>
+
+  <g class="c-teal">
+    <rect x="420" y="56" width="220" height="84" rx="10"/>
+    <text class="th" x="530" y="82" text-anchor="middle" dominant-baseline="central">Go 网关（仅内网）</text>
+    <text class="ts" x="530" y="104" text-anchor="middle" dominant-baseline="central">127.0.0.1:9000</text>
+    <text class="ts" x="530" y="122" text-anchor="middle" dominant-baseline="central">管理 API · SQLite</text>
+  </g>
+
+  <g class="c-purple">
+    <rect x="24" y="188" width="616" height="68" rx="12"/>
+    <text class="th" x="332" y="212" text-anchor="middle" dominant-baseline="central">用户只登录 Plugento 一次，管理端复用现有 JWT</text>
+    <text class="ts" x="332" y="236" text-anchor="middle" dominant-baseline="central">不需要 OAuth 或第二个登录页；浏览器不接触网关 Admin Token</text>
+  </g>
+</svg>

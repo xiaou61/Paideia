@@ -18,12 +18,13 @@ import {
   type TableProps,
 } from '@plugento/ui';
 import type { ClientKey, Model, Provider, ProviderKey } from './api';
-import { api, formatNumber, formatTime, postJSON } from './api';
+import { formatNumber, formatTime, useGatewayClient } from './api';
 
 // ---------------- Providers & Keys ----------------
 
 export function ProvidersPage() {
   const { message } = AntApp.useApp();
+  const client = useGatewayClient();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(false);
   const [providerModalOpen, setProviderModalOpen] = useState(false);
@@ -37,13 +38,13 @@ export function ProvidersPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setProviders(await api<Provider[]>('/admin/api/providers'));
+      setProviders(await client.request<Provider[]>('/providers'));
     } catch (e) {
       message.error(e instanceof Error ? e.message : '加载 Provider 失败');
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [client, message]);
 
   useEffect(() => {
     void load();
@@ -69,10 +70,10 @@ export function ProvidersPage() {
     try {
       const values = await providerForm.validateFields();
       if (editingProvider) {
-        await postJSON(`/admin/api/providers/${editingProvider.id}`, values, 'PATCH');
+        await client.post(`/providers/${editingProvider.id}`, values, 'PATCH');
         message.success('Provider 已更新');
       } else {
-        await postJSON('/admin/api/providers', values);
+        await client.post('/providers', values);
         message.success('Provider 已新增');
       }
       setProviderModalOpen(false);
@@ -84,7 +85,7 @@ export function ProvidersPage() {
 
   async function deleteProvider(id: number) {
     try {
-      await api(`/admin/api/providers/${id}`, { method: 'DELETE' });
+      await client.request(`/providers/${id}`, { method: 'DELETE' });
       message.success('Provider 已删除');
       await load();
     } catch (e) {
@@ -109,10 +110,10 @@ export function ProvidersPage() {
     try {
       const values = await keyForm.validateFields();
       if (editingKey) {
-        await postJSON(`/admin/api/keys/${editingKey.id}`, values, 'PATCH');
+        await client.post(`/keys/${editingKey.id}`, values, 'PATCH');
         message.success('Key 已更新');
       } else {
-        await postJSON(`/admin/api/providers/${keyProviderId}/keys`, values);
+        await client.post(`/providers/${keyProviderId}/keys`, values);
         message.success('Key 已新增');
       }
       setKeyModalOpen(false);
@@ -124,7 +125,7 @@ export function ProvidersPage() {
 
   async function deleteKey(id: number) {
     try {
-      await api(`/admin/api/keys/${id}`, { method: 'DELETE' });
+      await client.request(`/keys/${id}`, { method: 'DELETE' });
       message.success('Key 已删除');
       await load();
     } catch (e) {
@@ -322,6 +323,7 @@ type ModelForm = {
 
 export function ModelsPage() {
   const { message } = AntApp.useApp();
+  const client = useGatewayClient();
   const [models, setModels] = useState<Model[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(false);
@@ -333,8 +335,8 @@ export function ModelsPage() {
     setLoading(true);
     try {
       const [ms, ps] = await Promise.all([
-        api<Model[]>('/admin/api/models'),
-        api<Provider[]>('/admin/api/providers'),
+        client.request<Model[]>('/models'),
+        client.request<Provider[]>('/providers'),
       ]);
       setModels(ms);
       setProviders(ps);
@@ -343,7 +345,7 @@ export function ModelsPage() {
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [client, message]);
 
   useEffect(() => {
     void load();
@@ -387,10 +389,10 @@ export function ModelsPage() {
     try {
       const values = await form.validateFields();
       if (editing) {
-        await postJSON(`/admin/api/models/${editing.id}`, values, 'PATCH');
+        await client.post(`/models/${editing.id}`, values, 'PATCH');
         message.success('模型路由已更新');
       } else {
-        await postJSON('/admin/api/models', values);
+        await client.post('/models', values);
         message.success('模型路由已新增');
       }
       setModalOpen(false);
@@ -402,7 +404,7 @@ export function ModelsPage() {
 
   async function deleteModel(id: number) {
     try {
-      await api(`/admin/api/models/${id}`, { method: 'DELETE' });
+      await client.request(`/models/${id}`, { method: 'DELETE' });
       message.success('模型路由已删除');
       await load();
     } catch (e) {
@@ -579,6 +581,7 @@ export function ModelsPage() {
 
 export function ClientKeysPage() {
   const { message } = AntApp.useApp();
+  const client = useGatewayClient();
   const [keys, setKeys] = useState<ClientKey[]>([]);
   const [models, setModels] = useState<Model[]>([]);
   const [loading, setLoading] = useState(false);
@@ -591,8 +594,8 @@ export function ClientKeysPage() {
     setLoading(true);
     try {
       const [ks, ms] = await Promise.all([
-        api<ClientKey[]>('/admin/api/client-keys'),
-        api<Model[]>('/admin/api/models'),
+        client.request<ClientKey[]>('/client-keys'),
+        client.request<Model[]>('/models'),
       ]);
       setKeys(ks);
       setModels(ms);
@@ -601,7 +604,7 @@ export function ClientKeysPage() {
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [client, message]);
 
   useEffect(() => {
     void load();
@@ -622,10 +625,10 @@ export function ClientKeysPage() {
     try {
       const values = await form.validateFields();
       if (editing) {
-        await postJSON(`/admin/api/client-keys/${editing.id}`, values, 'PATCH');
+        await client.post(`/client-keys/${editing.id}`, values, 'PATCH');
         message.success('客户端 Key 已更新');
       } else {
-        const created = await postJSON<ClientKey>('/admin/api/client-keys', values);
+        const created = await client.post<ClientKey>('/client-keys', values);
         if (created.key) setNewKey(created.key);
         message.success('客户端 Key 已创建');
       }
@@ -638,7 +641,7 @@ export function ClientKeysPage() {
 
   async function deleteKey(id: number) {
     try {
-      await api(`/admin/api/client-keys/${id}`, { method: 'DELETE' });
+      await client.request(`/client-keys/${id}`, { method: 'DELETE' });
       message.success('客户端 Key 已删除');
       await load();
     } catch (e) {
