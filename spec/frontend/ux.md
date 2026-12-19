@@ -99,7 +99,7 @@ frontend/
 | 用量统计 | 顶部 4 个统计卡（模型调用次数、Prompt Tokens、Completion Tokens、平均耗时 ms，千分位格式化，图标 + 24px 数值）；明细分页（Token 列右对齐） | `plugento-stat-grid`/`plugento-stat-card`、`ListPanel` + `PagedTable` |
 | 操作日志 | 统一审计分页：动作中文筛选、关键字、成功/失败、重置筛选；列含时间/操作人/动作/目标/请求/结果/IP/错误信息/详情；**查看**详情抽屉（请求 JSON 脱敏、变更前后 diff、错误、UA）；审计详情中可“查看运行追踪”互链 | `ListPanel`（`filters` 行内筛选）+ `PagedTable`（长文本省略 + tooltip）+ Drawer、Descriptions、`<pre>` |
 | 成员管理 | 成员分页、新增（用户名/密码≥8/显示名/角色）、移除 | `ListPanel`（右侧「新增成员」）+ `PagedTable` + `ModalForm` |
-| 外部 Agent（条件显示） | 模块开启时可见：连接器分页（名称/Key、协议与沙箱模式、权限档、命令/镜像、状态、编辑/删除）；3 个模板卡片（Claude Code / Codex / Pi）一键安装（默认未启用）；新增/编辑连接器弹窗（Key/名称/图标/分类/简介/启动命令/沙箱模式/Docker 镜像/权限档/env/secretEnv/启用） | `ListPanel` + `PagedTable` + 模板 `Card` 网格 + `ModalForm`；开启状态由 `/api/v1/admin/external-agents/status` 探测，404 时隐藏菜单且不发其他请求 |
+| 外部 Agent（条件显示） | 模块开启时可见：连接器分页（名称/Key、协议与沙箱模式、权限档、命令/镜像、状态、编辑/删除）；3 个模板卡片（Claude Code / Codex / Pi）一键安装（默认未启用）；新增/编辑连接器弹窗（Key/名称/图标/分类/简介/启动命令/沙箱模式/Docker 镜像/权限档/env/secretEnv/启用） | `ListPanel` + `PagedTable` + 模板 `Card` 网格 + `ModalForm`；菜单显隐由 `GET /api/v1/capabilities` 的 `external-agents` 能力决定；仅能力存在时再加载外部 Agent 页面与 `/status` |
 
 ### 5.3 统一版式规范（管理端）
 

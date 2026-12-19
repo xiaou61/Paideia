@@ -1,6 +1,9 @@
 package io.github.xiaou61.plugento.external.config;
 
 import io.github.xiaou61.plugento.external.sandbox.SandboxLauncher;
+import io.github.xiaou61.plugento.kernel.api.module.ModuleDescriptor;
+import io.github.xiaou61.plugento.kernel.api.module.PlatformModule;
+import java.util.List;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -17,5 +20,12 @@ public class ExternalAgentConfiguration {
     @Bean
     SandboxLauncher externalAgentSandboxLauncher(ExternalAgentProperties properties) {
         return new SandboxLauncher(properties);
+    }
+
+    @Bean
+    PlatformModule externalAgentPlatformModule() {
+        return () -> new ModuleDescriptor("external-agents", "外部 Agent",
+                "ACP 连接器与沙箱（Codex / Claude Code / Pi）",
+                List.of("external-agents"), List.of("external"), List.of());
     }
 }

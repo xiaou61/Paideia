@@ -39,6 +39,7 @@
 - 跨模块源码只能 import 对方的 `.api.` 包（`app` 仅装配豁免）。
 - 内核不得依赖任何 builtin 模块；依赖图不得有环。
 - 每张表单一归属，跨模块取数走端口，不跨模块直接查表。
+- `ArchitectureGuardTest` 额外强制的固定检查：`kernel-api` 不依赖 Spring/MyBatis；Controller 不直接 import 持久化层；`/api/v1` 写接口必须带 `@AuditAction`（`AuthController` 手动审计白名单）；前端业务应用不直接依赖 antd 系列（只通过 `@plugento/ui`）。
 
 ## 3. 14 个能力槽位
 
@@ -68,8 +69,9 @@
 
 Codex、Claude Code、Pi 等外部 Agent 自带完整执行循环、模型与工具，**不占用 14 个槽位**，由独立可选模块 `plugento-external-agent` 提供：
 
-- **开关**：`plugento.external-agents.enabled`（默认 `false`）；关闭时不注册该模块 Bean/Mapper，`/api/v1/admin/external-agents/**` 返回 404，管理端不显示「外部 Agent」菜单，工作台 `/api/v1/agents` 仅返回自建 Agent。
-- **端口**：`kernel-api` 定义 `ExternalAgentProvider`（工作台列表、可用性、启动运行）与 `ExternalAgentAdminApi`（管理端 CRUD/模板/状态）；`ChatService` 通过 `ObjectProvider` 可选注入，按会话 `agent_kind=EXTERNAL` 路由到外部执行路径；`AgentController` 把自建 Agent 与外部 Agent 聚合为 `AgentCatalogItem`（`kind=NATIVE/EXTERNAL`）。
+- **模块注册表与能力清单**：可选模块启用时注册 `PlatformModule` Bean 声明 `ModuleDescriptor`（id、名称、能力 `capabilities`、管理菜单 `adminMenus`、依赖 `requires`）；内核 `ModuleRegistry`（实现 `ModuleCatalog` 端口）启动时校验 id 唯一与依赖完整，并通过 `GET /api/v1/capabilities` 对外返回能力集合与模块列表。前端只按能力清单渲染菜单/入口。
+- **开关**：`plugento.external-agents.enabled`（默认 `false`）；关闭时不注册该模块 Bean/Mapper/PlatformModule，`/api/v1/admin/external-agents/**` 返回 404，能力清单不含 `external-agents`，管理端不显示「外部 Agent」菜单，工作台 `/api/v1/agents` 仅返回自建 Agent；外部模块启动时注册 `PlatformModule`（id `external-agents`，能力 `external-agents`，管理菜单 `external`）。
+- **泛化执行端口**：`kernel-api` 定义 `AgentExecutionPort`（`kind()`、`isAvailable`、`start(AgentExecutionRequest, HarnessEventSink)`）与 `AgentCatalogContributor`（`listAgents` 返回 `AgentCatalogItem`）。`ChatService` 注入 `List<AgentExecutionPort>`，按会话 `agent_kind` 通用查找执行端口：`NATIVE` 走内核默认 Harness 链路，其他 kind 交给对应端口启动；内核不引用任何具体可选模块类型。`AgentController` 聚合自建 Agent 与所有 `AgentCatalogContributor`。外部模块仍提供 `ExternalAgentAdminApi` 给管理端。
 - **协议**：首选 ACP v1（JSON-RPC 2.0 over stdio）：`initialize` → `session/new` → `session/prompt`，`session/update` 归一化为 `HarnessEvent`（文本增量、工具调用、完成/失败），`session/request_permission` 按权限档自动答复，`session/cancel` 取消。模板：`claude-code`（`npx -y @zed-industries/claude-code-acp`）、`codex`（`npx -y @agentclientprotocol/codex-acp`）、`pi`（`npx -y pi-acp`）。
 - **沙箱**：`SandboxLauncher` 支持 `LOCAL`（受信任本机进程：独立会话工作区、清理宿主环境仅保留 PATH/HOME/LANG + 连接器 env、取消时杀进程树）与 `DOCKER`（`docker run --rm -i`：只挂载会话工作区、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入连接器 env、可配置网络）。
 - **状态与追踪**：`sessions`/`runs` 增加 `agent_kind`、`external_runtime_id`；外部 Run 复用 `runs`/`messages`/SSE/RunEventHub/Trace 与审计，不写 `run_steps`。

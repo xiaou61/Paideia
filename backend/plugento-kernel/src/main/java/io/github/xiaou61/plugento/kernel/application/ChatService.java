@@ -18,8 +18,8 @@ import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
 import io.github.xiaou61.plugento.kernel.api.telemetry.TelemetryExporter;
 import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
-import io.github.xiaou61.plugento.kernel.api.external.ExternalAgentProvider;
-import io.github.xiaou61.plugento.kernel.api.external.ExternalRunRequest;
+import io.github.xiaou61.plugento.kernel.api.execution.AgentExecutionPort;
+import io.github.xiaou61.plugento.kernel.api.execution.AgentExecutionRequest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRequest;
@@ -59,7 +59,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /** 会话与 Run 用例：状态机、步骤落库、Harness 调度与确认的组合层。 */
@@ -97,7 +96,7 @@ public class ChatService implements ChatApi {
     private final ConfirmationGate confirmationGate;
     private final ContextBuilder contextBuilder;
     private final RunEventHub runEventHub;
-    private final ObjectProvider<ExternalAgentProvider> externalAgentProvider;
+    private final List<AgentExecutionPort> executionPorts;
     private final Map<Long, ActiveRun> activeRuns = new ConcurrentHashMap<>();
 
     public ChatService(SessionMapper sessionMapper,
@@ -115,7 +114,7 @@ public class ChatService implements ChatApi {
             ConfirmationGate confirmationGate,
             ContextBuilder contextBuilder,
             RunEventHub runEventHub,
-            ObjectProvider<ExternalAgentProvider> externalAgentProvider) {
+            List<AgentExecutionPort> executionPorts) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.runMapper = runMapper;
@@ -131,7 +130,7 @@ public class ChatService implements ChatApi {
         this.confirmationGate = confirmationGate;
         this.contextBuilder = contextBuilder;
         this.runEventHub = runEventHub;
-        this.externalAgentProvider = externalAgentProvider;
+        this.executionPorts = executionPorts == null ? List.of() : List.copyOf(executionPorts);
     }
 
     @Override
@@ -148,8 +147,8 @@ public class ChatService implements ChatApi {
             if (agentProfileId != null) {
                 throw new IllegalArgumentException("只能选择一个 Agent");
             }
-            ExternalAgentProvider provider = externalAgentProvider.getIfAvailable();
-            if (provider == null || !provider.available() || !provider.isAvailable(workspaceId, externalRuntimeId)) {
+            AgentExecutionPort port = findExecutionPort("EXTERNAL");
+            if (port == null || !port.isAvailable(workspaceId, externalRuntimeId)) {
                 throw new IllegalArgumentException("外部 Agent 不存在或未启用");
             }
             resolvedRuntimeId = externalRuntimeId;
@@ -227,18 +226,19 @@ public class ChatService implements ChatApi {
             throw new IllegalArgumentException("消息内容不能为空");
         }
         SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
-        boolean external = "EXTERNAL".equals(session.agentKind) && session.externalRuntimeId != null;
-        AgentProfileRow agentProfile = external ? null : resolveAgentProfile(workspaceId, session);
-        String skillPrompt = external ? null : buildSkillPrompt(workspaceId, agentProfile, skillKey);
+        String agentKind = session.agentKind == null || session.agentKind.isBlank() ? "NATIVE" : session.agentKind;
+        boolean nativeRun = "NATIVE".equalsIgnoreCase(agentKind);
+        AgentProfileRow agentProfile = nativeRun ? resolveAgentProfile(workspaceId, session) : null;
+        String skillPrompt = nativeRun ? buildSkillPrompt(workspaceId, agentProfile, skillKey) : null;
         Instant now = Instant.now();
 
         RunRow run = new RunRow();
         run.sessionId = sessionId;
         run.agentProfileId = agentProfile == null ? null : agentProfile.id;
-        run.agentKind = external ? "EXTERNAL" : "NATIVE";
-        run.externalRuntimeId = external ? session.externalRuntimeId : null;
+        run.agentKind = nativeRun ? "NATIVE" : agentKind;
+        run.externalRuntimeId = nativeRun ? null : session.externalRuntimeId;
         run.status = "PENDING";
-        run.skillKey = !external && skillKey != null && !skillKey.isBlank() ? skillKey.trim() : null;
+        run.skillKey = nativeRun && skillKey != null && !skillKey.isBlank() ? skillKey.trim() : null;
         run.startedAt = now;
         runMapper.insert(run);
 
@@ -267,7 +267,7 @@ public class ChatService implements ChatApi {
         active.llmStartedAt = now;
 
         HarnessRequest nativeRequest = null;
-        if (!external) {
+        if (nativeRun) {
             ContextProvider contextProvider;
             try {
                 contextProvider = slotRegistry.get(SlotType.CONTEXT, ContextProvider.class);
@@ -300,10 +300,11 @@ public class ChatService implements ChatApi {
             active.llmRequestJson = Json.stringifyOrFallback(requestPayload, "{}");
         } else {
             Map<String, Object> requestPayload = new LinkedHashMap<>();
-            requestPayload.put("runtimeId", session.externalRuntimeId);
+            requestPayload.put("agentKind", agentKind);
+            requestPayload.put("refId", session.externalRuntimeId);
             requestPayload.put("messages", history);
             requestPayload.put("attachments", attached.attachments().stream()
-                    .map(ExternalRunRequest.Attachment::name).toList());
+                    .map(AgentExecutionRequest.Attachment::name).toList());
             active.llmRequestJson = Json.stringifyOrFallback(requestPayload, "{}");
         }
 
@@ -319,25 +320,7 @@ public class ChatService implements ChatApi {
                 Map.of("runId", run.id, "sessionId", sessionId));
 
         HarnessEventSinkAdapter sink = new HarnessEventSinkAdapter(run.id, active);
-        if (external) {
-            ExternalAgentProvider provider = externalAgentProvider.getIfAvailable();
-            if (provider == null || !provider.available()
-                    || !provider.isAvailable(workspaceId, session.externalRuntimeId)) {
-                finishFailed(run.id, active, "EXTERNAL_AGENT_UNAVAILABLE", "外部 Agent 模块未启用或连接器已停用");
-            } else {
-                try {
-                    ExternalRunRequest externalRequest = new ExternalRunRequest(
-                            workspaceId, sessionId, run.id, session.externalRuntimeId, history, attached.attachments());
-                    HarnessRun handle = provider.start(externalRequest, sink::onEvent);
-                    active.handle = handle;
-                    if (active.cancelled.get()) {
-                        handle.cancel();
-                    }
-                } catch (RuntimeException e) {
-                    finishFailed(run.id, active, "EXTERNAL_START_FAILED", Errors.message(e));
-                }
-            }
-        } else {
+        if (nativeRun) {
             try {
                 HarnessEngine engine = slotRegistry.get(SlotType.HARNESS, HarnessEngine.class);
                 HarnessRun handle = engine.start(nativeRequest, sink::onEvent);
@@ -348,13 +331,31 @@ public class ChatService implements ChatApi {
             } catch (RuntimeException e) {
                 finishFailed(run.id, active, "HARNESS_START_FAILED", Errors.message(e));
             }
+        } else {
+            AgentExecutionPort port = findExecutionPort(agentKind);
+            Long refId = session.externalRuntimeId;
+            if (port == null || refId == null || !port.isAvailable(workspaceId, refId)) {
+                finishFailed(run.id, active, "AGENT_RUNTIME_UNAVAILABLE", "执行体未启用或连接器已停用");
+            } else {
+                try {
+                    AgentExecutionRequest executionRequest = new AgentExecutionRequest(
+                            workspaceId, sessionId, run.id, agentKind, refId, history, attached.attachments());
+                    HarnessRun handle = port.start(executionRequest, sink::onEvent);
+                    active.handle = handle;
+                    if (active.cancelled.get()) {
+                        handle.cancel();
+                    }
+                } catch (RuntimeException e) {
+                    finishFailed(run.id, active, "AGENT_RUNTIME_START_FAILED", Errors.message(e));
+                }
+            }
         }
 
         RunRow latest = runMapper.findById(run.id).orElse(run);
         return toView(latest);
     }
 
-    private record AttachedFiles(List<String> lines, List<ExternalRunRequest.Attachment> attachments) {}
+    private record AttachedFiles(List<String> lines, List<AgentExecutionRequest.Attachment> attachments) {}
 
     private AttachedFiles attachFiles(long workspaceId, long sessionId, long runId, List<Long> attachmentIds) {
         if (attachmentIds == null || attachmentIds.isEmpty()) {
@@ -375,7 +376,7 @@ public class ChatService implements ChatApi {
             storage = null;
         }
         List<String> lines = new ArrayList<>();
-        List<ExternalRunRequest.Attachment> attachments = new ArrayList<>();
+        List<AgentExecutionRequest.Attachment> attachments = new ArrayList<>();
         for (FileRow row : rows) {
             if (!"UPLOAD".equals(row.kind)) {
                 throw new IllegalArgumentException("只能附加已上传的文件");
@@ -388,7 +389,7 @@ public class ChatService implements ChatApi {
                 path = row.storageKey;
             }
             lines.add(row.name + " → " + path);
-            attachments.add(new ExternalRunRequest.Attachment(row.name, path));
+            attachments.add(new AgentExecutionRequest.Attachment(row.name, path));
         }
         return new AttachedFiles(lines, attachments);
     }
@@ -605,6 +606,15 @@ public class ChatService implements ChatApi {
                         "promptTokens", active.promptTokens.get(),
                         "completionTokens", active.completionTokens.get()), "{}"), finishedAt));
         traceRecorder.clearSeq(runId);
+    }
+
+    private AgentExecutionPort findExecutionPort(String kind) {
+        for (AgentExecutionPort port : executionPorts) {
+            if (port.kind() != null && port.kind().equalsIgnoreCase(kind)) {
+                return port;
+            }
+        }
+        return null;
     }
 
     private long sessionIdOf(long runId) {

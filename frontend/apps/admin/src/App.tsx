@@ -232,6 +232,10 @@ type ExternalAgentStatus = {
   defaultSandboxMode: string;
   dockerNetwork: string;
 };
+type CapabilitiesView = {
+  capabilities: string[];
+  modules: { id: string; name: string; description: string; capabilities: string[]; adminMenus: string[] }[];
+};
 type ExternalAgentForm = {
   runtimeKey: string;
   name: string;
@@ -705,11 +709,22 @@ export default function App() {
   useEffect(() => {
     if (!token || !user) return;
     let active = true;
-    apiRequest<ExternalAgentStatus>('/api/v1/admin/external-agents/status', token)
-      .then((status) => {
+    apiRequest<CapabilitiesView>('/api/v1/capabilities', token)
+      .then((caps) => {
         if (!active) return;
-        setExternalEnabled(Boolean(status.enabled));
-        setExternalStatus(status);
+        const enabled = caps.capabilities.includes('external-agents');
+        setExternalEnabled(enabled);
+        if (enabled) {
+          apiRequest<ExternalAgentStatus>('/api/v1/admin/external-agents/status', token)
+            .then((status) => {
+              if (active) setExternalStatus(status);
+            })
+            .catch(() => {
+              if (active) setExternalStatus(null);
+            });
+        } else {
+          setExternalStatus(null);
+        }
       })
       .catch(() => {
         if (!active) return;

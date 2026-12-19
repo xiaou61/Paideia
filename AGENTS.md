@@ -51,6 +51,7 @@
 - **运行追踪**：热路径只入队不阻塞；业务状态与 Trace 库分离；Trace 表保留 7/30/90 天；采样/OTLP 变更需更新 [spec/operations/audit-and-tracing.md](spec/operations/audit-and-tracing.md) 与 ADR。
 - **环境变量**：新增/改名同步 `backend/plugento-app/src/main/resources/application.yml`、[spec/operations/security-and-config.md](spec/operations/security-and-config.md)、根 `.env.example`（只写名称与占位）。
 - **代码质量**：复用现有工具/组件，避免重复造轮子；公共逻辑抽到 `plugento-common` 或共享包；不提交无关重构。
+- **固定架构检查**：`ModularityTest`（模块依赖/仅 `.api.` 导入/无环）、`ArchitectureGuardTest`（`kernel-api` 框架无关、Controller 不直连持久化、`/api/v1` 写接口必须 `@AuditAction`、前端只通过 `@plugento/ui`）、`ModuleRegistryTest`（可选模块能力/依赖校验）会随测试自动运行，必须保持通过；新增可选模块按 `PlatformModule` + `AgentExecutionPort`/Hook 方式接入，不在核心主流程写模块 if 分支。
 
 ## 3. 测试与验证命令
 

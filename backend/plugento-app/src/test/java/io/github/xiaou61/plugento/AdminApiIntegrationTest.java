@@ -63,6 +63,12 @@ class AdminApiIntegrationTest {
     @DisplayName("管理端闭环：扩展启停、槽位绑定、助手、模型 Profile（密钥加密）、成员、运行记录；非管理员 403")
     void adminEndpointsFlow() throws Exception {
         String adminToken = login("admin", "plugento-dev");
+        // 默认配置下可选模块（外部 Agent）关闭：能力清单不包含它，对应管理接口 404
+        HttpResponse<String> capabilities = send("GET", "/api/v1/capabilities", null, adminToken);
+        assertThat(capabilities.statusCode()).isEqualTo(200);
+        assertThat(capabilities.body()).doesNotContain("external-agents");
+        HttpResponse<String> externalStatus = send("GET", "/api/v1/admin/external-agents/status", null, adminToken);
+        assertThat(externalStatus.statusCode()).isEqualTo(404);
         HttpResponse<String> failedLogin = send("POST", "/api/v1/auth/login",
                 Map.of("username", "admin", "password", "wrong-password-123"), null);
         assertThat(failedLogin.statusCode()).isEqualTo(401);

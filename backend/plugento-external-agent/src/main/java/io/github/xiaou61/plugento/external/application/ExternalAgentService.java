@@ -8,13 +8,14 @@ import io.github.xiaou61.plugento.external.config.ExternalAgentProperties;
 import io.github.xiaou61.plugento.external.persistence.ExternalAgentMapper;
 import io.github.xiaou61.plugento.external.persistence.ExternalAgentRow;
 import io.github.xiaou61.plugento.external.sandbox.SandboxLauncher;
+import io.github.xiaou61.plugento.kernel.api.chat.AgentCatalogItem;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.api.external.ExternalAgentAdminApi;
-import io.github.xiaou61.plugento.kernel.api.external.ExternalAgentInfo;
-import io.github.xiaou61.plugento.kernel.api.external.ExternalAgentProvider;
-import io.github.xiaou61.plugento.kernel.api.external.ExternalRunRequest;
+import io.github.xiaou61.plugento.kernel.api.execution.AgentCatalogContributor;
+import io.github.xiaou61.plugento.kernel.api.execution.AgentExecutionPort;
+import io.github.xiaou61.plugento.kernel.api.execution.AgentExecutionRequest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEventSink;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRun;
@@ -46,7 +47,7 @@ import org.springframework.stereotype.Service;
 /** 外部 Agent 连接器服务：管理端 CRUD/模板 + 工作台列表 + ACP 运行与沙箱调度。 */
 @Service
 @ConditionalOnProperty(prefix = "plugento.external-agents", name = "enabled", havingValue = "true")
-public class ExternalAgentService implements ExternalAgentAdminApi, ExternalAgentProvider {
+public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecutionPort, AgentCatalogContributor {
 
     private static final Logger log = LoggerFactory.getLogger(ExternalAgentService.class);
     private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
@@ -247,18 +248,19 @@ public class ExternalAgentService implements ExternalAgentAdminApi, ExternalAgen
         mapper.delete(id, workspaceId);
     }
 
-    // ---------- ExternalAgentProvider ----------
+    // ---------- AgentExecutionPort / AgentCatalogContributor ----------
 
     @Override
-    public boolean available() {
-        return true;
+    public String kind() {
+        return "EXTERNAL";
     }
 
     @Override
-    public List<ExternalAgentInfo> listEnabled(long workspaceId) {
+    public List<AgentCatalogItem> listAgents(long workspaceId) {
         return mapper.listEnabledByWorkspace(workspaceId).stream()
-                .map(row -> new ExternalAgentInfo(row.id, row.runtimeKey, row.name, normalizeIcon(row.icon),
-                        normalizeText(row.category, "编程"), row.description == null ? "" : row.description,
+                .map(row -> new AgentCatalogItem(row.id, "EXTERNAL", row.id, row.runtimeKey, row.name,
+                        row.description == null ? "" : row.description, "", null, false, true,
+                        normalizeIcon(row.icon), normalizeText(row.category, "编程"), List.of(),
                         row.protocol, row.permissionMode, row.sandboxMode))
                 .toList();
     }
@@ -271,13 +273,13 @@ public class ExternalAgentService implements ExternalAgentAdminApi, ExternalAgen
     }
 
     @Override
-    public HarnessRun start(ExternalRunRequest request, HarnessEventSink sink) {
-        ExternalAgentRow row = mapper.findById(request.runtimeId(), request.workspaceId())
+    public HarnessRun start(AgentExecutionRequest request, HarnessEventSink sink) {
+        ExternalAgentRow row = mapper.findById(request.refId(), request.workspaceId())
                 .filter(item -> Boolean.TRUE.equals(item.enabled))
                 .orElseThrow(() -> new IllegalArgumentException("外部 Agent 不存在或已停用"));
         Path workspace = sandboxLauncher.workspaceDir(request.workspaceId(), request.sessionId());
         List<String> attachmentNames = new ArrayList<>();
-        for (ExternalRunRequest.Attachment attachment : request.attachments()) {
+        for (AgentExecutionRequest.Attachment attachment : request.attachments()) {
             copyAttachment(workspace, attachment);
             attachmentNames.add(attachment.name());
         }
@@ -358,7 +360,7 @@ public class ExternalAgentService implements ExternalAgentAdminApi, ExternalAgen
         }
     }
 
-    private static void copyAttachment(Path workspace, ExternalRunRequest.Attachment attachment) {
+    private static void copyAttachment(Path workspace, AgentExecutionRequest.Attachment attachment) {
         if (attachment == null || attachment.path() == null || attachment.path().isBlank()) {
             return;
         }

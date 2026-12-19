@@ -38,6 +38,13 @@ class ExternalAgentIntegrationTest {
     void externalAgentFlow() throws Exception {
         String access = login();
 
+        HttpResponse<String> capabilities = get("/api/v1/capabilities", access);
+        assertThat(capabilities.statusCode()).isEqualTo(200);
+        assertThat(capabilities.body()).contains("external-agents").contains("external");
+        JsonNode capabilitiesJson = JSON.readTree(capabilities.body());
+        assertThat(capabilitiesJson.path("capabilities").toString()).contains("external-agents");
+        assertThat(capabilitiesJson.path("modules").toString()).contains("external-agents");
+
         HttpResponse<String> status = get("/api/v1/admin/external-agents/status", access);
         assertThat(status.statusCode()).isEqualTo(200);
         JsonNode statusJson = JSON.readTree(status.body());

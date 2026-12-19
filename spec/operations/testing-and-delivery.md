@@ -8,6 +8,7 @@
 
 | 模块 | 测试 | 覆盖 |
 | --- | --- | --- |
+| `plugento-kernel` | `ModuleRegistryTest`（4） | 可选模块能力汇总与排序、重复 id/缺失依赖启动失败、空注册表 |
 | `plugento-builtin-harness` | `AcpHarnessEngineTest` | ACP 外部 Harness 适配 |
 | `plugento-builtin-llm` | `OpenAiCompatibleModelProviderTest` | OpenAI 兼容流式与 tool_calls 归一化 |
 | `plugento-builtin-mcp` | `McpToolProviderTest` | MCP 工具发现、调用、错误处理 |
@@ -25,7 +26,8 @@
 | `ModularityTest` | 2 | 模块依赖规则、无环、跨模块仅 api 包 |
 | `TraceIntegrationTest` | 4 | OTLP JSON、OTLP Protobuf、采样（保留/丢弃）、retention 清理 |
 | `TraceGrpcIntegrationTest` | 1 | gRPC OTLP 鉴权与入库 |
-| `ExternalAgentIntegrationTest` | 1 | 外部 Agent 模块开关、模板、连接器 CRUD/密钥不回显、`/agents` 目录、外部会话、ACP 运行（文本/工具/权限请求）、SSE、审计、停用校验与清理 |
+| `ExternalAgentIntegrationTest` | 1 | 外部 Agent 模块开关、能力清单、模板、连接器 CRUD/密钥不回显、`/agents` 目录、外部会话、ACP 运行（文本/工具/权限请求）、SSE、审计、停用校验与清理 |
+| `ArchitectureGuardTest` | 4 | 固定架构检查：kernel-api 框架无关、Controller 不直连持久化层、`/api/v1` 写接口必须有 `@AuditAction`（`AuthController` 手动审计白名单）、前端业务应用只通过 `@plugento/ui` 引用组件库 |
 
 ### 1.3 前端与 SDK 检查
 
@@ -130,3 +132,15 @@ cd backend && mvn -B -DskipTests package
 - 前端缺少自动化单测/E2E 脚本入库（当前以构建检查 + 部署后浏览器自测为主）。
 - Trace gRPC 4317 公网可达性依赖云安全组放行，目前仅本机/内网验证。
 - 审计日志尚无自动归档/清理策略。
+
+## 8. 固定架构检查（防 AI 生成代码跑偏）
+
+| 检查 | 位置 | 拦住什么 |
+| --- | --- | --- |
+| `ModularityTest` | `plugento-app` 测试 | POM 内部依赖越界、跨模块 import 非 `.api.` 包、模块循环依赖、内核依赖 builtin |
+| `ArchitectureGuardTest` | `plugento-app` 测试 | `kernel-api` 混入 Spring/MyBatis 依赖；Controller 直接访问 Mapper/Row；`/api/v1` 写接口漏加 `@AuditAction`；前端业务应用绕过 `@plugento/ui` 直接依赖 antd 系列 |
+| `ModuleRegistryTest` | `plugento-kernel` 测试 | 可选模块重复 id、依赖缺失时未 fail-fast、能力清单聚合错误 |
+| `MigrationVersionFormatTest` | `plugento-app` 测试 | Flyway 迁移文件名不符合 14 位时间戳 |
+| `ExternalAgentIntegrationTest` 等集成测试 | `plugento-app` 测试 | 核心链路回归；默认关闭模块时 `/capabilities` 不含能力、外部接口 404（在 `AdminApiIntegrationTest` 中校验） |
+
+以上检查都在每次 `./scripts/test-db.sh mvn -B -pl plugento-app -am test` 与 CI 中自动运行；AI/贡献者提交代码前不需要额外工具，但必须让这些守卫测试通过。

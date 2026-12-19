@@ -28,6 +28,7 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
+| GET | `/api/v1/capabilities` | 登录 | `CapabilitiesView{capabilities:string[], modules:[{id,name,description,capabilities,adminMenus}]}`：已启用可选模块贡献的能力与模块清单，前端据此渲染菜单/入口 |
 | GET | `/api/v1/agents` | 登录 | 统一 Agent 目录：`AgentCatalogItem[]`（`id,kind(NATIVE/EXTERNAL),runtimeId,runtimeKey,name,description,systemPrompt,modelProfileId,isDefault,enabled,icon,category,skillKeys,protocol,permissionMode,sandboxMode`）；外部 Agent 仅在可选模块开启且连接器启用时出现 |
 | GET | `/api/v1/skills` | 登录 | 合并插件技能与已启用自定义技能（`SkillView(key,name,description)`） |
 | POST | `/api/v1/sessions` | 登录 | `{title?, agentProfileId?, externalRuntimeId?}` → `SessionView(…,agentKind,externalRuntimeId)`；`agentProfileId` 与 `externalRuntimeId` 互斥；缺省用默认自建 Agent；外部连接器不存在/未启用返回 400 |
@@ -92,7 +93,7 @@
 
 ### 4.4 外部 Agent（可选模块，默认关闭）
 
-模块关闭时 `/api/v1/admin/external-agents/**` 统一返回 404，管理端不显示「外部 Agent」菜单，`/api/v1/agents` 仅返回自建 Agent。
+模块关闭时不注册 `PlatformModule`/`AgentExecutionPort`/`AgentCatalogContributor`，能力清单不含 `external-agents`，`/api/v1/admin/external-agents/**` 统一返回 404，管理端不显示「外部 Agent」菜单，`/api/v1/agents` 仅返回自建 Agent。前端由 `GET /api/v1/capabilities` 驱动，不再探测 404。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
