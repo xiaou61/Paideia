@@ -1,5 +1,7 @@
 server:
   port: ${PLUGENTO_PORT:8080}
+  # 位于 nginx HTTPS 反代之后：按 X-Forwarded-Proto/Host 识别外部同源，避免 Spring CORS 误判同源 POST
+  forward-headers-strategy: framework
 
 spring:
   application:

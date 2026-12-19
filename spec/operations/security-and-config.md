@@ -38,7 +38,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | 密码 | BCrypt 哈希存储（`users.password_hash`），接口永不返回 |
 | 浏览器会话 | 服务端不透明随机会话（32 字节随机 Base64URL），数据库 `auth_sessions` 仅存 SHA-256 哈希；通过 `Set-Cookie: plugento_session=...; HttpOnly; SameSite=Lax; Path=/` 下发（HTTPS 时 `PLUGENTO_AUTH_COOKIE_SECURE=true` 加 `Secure`）；前端不保存、不发送任何 Token（见 [ADR-0017](../adr/ADR-0017-opaque-session-cookie-auth.md)） |
 | 会话生命周期 | 滑动空闲超时 `PLUGENTO_AUTH_SESSION_IDLE_TTL`（默认 `12h`）+ 绝对上限 `PLUGENTO_AUTH_SESSION_MAX_TTL`（默认 `7d`）；每次请求校验未吊销/未过期并实时加载成员角色；活跃时每 60s 节流更新 `last_seen_at`；登出/删除成员即时吊销（`revoked_at`） |
-| CSRF 防护 | Cookie `SameSite=Lax` + 非 GET/HEAD 的 `/api/v1/**` 校验 `Sec-Fetch-Site`（仅允许 `same-origin`/`none`）与 `Origin`/`Referer` 同源（或命中 `plugento.web.allowed-origins` 开发源），跨站返回 403 |
+| CSRF 防护 | Cookie `SameSite=Lax` + 非 GET/HEAD 的 `/api/v1/**` 校验 `Sec-Fetch-Site`（仅允许 `same-origin`/`none`）与 `Origin`/`Referer` 同源（或命中 `plugento.web.allowed-origins` 开发源），跨站返回 403；HTTPS 反代需设置 `Host`、`X-Forwarded-Proto`、`X-Forwarded-Host`，后端 `server.forward-headers-strategy=framework` 才能正确识别同源并避免 Spring CORS 误判 |
 | 角色 | `ADMIN` / `MEMBER`；`AuthFilter` 对管理员路径（`/api/v1/extensions/**`、`/slots/**`、`/llm-profiles/**`、`/agent-profiles/**`、`/members/**`、`/admin/**`）校验 `ADMIN`，否则 403 |
 | 公开端点 | `POST /api/v1/auth/login`、`POST /api/v1/auth/logout`；`GET /api/v1/agent-icons/{fileName}`；非 `/api/v1/` 路径（如 OTLP `/v1/traces` 由自身 key 校验）不经 `AuthFilter` |
 | 会话归属 | 会话/Run/文件接口校验当前用户为所有者；跨工作区不可见 |
