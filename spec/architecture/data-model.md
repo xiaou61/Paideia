@@ -27,11 +27,11 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 | `extension_install_versions` | id, installation_id, version, manifest_json, package_path, active, installed_at | zip 安装版本归档与回滚（`package_path` 位于 `.versions` 下） |
 | `extension_configs` | id, installation_id, config_key, value_enc, is_secret, updated_at；唯一键 `(installation_id, config_key)` | 扩展配置；secret 字段加密存储 |
 | `capability_bindings` | id, workspace_id, slot, extension_id, config_json, priority, enabled, created_at | 槽位绑定记录（当前运行时以 `SlotRegistry` 为准并同步落库） |
-| `agent_profiles` | id, workspace_id, name, icon(emoji 或上传 URL，VARCHAR 255), description, category(默认 '通用'), system_prompt, model_profile_id, skill_keys_json, is_default, enabled, created_at, updated_at | 多 Agent 配置；`skill_keys_json` 存技能组合 |
+| `agent_profiles` | id, workspace_id, name, icon(emoji 或上传 URL，VARCHAR 255), description, category(默认 '通用'), runtime_kind(默认 'NATIVE'，或运行底座 key 如 `claude-code`/`codex`/`pi`), system_prompt, model_profile_id, skill_keys_json, is_default, enabled, created_at, updated_at | 多 Agent 配置；`runtime_kind` 选择运行底座（NATIVE 走内置 Harness，其余由可选模块执行）；`skill_keys_json` 存技能组合 |
 | `skills` | id, workspace_id, skill_key, name, description, prompt_md, enabled, created_at；唯一键 `(workspace_id, skill_key)` | 工作区自定义技能；与插件技能合并展示 |
-| `sessions` | id, workspace_id, user_id, agent_profile_id, agent_kind(NATIVE/EXTERNAL), external_runtime_id, title, created_at, updated_at | 会话；绑定自建 Agent 或外部连接器；按 `updated_at DESC, id DESC` 排序 |
+| `sessions` | id, workspace_id, user_id, agent_profile_id, agent_kind(运行时底座 kind，如 NATIVE / claude-code), external_runtime_id(旧字段，兼容保留未使用), title, created_at, updated_at | 会话；绑定 AgentProfile；`agent_kind` 记录创建时的运行底座；按 `updated_at DESC, id DESC` 排序 |
 | `messages` | id, session_id, role(USER/ASSISTANT/SYSTEM), content, run_id, created_at | 对话消息 |
-| `runs` | id, session_id, agent_profile_id, agent_kind, external_runtime_id, status, skill_key, error_code, error_message, prompt_tokens, completion_tokens, started_at, finished_at | Run 状态机与汇总（业务库强一致）；`agent_kind=EXTERNAL` 时由外部 Agent 模块执行 |
+| `runs` | id, session_id, agent_profile_id, agent_kind, external_runtime_id(旧字段), status, skill_key, error_code, error_message, prompt_tokens, completion_tokens, started_at, finished_at | Run 状态机与汇总（业务库强一致）；`agent_kind` 为运行底座 kind，非 NATIVE 时由外部 Agent 模块执行 |
 | `run_steps` | id, run_id, seq, type, tool_name, request_json, response_json, status, error_message, started_at, finished_at | 旧步骤表（兼容历史数据；新 Run 步骤写入 Trace 库，管理端无 Trace 数据时回退读取） |
 | `event_outbox` | id, event_type, payload_json, status, created_at, processed_at | 事件 outbox 预留表 |
 
@@ -51,7 +51,7 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
-| `agent_runtimes` | id, workspace_id, runtime_key(同工作区唯一), name, icon, category, description, protocol(ACP), command_json, env_json, secret_env_enc, sandbox_mode(LOCAL/DOCKER), sandbox_image, permission_mode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO), enabled, created_at, updated_at；唯一键 `(workspace_id, runtime_key)` | 外部 Agent 连接器配置；`secret_env_enc` 用 `SecretBox` 加密，接口只返回 `secretKeys` 名称 |
+| `agent_runtimes` | id, workspace_id, runtime_key(同工作区唯一), name, icon, category, description, protocol(ACP), command_json, env_json, secret_env_enc, sandbox_mode(默认 DOCKER；LOCAL 仅供内部/测试), sandbox_image, permission_mode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO), enabled, created_at, updated_at；唯一键 `(workspace_id, runtime_key)` | 外部 Agent **运行底座**定义；模块开启后按工作区自动补齐 `claude-code`/`codex`/`pi`（默认启用、Docker 沙箱、默认镜像 `node:22-bookworm-slim`）；`secret_env_enc` 用 `SecretBox` 加密，接口只返回 `secretKeys` 名称 |
 
 ## 2. 实体关系
 
@@ -60,7 +60,8 @@ workspaces 1 ── N memberships N ── 1 users
 users 1 ── N refresh_tokens (family_id 分组)
 workspaces 1 ── N llm_profiles / skills / agent_profiles / files / extension_installations / capability_bindings / agent_runtimes
 agent_profiles 1 ── N sessions (agent_profile_id 可空→默认 Agent 回退)
-agent_runtimes 1 ── N sessions / runs (external_runtime_id，agent_kind=EXTERNAL)
+agent_profiles.runtime_kind ──► agent_runtimes.runtime_key（非 NATIVE 时选择外部运行底座）
+agent_runtimes 1 ── N agent_profiles (runtime_kind=runtime_key)
 sessions 1 ── N messages
 sessions 1 ── N runs ── N run_steps (旧) / trace_spans / trace_events / usage_records
 extension_installations 1 ── N extension_install_versions / extension_configs
@@ -91,7 +92,7 @@ runs 1 ── 1 trace_runs；run_id 关联 audit_logs(target_type='run')
 
 ### 3.5 外部 Agent 运行
 
-`agent_kind=EXTERNAL` 的会话与 Run 复用相同状态机：`PENDING → RUNNING → COMPLETED | FAILED | CANCELLED`；`WAITING_CONFIRMATION` 不用于外部 Agent（ACP 权限请求按连接器 `permission_mode` 自动答复，边界由沙箱兜底）。取消/超时时终止外部进程树（Docker 模式同时 `docker rm -f` 容器）。
+运行底座非 `NATIVE` 的 Agent 所发起的 Run 复用相同状态机：`PENDING → RUNNING → COMPLETED | FAILED | CANCELLED`；`WAITING_CONFIRMATION` 不用于外部底座（ACP 权限请求按底座 `permission_mode` 自动答复，边界由 Docker 沙箱兜底）。取消/超时时终止外部进程树并 `docker rm -f` 容器。
 
 ### 3.6 保留与清理
 
@@ -116,5 +117,7 @@ runs 1 ── 1 trace_runs；run_id 关联 audit_logs(target_type='run')
   5. `V20261219180000__audit_details.sql` — `audit_logs.request_json/changes_json`
   6. `V20261219200000__trace_store.sql` — `trace_runs/trace_spans/trace_events`
   7. `V20261219213000__external_agents.sql` — `agent_runtimes`；`sessions`/`runs` 增加 `agent_kind`、`external_runtime_id`
+  8. `V20261219220000__agent_runtime_kind.sql` — `agent_profiles.runtime_kind`（默认 `NATIVE`）
+  9. `V20261219230000__widen_agent_kind.sql` — `sessions.agent_kind`/`runs.agent_kind` 放宽到 VARCHAR(64)
 - 测试 profile 加载 `db/devdata`（workspace 1 + admin 种子账号）；生产不加载 devdata，由部署脚本初始化管理员。
 - Trace 库 MVP 默认与业务库同实例、独立 Hikari 连接池；若配置独立 `PLUGENTO_TRACE_DB_URL`，需在目标库执行同等 trace 表迁移。

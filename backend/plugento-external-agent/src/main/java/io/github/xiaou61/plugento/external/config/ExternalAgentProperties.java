@@ -10,15 +10,18 @@ public record ExternalAgentProperties(
         String defaultSandboxMode,
         String dockerCommand,
         String dockerNetwork,
-        Integer runTimeoutSeconds) {
+        Integer runTimeoutSeconds,
+        String defaultDockerImage) {
 
     public ExternalAgentProperties {
         enabled = Boolean.TRUE.equals(enabled);
         workspaceDir = workspaceDir == null || workspaceDir.isBlank() ? "data/external-workspaces" : workspaceDir.trim();
         defaultSandboxMode = defaultSandboxMode == null || defaultSandboxMode.isBlank()
-                ? "LOCAL" : defaultSandboxMode.trim().toUpperCase();
+                ? "DOCKER" : defaultSandboxMode.trim().toUpperCase();
         dockerCommand = dockerCommand == null || dockerCommand.isBlank() ? "docker" : dockerCommand.trim();
         dockerNetwork = dockerNetwork == null || dockerNetwork.isBlank() ? "bridge" : dockerNetwork.trim();
         runTimeoutSeconds = runTimeoutSeconds == null || runTimeoutSeconds <= 0 ? 600 : runTimeoutSeconds;
+        defaultDockerImage = defaultDockerImage == null || defaultDockerImage.isBlank()
+                ? "node:22-bookworm-slim" : defaultDockerImage.trim();
     }
 }

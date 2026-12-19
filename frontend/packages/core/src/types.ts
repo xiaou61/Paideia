@@ -59,6 +59,7 @@ export type Agent = {
   protocol?: string | null;
   permissionMode?: string | null;
   sandboxMode?: string | null;
+  runtimeKind?: string;
 };
 
 export type AgentTemplate = {

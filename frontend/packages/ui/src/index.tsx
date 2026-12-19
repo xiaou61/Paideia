@@ -25,6 +25,7 @@ export {
   ProConfigProvider,
   ProForm,
   ProFormCheckbox,
+  ProFormDependency,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,

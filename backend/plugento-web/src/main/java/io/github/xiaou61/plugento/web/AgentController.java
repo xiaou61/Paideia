@@ -29,9 +29,12 @@ public class AgentController {
             @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user) {
         List<AgentCatalogItem> out = new ArrayList<>();
         for (AgentProfileApi.AgentProfileView view : agentProfileApi.listEnabled(user.workspaceId())) {
-            out.add(new AgentCatalogItem(view.id(), "NATIVE", null, null, view.name(), view.description(),
-                    view.systemPrompt(), view.modelProfileId(), view.isDefault(), view.enabled(),
-                    view.icon(), view.category(), view.skillKeys(), null, null, null));
+            String runtimeKind = view.runtimeKind();
+            boolean nativeRuntime = "NATIVE".equals(runtimeKind);
+            out.add(new AgentCatalogItem(view.id(), nativeRuntime ? "NATIVE" : "EXTERNAL", null, null,
+                    view.name(), view.description(), view.systemPrompt(), view.modelProfileId(),
+                    view.isDefault(), view.enabled(), view.icon(), view.category(), view.skillKeys(),
+                    null, null, null, runtimeKind));
         }
         for (AgentCatalogContributor contributor : catalogContributors) {
             out.addAll(contributor.listAgents(user.workspaceId()));

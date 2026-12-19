@@ -8,15 +8,16 @@ public interface AgentProfileApi {
 
     record AgentProfileView(long id, String name, String description, String systemPrompt,
             Long modelProfileId, boolean isDefault, boolean enabled, String icon, String category,
-            List<String> skillKeys) {
+            List<String> skillKeys, String runtimeKind) {
         public AgentProfileView {
             skillKeys = skillKeys == null ? List.of() : List.copyOf(skillKeys);
+            runtimeKind = runtimeKind == null || runtimeKind.isBlank() ? "NATIVE" : runtimeKind;
         }
     }
 
     record AgentProfileInput(String name, String description, String systemPrompt,
             Long modelProfileId, Boolean isDefault, Boolean enabled, String icon, String category,
-            List<String> skillKeys) {}
+            List<String> skillKeys, String runtimeKind) {}
 
     record AgentTemplate(String key, String name, String icon, String category, String description,
             String systemPrompt, List<String> skillKeys) {

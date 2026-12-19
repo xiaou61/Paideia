@@ -25,7 +25,7 @@ public class ExternalAgentConfiguration {
     @Bean
     PlatformModule externalAgentPlatformModule() {
         return () -> new ModuleDescriptor("external-agents", "外部 Agent",
-                "ACP 连接器与沙箱（Codex / Claude Code / Pi）",
+                "外部 Agent 运行底座（Docker 云端沙箱：Codex / Claude Code / Pi）",
                 List.of("external-agents"), List.of("external"), List.of());
     }
 }

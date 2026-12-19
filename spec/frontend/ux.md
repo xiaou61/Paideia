@@ -63,7 +63,7 @@ frontend/
 
 交互流程：登录 → 加载 `/agents`、`/skills`、会话分页 → 新建或打开会话 → 输入/选技能/传附件 → `POST /sessions/{id}/runs` → 订阅 `GET /runs/{id}/events` SSE，按事件类型更新消息、工具卡片、确认卡、产物 → `run.finished` 结束并刷新会话列表。确认卡使用严格策略时必现，未确认前 Run 停留 `WAITING_CONFIRMATION`。
 
-外部 Agent：Agent 选择器对 `kind=EXTERNAL` 的项显示「外部」标签；新建会话发送 `externalRuntimeId`；顶栏展示 `外部 Agent · 权限档 · 沙箱`，隐藏技能标签并提示由连接器在沙箱中独立执行；流式回复与 ACP 工具卡片复用同一消息流/执行过程组件。
+运行底座：Agent 选择器对 `runtimeKind !== 'NATIVE'` 的 Agent 显示「外部」标签；新建会话始终发送 `agentProfileId`；顶栏展示 `外部 Agent · 底座：<runtimeKind>`，隐藏技能标签并提示由 Docker 云端沙箱独立执行；流式回复与 ACP 工具卡片复用同一消息流/执行过程组件。
 
 ## 5. 管理端（`apps/admin`）
 
@@ -82,7 +82,7 @@ frontend/
 | 运行治理 | `usage` | 用量统计 |
 | 运行治理 | `logs` | 操作日志 |
 | 组织管理 | `members` | 成员管理 |
-| 智能体（条件显示） | `external` | 外部 Agent（仅当外部 Agent 模块开启时出现在导航中） |
+| 能力接入（条件显示） | `external` | 运行底座（仅当外部 Agent 模块开启时出现在导航中） |
 
 顶部展示当前页面标题/说明、管理员身份与退出；未登录展示登录卡片。顶栏内容与页面主体同宽居中（`max-width: 1480px`，左右 24px 内边距）；主体背景 `#f5f7fb`，页面统一采用白底面板/卡片。
 
@@ -99,7 +99,7 @@ frontend/
 | 用量统计 | 顶部 4 个统计卡（模型调用次数、Prompt Tokens、Completion Tokens、平均耗时 ms，千分位格式化，图标 + 24px 数值）；明细分页（Token 列右对齐） | `plugento-stat-grid`/`plugento-stat-card`、`ListPanel` + `PagedTable` |
 | 操作日志 | 统一审计分页：动作中文筛选、关键字、成功/失败、重置筛选；列含时间/操作人/动作/目标/请求/结果/IP/错误信息/详情；**查看**详情抽屉（请求 JSON 脱敏、变更前后 diff、错误、UA）；审计详情中可“查看运行追踪”互链 | `ListPanel`（`filters` 行内筛选）+ `PagedTable`（长文本省略 + tooltip）+ Drawer、Descriptions、`<pre>` |
 | 成员管理 | 成员分页、新增（用户名/密码≥8/显示名/角色）、移除 | `ListPanel`（右侧「新增成员」）+ `PagedTable` + `ModalForm` |
-| 外部 Agent（条件显示） | 模块开启时可见：连接器分页（名称/Key、协议与沙箱模式、权限档、命令/镜像、状态、编辑/删除）；3 个模板卡片（Claude Code / Codex / Pi）一键安装（默认未启用）；新增/编辑连接器弹窗（Key/名称/图标/分类/简介/启动命令/沙箱模式/Docker 镜像/权限档/env/secretEnv/启用） | `ListPanel` + `PagedTable` + 模板 `Card` 网格 + `ModalForm`；菜单显隐由 `GET /api/v1/capabilities` 的 `external-agents` 能力决定；仅能力存在时再加载外部 Agent 页面与 `/status` |
+| 运行底座（条件显示） | 模块开启时可见：运行底座分页（名称/Key、协议与沙箱、权限档、命令/镜像、状态、编辑/删除）；新增/编辑底座弹窗（底座 Key/名称/图标/分类/简介/Docker 容器内启动命令/Docker 镜像/权限档/env/secretEnv/启用） | `ListPanel` + `PagedTable` + `ModalForm`；菜单显隐由 `GET /api/v1/capabilities` 的 `external-agents` 能力决定；仅能力存在时加载运行底座与 `/status` |
 
 ### 5.3 统一版式规范（管理端）
 

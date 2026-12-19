@@ -26,7 +26,7 @@
 | `ModularityTest` | 2 | 模块依赖规则、无环、跨模块仅 api 包 |
 | `TraceIntegrationTest` | 4 | OTLP JSON、OTLP Protobuf、采样（保留/丢弃）、retention 清理 |
 | `TraceGrpcIntegrationTest` | 1 | gRPC OTLP 鉴权与入库 |
-| `ExternalAgentIntegrationTest` | 1 | 外部 Agent 模块开关、能力清单、模板、连接器 CRUD/密钥不回显、`/agents` 目录、外部会话、ACP 运行（文本/工具/权限请求）、SSE、审计、停用校验与清理 |
+| `ExternalAgentIntegrationTest` | 1 | 外部运行底座：模块能力清单、内置底座补齐、底座 CRUD/密钥不回显、创建 Agent 选择 `runtimeKind`、`/agents` 目录、会话绑定 AgentProfile、ACP 运行（文本/工具/权限请求）、SSE、审计、底座停用后创建会话 400 与清理 |
 | `ArchitectureGuardTest` | 4 | 固定架构检查：kernel-api 框架无关、Controller 不直连持久化层、`/api/v1` 写接口必须有 `@AuditAction`（`AuthController` 手动审计白名单）、前端业务应用只通过 `@plugento/ui` 引用组件库 |
 
 ### 1.3 前端与 SDK 检查
@@ -41,7 +41,7 @@
 - 工作台：登录、切换 Agent、新建会话、发送消息、SSE 流式、工具确认卡、产物下载、会话分页。
 - 管理端：9 个页面、分页（10/20/50/跳页）、Agent 模板/图标上传、技能模板、槽位拖拽、扩展安装/配置/日志/回滚、运行详情三 Tabs、审计详情与互链。
 - 对外 OTLP：`POST /v1/traces`（JSON/Protobuf）正确/错误 key、采样行为；gRPC 4317 端口监听与鉴权（公网可达性取决于防火墙放行）。
-- 外部 Agent（模块开启时）：管理端「外部 Agent」模板安装/连接器新增编辑启用；工作台选择「外部」Agent → 新建会话 → 流式文本与工具卡片；运行记录/审计可见。
+- 外部运行底座（模块开启时）：管理端「运行底座」查看/编辑内置底座；「Agent 市场」新建 Agent 选择运行底座（Claude Code / Codex / Pi）；工作台选择该 Agent → 新建会话 → 流式文本与工具卡片；运行记录/审计可见。
 - 自测时使用临时测试数据并在必要时清理；不得把真实管理员口令、key 写入仓库或截图文档。
 
 ## 2. 本地运行测试

@@ -70,26 +70,10 @@ type Artifact = { fileId: number; name: string; mimeType?: string; size?: number
 
 type LoginValues = { username: string; password: string };
 
-const PERMISSION_LABELS: Record<string, string> = {
-  READ_ONLY: '只读',
-  WORKSPACE_WRITE: '工作区可写',
-  FULL_AUTO: '自动执行',
-};
-
-const SANDBOX_LABELS: Record<string, string> = {
-  LOCAL: '本机沙箱',
-  DOCKER: 'Docker 沙箱',
-};
-
-function agentKeyOf(agent: Agent): string {
-  return agent.kind === 'EXTERNAL'
-    ? `external:${agent.runtimeId ?? agent.id}`
-    : `native:${agent.id}`;
-}
-
-function defaultAgentKey(agents: Agent[]): string | null {
-  const preferred = agents.find((agent) => agent.isDefault) ?? agents[0];
-  return preferred ? agentKeyOf(preferred) : null;
+function isExternalAgent(agent?: Agent | null): boolean {
+  return Boolean(
+    agent && (agent.kind === 'EXTERNAL' || (agent.runtimeKind && agent.runtimeKind !== 'NATIVE')),
+  );
 }
 
 function formatSize(size?: number): string {
@@ -110,7 +94,7 @@ export default function App() {
   const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [sessionTotal, setSessionTotal] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [selectedAgentKey, setSelectedAgentKey] = useState<string | null>(null);
+  const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -139,7 +123,7 @@ export default function App() {
         return Promise.all([loadSessions(token), loadSkills(token), loadAgents(token)]);
       })
       .then(([, , agentList]) => {
-        setSelectedAgentKey((current) => current ?? defaultAgentKey(agentList));
+        setSelectedAgentId((current) => current ?? agentList.find((agent) => agent.isDefault)?.id ?? agentList[0]?.id ?? null);
       })
       .catch(() => {
         removeToken();
@@ -197,10 +181,8 @@ export default function App() {
     setError('');
     const detail = await apiRequest<SessionDetail>(`/api/v1/sessions/${sessionId}`, activeToken);
     setMessages(detail.messages);
-    if (detail.session.agentKind === 'EXTERNAL' && detail.session.externalRuntimeId != null) {
-      setSelectedAgentKey(`external:${detail.session.externalRuntimeId}`);
-    } else if (detail.session.agentProfileId != null) {
-      setSelectedAgentKey(`native:${detail.session.agentProfileId}`);
+    if (detail.session.agentProfileId != null) {
+      setSelectedAgentId(detail.session.agentProfileId);
     }
   }
 
@@ -217,7 +199,7 @@ export default function App() {
         loadSkills(result.accessToken),
         loadAgents(result.accessToken),
       ]);
-      setSelectedAgentKey(defaultAgentKey(agentList));
+      setSelectedAgentId(agentList.find((agent) => agent.isDefault)?.id ?? agentList[0]?.id ?? null);
       if (page.items.length > 0) {
         await openSession(page.items[0].id, result.accessToken);
       }
@@ -231,13 +213,9 @@ export default function App() {
   async function createSession() {
     if (!token) return;
     try {
-      const selectedAgent = agents.find((agent) => agentKeyOf(agent) === selectedAgentKey);
-      const payload = selectedAgent?.kind === 'EXTERNAL'
-        ? { title: '新会话', externalRuntimeId: selectedAgent.runtimeId ?? selectedAgent.id }
-        : { title: '新会话', agentProfileId: selectedAgent?.id ?? null };
       const created = await apiRequest<Session>('/api/v1/sessions', token, {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ title: '新会话', agentProfileId: selectedAgentId }),
       });
       await loadSessions(token, 1, sessionPageSize);
       await openSession(created.id, token);
@@ -401,22 +379,14 @@ export default function App() {
     setMessages([]);
     setSkills([]);
     setAgents([]);
-    setSelectedAgentKey(null);
+    setSelectedAgentId(null);
     setCurrentSessionId(null);
   }
 
   const currentSession = sessions.find((session) => session.id === currentSessionId);
-  const currentAgent = agents.find((agent) => {
-    if (currentSession) {
-      if (currentSession.agentKind === 'EXTERNAL') {
-        return agent.kind === 'EXTERNAL'
-          && (agent.runtimeId ?? agent.id) === currentSession.externalRuntimeId;
-      }
-      return agent.kind !== 'EXTERNAL' && agent.id === currentSession.agentProfileId;
-    }
-    return agentKeyOf(agent) === selectedAgentKey;
-  });
-  const currentAgentIsExternal = currentAgent?.kind === 'EXTERNAL';
+  const activeAgentId = currentSession?.agentProfileId ?? selectedAgentId;
+  const currentAgent = agents.find((agent) => agent.id === activeAgentId);
+  const currentAgentIsExternal = isExternalAgent(currentAgent);
   const skillName = (key: string) => skills.find((skill) => skill.key === key)?.name ?? key;
 
   if (checking) {
@@ -511,16 +481,16 @@ export default function App() {
               新建会话使用的 Agent
             </Typography.Text>
             <Select
-              value={selectedAgentKey ?? undefined}
+              value={selectedAgentId ?? undefined}
               placeholder={agents.length > 0 ? '选择 Agent' : '暂无可用 Agent'}
               disabled={agents.length === 0}
               options={agents.map((agent) => ({
-                value: agentKeyOf(agent),
+                value: agent.id,
                 label: (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                     <AgentIcon icon={agent.icon} size={20} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{agent.name}</span>
-                    {agent.kind === 'EXTERNAL' && (
+                    {isExternalAgent(agent) && (
                       <Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '18px' }}>
                         外部
                       </Tag>
@@ -528,7 +498,7 @@ export default function App() {
                   </span>
                 ),
               }))}
-              onChange={(value: string) => setSelectedAgentKey(value)}
+              onChange={(value: number) => setSelectedAgentId(value)}
               style={{ width: '100%' }}
             />
           </Flex>
@@ -604,7 +574,7 @@ export default function App() {
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {currentAgent.name} · {currentAgent.category}
                     {currentAgentIsExternal
-                      ? ` · 外部 Agent · ${PERMISSION_LABELS[currentAgent.permissionMode ?? ''] ?? currentAgent.permissionMode ?? ''} · ${SANDBOX_LABELS[currentAgent.sandboxMode ?? ''] ?? currentAgent.sandboxMode ?? ''}`
+                      ? ` · 外部 Agent · 底座：${currentAgent.runtimeKind ?? 'DOCKER'}`
                       : currentAgent.skillKeys.length > 0
                         ? ` · 技能：${currentAgent.skillKeys.map(skillName).join(' / ')}`
                         : ''}
@@ -683,7 +653,7 @@ export default function App() {
             <div className="plugento-composer">
               {currentAgentIsExternal && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  外部 Agent 由连接器在沙箱中独立执行，不使用工作台技能与工具确认。
+                  外部底座由 Docker 云端沙箱独立执行，不使用工作台技能与工具确认。
                 </Typography.Text>
               )}
               {!currentAgentIsExternal && skills.length > 0 && (

@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,8 @@ public class AgentProfileService implements AgentProfileApi {
 
     private static final String DEFAULT_ICON = "🤖";
     private static final String DEFAULT_CATEGORY = "通用";
+    private static final String NATIVE_RUNTIME = "NATIVE";
+    private static final Pattern RUNTIME_KIND_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
 
     private static final List<AgentTemplate> TEMPLATES = List.of(
             new AgentTemplate("office-assistant", "通用办公助手", "🤖", "通用",
@@ -89,6 +92,7 @@ public class AgentProfileService implements AgentProfileApi {
         row.icon = template.icon();
         row.description = template.description();
         row.category = template.category();
+        row.runtimeKind = NATIVE_RUNTIME;
         row.systemPrompt = template.systemPrompt();
         row.skillKeysJson = Json.stringify(template.skillKeys());
         row.isDefault = mapper.countByWorkspace(workspaceId) == 0;
@@ -106,7 +110,9 @@ public class AgentProfileService implements AgentProfileApi {
         if (input == null || input.name() == null || input.name().isBlank()) {
             throw new IllegalArgumentException("Agent 名称不能为空");
         }
-        if (input.systemPrompt() == null || input.systemPrompt().isBlank()) {
+        String runtimeKind = normalizeRuntimeKind(input.runtimeKind());
+        boolean nativeRuntime = NATIVE_RUNTIME.equals(runtimeKind);
+        if (nativeRuntime && (input.systemPrompt() == null || input.systemPrompt().isBlank())) {
             throw new IllegalArgumentException("系统提示词不能为空");
         }
         boolean isDefault = Boolean.TRUE.equals(input.isDefault());
@@ -120,7 +126,8 @@ public class AgentProfileService implements AgentProfileApi {
         row.icon = normalizeIcon(input.icon());
         row.description = input.description();
         row.category = normalizeCategory(input.category());
-        row.systemPrompt = input.systemPrompt();
+        row.runtimeKind = runtimeKind;
+        row.systemPrompt = input.systemPrompt() == null ? "" : input.systemPrompt();
         row.modelProfileId = input.modelProfileId();
         row.skillKeysJson = serializeSkillKeys(input.skillKeys());
         row.isDefault = isDefault;
@@ -150,6 +157,9 @@ public class AgentProfileService implements AgentProfileApi {
             }
             if (input.category() != null) {
                 row.category = normalizeCategory(input.category());
+            }
+            if (input.runtimeKind() != null) {
+                row.runtimeKind = normalizeRuntimeKind(input.runtimeKind());
             }
             if (input.systemPrompt() != null && !input.systemPrompt().isBlank()) {
                 row.systemPrompt = input.systemPrompt();
@@ -227,6 +237,21 @@ public class AgentProfileService implements AgentProfileApi {
         return icon == null || icon.isBlank() ? DEFAULT_ICON : icon.trim();
     }
 
+    public static String normalizeRuntimeKind(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return NATIVE_RUNTIME;
+        }
+        String value = raw.trim();
+        if (NATIVE_RUNTIME.equalsIgnoreCase(value)) {
+            return NATIVE_RUNTIME;
+        }
+        String lower = value.toLowerCase();
+        if (lower.length() > 64 || !RUNTIME_KIND_PATTERN.matcher(lower).matches()) {
+            throw new IllegalArgumentException("运行底座标识不合法：" + raw);
+        }
+        return lower;
+    }
+
     private static String normalizeCategory(String category) {
         return category == null || category.isBlank() ? DEFAULT_CATEGORY : category.trim();
     }
@@ -237,6 +262,7 @@ public class AgentProfileService implements AgentProfileApi {
         map.put("icon", row.icon);
         map.put("description", row.description);
         map.put("category", row.category);
+        map.put("runtimeKind", row.runtimeKind == null ? NATIVE_RUNTIME : row.runtimeKind);
         map.put("systemPrompt", row.systemPrompt);
         map.put("modelProfileId", row.modelProfileId);
         map.put("skillKeys", parseSkillKeys(row.skillKeysJson));
@@ -250,6 +276,7 @@ public class AgentProfileService implements AgentProfileApi {
                 row.modelProfileId, Boolean.TRUE.equals(row.isDefault), Boolean.TRUE.equals(row.enabled),
                 row.icon == null || row.icon.isBlank() ? DEFAULT_ICON : row.icon,
                 row.category == null || row.category.isBlank() ? DEFAULT_CATEGORY : row.category,
-                parseSkillKeys(row.skillKeysJson));
+                parseSkillKeys(row.skillKeysJson),
+                row.runtimeKind == null || row.runtimeKind.isBlank() ? NATIVE_RUNTIME : row.runtimeKind);
     }
 }

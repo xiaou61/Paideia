@@ -53,6 +53,7 @@ import {
   Pagination,
   PlusOutlined,
   Popconfirm,
+  ProFormDependency,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,
@@ -307,6 +308,7 @@ type AgentForm = {
   skillKeys?: string[];
   isDefault?: boolean;
   enabled?: boolean;
+  runtimeKind?: string;
 };
 type MemberForm = { username: string; password: string; displayName: string; role: string };
 type LogFilters = { keyword?: string; action?: string; success?: string };
@@ -318,7 +320,7 @@ const TAB_TITLES: Record<Tab, string> = {
   models: '模型配置',
   agents: 'Agent 市场',
   skills: '技能市场',
-  external: '外部 Agent',
+  external: '运行底座',
   members: '成员管理',
   runs: '运行记录',
   usage: '用量统计',
@@ -331,7 +333,7 @@ const TAB_SUBTITLES: Record<Tab, string> = {
   models: '配置可用的模型服务与默认模型',
   agents: '管理多 Agent：每个 Agent 可组合多个技能并绑定到会话',
   skills: '管理插件技能与自定义技能，可从模板市场快速安装',
-  external: '配置可选的外部 Agent 连接器（Codex / Claude Code / Pi），在沙箱中运行外部 Agent',
+  external: '管理 Agent 可选的运行底座（Claude Code / Codex / Pi），在 Docker 云端沙箱中执行',
   members: '管理当前工作区的成员与角色',
   runs: '查看 Agent 运行记录与步骤时间线',
   usage: '统计模型调用次数、Token 用量与平均耗时',
@@ -378,12 +380,12 @@ function menuItemsWithExternal(externalEnabled: boolean): MenuProps['items'] {
     return items;
   }
   return items.map((group) => {
-    if (group && 'label' in group && group.label === '智能体' && 'children' in group) {
+    if (group && 'label' in group && group.label === '能力接入' && 'children' in group) {
       return {
         ...group,
         children: [
           ...(group.children ?? []),
-          { key: 'external', label: '外部 Agent', icon: <DeploymentUnitOutlined /> },
+          { key: 'external', label: '运行底座', icon: <DeploymentUnitOutlined /> },
         ],
       };
     }
@@ -398,8 +400,7 @@ const EXTERNAL_PERMISSION_OPTIONS = [
 ];
 
 const EXTERNAL_SANDBOX_OPTIONS = [
-  { value: 'LOCAL', label: 'LOCAL（本机进程，可信/开发）' },
-  { value: 'DOCKER', label: 'DOCKER（隔离容器，推荐生产）' },
+  { value: 'DOCKER', label: 'DOCKER（云端容器沙箱）' },
 ];
 
 const AGENT_CATEGORIES = ['通用', '办公', '财务', '研发', '数据分析', '客服'];
@@ -440,10 +441,10 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'skill.create', label: '新增技能' },
   { value: 'skill.update', label: '修改技能' },
   { value: 'skill.delete', label: '删除技能' },
-  { value: 'external.install', label: '安装外部 Agent 模板' },
-  { value: 'external.create', label: '新增外部 Agent 连接器' },
-  { value: 'external.update', label: '修改外部 Agent 连接器' },
-  { value: 'external.delete', label: '删除外部 Agent 连接器' },
+  { value: 'external.install', label: '安装运行底座模板' },
+  { value: 'external.create', label: '新增运行底座' },
+  { value: 'external.update', label: '修改运行底座' },
+  { value: 'external.delete', label: '删除运行底座' },
 ];
 
 function formatTime(value?: string | null): string {
@@ -669,7 +670,6 @@ export default function App() {
   const [auditDetail, setAuditDetail] = useState<AuditLogView | null>(null);
   const [externalEnabled, setExternalEnabled] = useState(false);
   const [externalStatus, setExternalStatus] = useState<ExternalAgentStatus | null>(null);
-  const [externalTemplates, setExternalTemplates] = useState<ExternalAgentTemplate[]>([]);
   const [externalRuntimes, setExternalRuntimes] = useState<ExternalAgentView[]>([]);
   const [externalModalOpen, setExternalModalOpen] = useState(false);
   const [editingRuntime, setEditingRuntime] = useState<ExternalAgentView | null>(null);
@@ -737,17 +737,19 @@ export default function App() {
   }, [token, user]);
 
   useEffect(() => {
-    if (tab !== 'external' || !token || !externalEnabled) return;
-    Promise.all([
-      apiRequest<ExternalAgentTemplate[]>('/api/v1/admin/external-agents/templates', token),
-      apiRequest<PageResult<ExternalAgentView>>('/api/v1/admin/external-agents?page=1&size=100', token),
-    ])
-      .then(([templates, page]) => {
-        setExternalTemplates(templates);
-        setExternalRuntimes(page.items);
+    if (!token || !externalEnabled) return;
+    let active = true;
+    apiRequest<PageResult<ExternalAgentView>>('/api/v1/admin/external-agents?page=1&size=100', token)
+      .then((page) => {
+        if (active) setExternalRuntimes(page.items);
       })
-      .catch((e) => message.error(e instanceof Error ? e.message : '加载外部 Agent 失败'));
-  }, [tab, token, reloadKey, externalEnabled, message]);
+      .catch(() => {
+        if (active) setExternalRuntimes([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, reloadKey, externalEnabled]);
 
   useEffect(() => {
     if (tab !== 'slots' || !token) return;
@@ -1130,19 +1132,6 @@ export default function App() {
     }
   }
 
-  async function installExternalTemplate(template: ExternalAgentTemplate) {
-    if (!token) return;
-    try {
-      await apiRequest<ExternalAgentView>(`/api/v1/admin/external-agents/templates/${template.key}/install`, token, {
-        method: 'POST',
-      });
-      message.success(`已安装模板：${template.name}（默认未启用，请配置后启用）`);
-      reload();
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '安装模板失败');
-    }
-  }
-
   async function saveExternalRuntime(values: ExternalAgentForm) {
     if (!token) return;
     const payload = {
@@ -1178,7 +1167,7 @@ export default function App() {
     if (!token) return;
     try {
       await apiRequest<void>(`/api/v1/admin/external-agents/${item.id}`, token, { method: 'DELETE' });
-      message.success('连接器已删除');
+      message.success('运行底座已删除');
       reload();
     } catch (e) {
       message.error(e instanceof Error ? e.message : '删除失败');
@@ -1197,7 +1186,6 @@ export default function App() {
     setUser(null);
     setExternalEnabled(false);
     setExternalStatus(null);
-    setExternalTemplates([]);
     setExternalRuntimes([]);
   }
 
@@ -1649,7 +1637,7 @@ export default function App() {
 
   const externalColumns: ProColumns<ExternalAgentView>[] = [
     {
-      title: '连接器',
+      title: '运行底座',
       dataIndex: 'name',
       width: 230,
       render: (_, record) => (
@@ -2044,6 +2032,9 @@ export default function App() {
                           <Space size={4}>
                             {agent.isDefault && <Tag color="blue">默认</Tag>}
                             <Tag>{agent.category}</Tag>
+                            {agent.runtimeKind && agent.runtimeKind !== 'NATIVE' && (
+                              <Tag color="purple">外部 · {agent.runtimeKind}</Tag>
+                            )}
                           </Space>
                         }
                       >
@@ -2063,8 +2054,13 @@ export default function App() {
                               <span className="plugento-muted">未绑定技能</span>
                             )}
                           </div>
-                          <div className="plugento-market-prompt" title={agent.systemPrompt}>
-                            提示词：{agent.systemPrompt}
+                          <div
+                            className="plugento-market-prompt"
+                            title={agent.runtimeKind && agent.runtimeKind !== 'NATIVE' ? `运行底座：${agent.runtimeKind}` : agent.systemPrompt}
+                          >
+                            {agent.runtimeKind && agent.runtimeKind !== 'NATIVE'
+                              ? `运行底座：${agent.runtimeKind}（Docker 云端沙箱）`
+                              : `提示词：${agent.systemPrompt}`}
                           </div>
                           <div className="plugento-market-footer">
                             <Space wrap size={6}>
@@ -2317,80 +2313,32 @@ export default function App() {
         )}
 
         {tab === 'external' && (
-          <Flex vertical gap={24}>
-            <ListPanel
-              title="外部 Agent 连接器"
-              hint={`独立于 14 个槽位，由连接器在沙箱中运行自己的执行循环；默认沙箱 ${externalStatus?.defaultSandboxMode ?? 'LOCAL'}，Docker 网络 ${externalStatus?.dockerNetwork ?? 'bridge'}`}
-              extra={
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => {
-                    setEditingRuntime(null);
-                    setExternalModalOpen(true);
-                  }}
-                >
-                  新增连接器
-                </Button>
-              }
-            >
-              <PagedTable<ExternalAgentView>
-                rowKey="id"
-                columns={externalColumns}
-                search={false}
-                options={false}
-                params={reloadParams}
-                request={(params) => fetchPage<ExternalAgentView>('/api/v1/admin/external-agents', params)}
-                scroll={{ x: 980 }}
-              />
-            </ListPanel>
-            <section>
-              <SectionHead
-                title="连接器模板"
-                hint="内置 Claude Code / Codex / Pi 的 ACP 适配器启动命令；安装后编辑凭据/沙箱并启用"
-              />
-              <Row gutter={[16, 16]} align="stretch">
-                {externalTemplates.map((template) => {
-                  const installed = externalRuntimes.some((item) => item.runtimeKey === template.key);
-                  return (
-                    <Col key={template.key} xs={24} md={12} xl={8}>
-                      <Card
-                        size="small"
-                        className="plugento-market-card"
-                        title={
-                          <Space size={10} className="plugento-market-title">
-                            <AgentIcon icon={template.icon} size={36} />
-                            <span className="plugento-market-name">{template.name}</span>
-                          </Space>
-                        }
-                        extra={<Tag>{template.category}</Tag>}
-                      >
-                        <div className="plugento-market-body">
-                          <div className="plugento-market-desc">{template.description}</div>
-                          <div className="plugento-market-meta">
-                            <span className="plugento-market-label">ACP 命令</span>
-                            <Typography.Text code className="plugento-code-chip" title={template.command.join(' ')}>
-                              {template.command.join(' ')}
-                            </Typography.Text>
-                          </div>
-                          <div className="plugento-market-footer plugento-market-footer-single">
-                            <Button
-                              type={installed ? 'default' : 'primary'}
-                              block
-                              disabled={installed}
-                              onClick={() => void installExternalTemplate(template)}
-                            >
-                              {installed ? '已安装到工作区' : '安装到工作区'}
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    </Col>
-                  );
-                })}
-              </Row>
-            </section>
-          </Flex>
+          <ListPanel
+            title="运行底座"
+            hint={`新建 Agent 时可选的运行底座（Docker 云端沙箱）；默认沙箱 ${externalStatus?.defaultSandboxMode ?? 'DOCKER'}，Docker 网络 ${externalStatus?.dockerNetwork ?? 'bridge'}`}
+            extra={
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setEditingRuntime(null);
+                  setExternalModalOpen(true);
+                }}
+              >
+                新增底座
+              </Button>
+            }
+          >
+            <PagedTable<ExternalAgentView>
+              rowKey="id"
+              columns={externalColumns}
+              search={false}
+              options={false}
+              params={reloadParams}
+              request={(params) => fetchPage<ExternalAgentView>('/api/v1/admin/external-agents', params)}
+              scroll={{ x: 980 }}
+            />
+          </ListPanel>
         )}
 
         {tab === 'members' && (
@@ -2745,8 +2693,9 @@ export default function App() {
                   skillKeys: editingAgent.skillKeys,
                   isDefault: editingAgent.isDefault,
                   enabled: editingAgent.enabled,
+                  runtimeKind: editingAgent.runtimeKind ?? 'NATIVE',
                 }
-              : { icon: '🤖', category: '通用', skillKeys: [], enabled: true, isDefault: false }
+              : { icon: '🤖', category: '通用', skillKeys: [], enabled: true, isDefault: false, runtimeKind: 'NATIVE' }
           }
           onFinish={async (values) => {
             try {
@@ -2766,27 +2715,58 @@ export default function App() {
           </Form.Item>
           <ProFormText name="name" label="名称" rules={[{ required: true, message: '请输入 Agent 名称' }]} />
           <ProFormSelect
+            name="runtimeKind"
+            label="运行底座"
+            options={[
+              { value: 'NATIVE', label: '自建（Plugento 内置 Harness）' },
+              ...externalRuntimes
+                .filter((base) => base.enabled)
+                .map((base) => ({ value: base.runtimeKey, label: `${base.name}（Docker 云端）` })),
+              ...(editingAgent?.runtimeKind &&
+              editingAgent.runtimeKind !== 'NATIVE' &&
+              !externalRuntimes.some((base) => base.enabled && base.runtimeKey === editingAgent.runtimeKind)
+                ? [{ value: editingAgent.runtimeKind, label: `${editingAgent.runtimeKind}（未启用）` }]
+                : []),
+            ]}
+            rules={[{ required: true, message: '请选择运行底座' }]}
+          />
+          <ProFormSelect
             name="category"
             label="分类"
             options={AGENT_CATEGORIES.map((category) => ({ value: category, label: category }))}
             rules={[{ required: true, message: '请选择分类' }]}
           />
           <ProFormText name="description" label="简介" />
-          <ProFormSelect
-            name="skillKeys"
-            label="组合技能"
-            options={agentSkills.map((skill) => ({
-              value: skill.key,
-              label: `${skill.name}（${skill.key}）`,
-            }))}
-            fieldProps={{ mode: 'multiple', optionFilterProp: 'label' }}
-          />
-          <ProFormTextArea
-            name="systemPrompt"
-            label="系统提示词"
-            fieldProps={{ rows: 5 }}
-            rules={[{ required: true, message: '请输入系统提示词' }]}
-          />
+          <ProFormDependency name={['runtimeKind']}>
+            {({ runtimeKind }) =>
+              runtimeKind && runtimeKind !== 'NATIVE' ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  message="外部运行底座：该 Agent 将在 Docker 云端沙箱中运行对应底座，不使用模型配置、技能组合与系统提示词。"
+                  style={{ marginBottom: 16 }}
+                />
+              ) : (
+                <>
+                  <ProFormSelect
+                    name="skillKeys"
+                    label="组合技能"
+                    options={agentSkills.map((skill) => ({
+                      value: skill.key,
+                      label: `${skill.name}（${skill.key}）`,
+                    }))}
+                    fieldProps={{ mode: 'multiple', optionFilterProp: 'label' }}
+                  />
+                  <ProFormTextArea
+                    name="systemPrompt"
+                    label="系统提示词"
+                    fieldProps={{ rows: 5 }}
+                    rules={[{ required: true, message: '请输入系统提示词' }]}
+                  />
+                </>
+              )
+            }
+          </ProFormDependency>
           <Flex gap={24}>
             <ProFormSwitch name="isDefault" label="设为默认 Agent" />
             <ProFormSwitch name="enabled" label="启用" />
@@ -2795,7 +2775,7 @@ export default function App() {
 
         <ModalForm<ExternalAgentForm>
           key={editingRuntime?.id ?? 'new-external-runtime'}
-          title={editingRuntime ? '编辑外部 Agent 连接器' : '新增外部 Agent 连接器'}
+          title={editingRuntime ? '编辑运行底座' : '新增运行底座'}
           width={640}
           open={externalModalOpen}
           onOpenChange={(open) => {
@@ -2821,7 +2801,7 @@ export default function App() {
               : {
                   icon: '🤖',
                   category: '编程',
-                  sandboxMode: externalStatus?.defaultSandboxMode ?? 'LOCAL',
+                  sandboxMode: 'DOCKER',
                   permissionMode: 'WORKSPACE_WRITE',
                   enabled: false,
                 }
@@ -2829,7 +2809,7 @@ export default function App() {
           onFinish={async (values) => {
             try {
               await saveExternalRuntime(values);
-              message.success(editingRuntime ? '连接器已更新' : '连接器已创建');
+              message.success(editingRuntime ? '运行底座已更新' : '运行底座已创建');
               setExternalModalOpen(false);
               setEditingRuntime(null);
               return true;
@@ -2841,9 +2821,9 @@ export default function App() {
         >
           <ProFormText
             name="runtimeKey"
-            label="连接器 Key"
+            label="底座 Key"
             disabled={Boolean(editingRuntime)}
-            placeholder="小写字母、数字与连字符"
+            placeholder="例如 claude-code / codex / pi，小写字母、数字与连字符"
             rules={[{ required: true, message: '请输入连接器 Key' }]}
           />
           <ProFormText name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]} />
@@ -2852,7 +2832,7 @@ export default function App() {
           <ProFormText name="description" label="简介" />
           <ProFormTextArea
             name="command"
-            label="启动命令（ACP stdio，空格分隔）"
+            label="Docker 容器内启动命令（ACP stdio，空格分隔）"
             fieldProps={{ rows: 2 }}
             placeholder="npx -y @zed-industries/claude-code-acp"
             rules={[{ required: true, message: '请输入启动命令' }]}
@@ -2865,8 +2845,8 @@ export default function App() {
           />
           <ProFormText
             name="sandboxImage"
-            label="Docker 沙箱镜像（仅 DOCKER 模式）"
-            placeholder="包含外部 Agent CLI 的镜像，例如 node:22-bookworm-slim 或自定义镜像"
+            label="Docker 沙箱镜像"
+            placeholder="包含对应 Agent CLI 的镜像，例如 node:22-bookworm-slim 或国内镜像地址"
           />
           <ProFormSelect
             name="permissionMode"
@@ -2890,7 +2870,7 @@ export default function App() {
                 : '例如 ANTHROPIC_API_KEY=...'
             }
           />
-          <ProFormSwitch name="enabled" label="启用（启用后出现在工作台 Agent 列表）" />
+          <ProFormSwitch name="enabled" label="启用（启用后可在新建 Agent 时选择该运行底座）" />
         </ModalForm>
 
         <Drawer

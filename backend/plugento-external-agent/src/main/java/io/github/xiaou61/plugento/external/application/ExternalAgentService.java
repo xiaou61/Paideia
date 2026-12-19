@@ -8,12 +8,10 @@ import io.github.xiaou61.plugento.external.config.ExternalAgentProperties;
 import io.github.xiaou61.plugento.external.persistence.ExternalAgentMapper;
 import io.github.xiaou61.plugento.external.persistence.ExternalAgentRow;
 import io.github.xiaou61.plugento.external.sandbox.SandboxLauncher;
-import io.github.xiaou61.plugento.kernel.api.chat.AgentCatalogItem;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.api.external.ExternalAgentAdminApi;
-import io.github.xiaou61.plugento.kernel.api.execution.AgentCatalogContributor;
 import io.github.xiaou61.plugento.kernel.api.execution.AgentExecutionPort;
 import io.github.xiaou61.plugento.kernel.api.execution.AgentExecutionRequest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
@@ -47,7 +45,7 @@ import org.springframework.stereotype.Service;
 /** 外部 Agent 连接器服务：管理端 CRUD/模板 + 工作台列表 + ACP 运行与沙箱调度。 */
 @Service
 @ConditionalOnProperty(prefix = "plugento.external-agents", name = "enabled", havingValue = "true")
-public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecutionPort, AgentCatalogContributor {
+public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecutionPort {
 
     private static final Logger log = LoggerFactory.getLogger(ExternalAgentService.class);
     private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
@@ -97,8 +95,8 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
     @Override
     public List<Template> templates() {
         return TEMPLATE_DEFS.stream().map(def -> new Template(def.key(), def.name(), def.icon(), def.category(),
-                def.description(), "ACP", def.command(), properties.defaultSandboxMode(), null,
-                "WORKSPACE_WRITE", Map.of())).toList();
+                def.description(), "ACP", def.command(), properties.defaultSandboxMode(),
+                properties.defaultDockerImage(), "WORKSPACE_WRITE", Map.of())).toList();
     }
 
     @Override
@@ -121,7 +119,7 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
         row.envJson = "{}";
         row.secretEnvEnc = null;
         row.sandboxMode = properties.defaultSandboxMode();
-        row.sandboxImage = null;
+        row.sandboxImage = properties.defaultDockerImage();
         row.permissionMode = "WORKSPACE_WRITE";
         row.enabled = false;
         row.createdAt = now;
@@ -133,6 +131,7 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
 
     @Override
     public PageResult<View> list(long workspaceId, PageQuery query) {
+        ensureBuiltinBases(workspaceId);
         long total = mapper.countByWorkspace(workspaceId);
         List<View> items = mapper.listPageByWorkspace(workspaceId, query.size(), query.offset()).stream()
                 .map(this::view).toList();
@@ -248,35 +247,32 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
         mapper.delete(id, workspaceId);
     }
 
-    // ---------- AgentExecutionPort / AgentCatalogContributor ----------
+    // ---------- AgentExecutionPort ----------
 
     @Override
-    public String kind() {
-        return "EXTERNAL";
+    public boolean supports(String kind) {
+        return kind != null && !kind.isBlank() && !"NATIVE".equalsIgnoreCase(kind.trim());
     }
 
     @Override
-    public List<AgentCatalogItem> listAgents(long workspaceId) {
-        return mapper.listEnabledByWorkspace(workspaceId).stream()
-                .map(row -> new AgentCatalogItem(row.id, "EXTERNAL", row.id, row.runtimeKey, row.name,
-                        row.description == null ? "" : row.description, "", null, false, true,
-                        normalizeIcon(row.icon), normalizeText(row.category, "编程"), List.of(),
-                        row.protocol, row.permissionMode, row.sandboxMode))
-                .toList();
-    }
-
-    @Override
-    public boolean isAvailable(long workspaceId, long runtimeId) {
-        return mapper.findById(runtimeId, workspaceId)
+    public boolean isAvailable(long workspaceId, String kind) {
+        String key = normalizeKind(kind);
+        if (key.isEmpty()) {
+            return false;
+        }
+        ensureBuiltinBases(workspaceId);
+        return mapper.findByRuntimeKey(workspaceId, key)
                 .map(row -> Boolean.TRUE.equals(row.enabled))
                 .orElse(false);
     }
 
     @Override
     public HarnessRun start(AgentExecutionRequest request, HarnessEventSink sink) {
-        ExternalAgentRow row = mapper.findById(request.refId(), request.workspaceId())
+        String key = normalizeKind(request.kind());
+        ensureBuiltinBases(request.workspaceId());
+        ExternalAgentRow row = mapper.findByRuntimeKey(request.workspaceId(), key)
                 .filter(item -> Boolean.TRUE.equals(item.enabled))
-                .orElseThrow(() -> new IllegalArgumentException("外部 Agent 不存在或已停用"));
+                .orElseThrow(() -> new IllegalArgumentException("运行底座不存在或未启用：" + request.kind()));
         Path workspace = sandboxLauncher.workspaceDir(request.workspaceId(), request.sessionId());
         List<String> attachmentNames = new ArrayList<>();
         for (AgentExecutionRequest.Attachment attachment : request.attachments()) {
@@ -408,6 +404,42 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
         map.put("secretKeys", new ArrayList<>(decryptSecretEnv(row.secretEnvEnc).keySet()));
         map.put("enabled", Boolean.TRUE.equals(row.enabled));
         return map;
+    }
+
+    private static String normalizeKind(String kind) {
+        return kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** 首次访问时为工作区补齐内置运行底座（claude-code / codex / pi），默认启用并使用 Docker 沙箱。 */
+    private void ensureBuiltinBases(long workspaceId) {
+        for (TemplateDef def : TEMPLATE_DEFS) {
+            if (mapper.findByRuntimeKey(workspaceId, def.key()).isPresent()) {
+                continue;
+            }
+            Instant now = Instant.now();
+            ExternalAgentRow row = new ExternalAgentRow();
+            row.workspaceId = workspaceId;
+            row.runtimeKey = def.key();
+            row.name = def.name();
+            row.icon = def.icon();
+            row.category = def.category();
+            row.description = def.description();
+            row.protocol = "ACP";
+            row.commandJson = Json.stringify(def.command());
+            row.envJson = "{}";
+            row.secretEnvEnc = null;
+            row.sandboxMode = properties.defaultSandboxMode();
+            row.sandboxImage = properties.defaultDockerImage();
+            row.permissionMode = "WORKSPACE_WRITE";
+            row.enabled = true;
+            row.createdAt = now;
+            row.updatedAt = now;
+            try {
+                mapper.insert(row);
+            } catch (org.springframework.dao.DuplicateKeyException ignored) {
+                // 并发初始化时另一个请求已插入
+            }
+        }
     }
 
     private static String validateKey(String raw) {

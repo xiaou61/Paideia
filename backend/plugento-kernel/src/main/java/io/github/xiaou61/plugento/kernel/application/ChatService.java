@@ -134,43 +134,35 @@ public class ChatService implements ChatApi {
     }
 
     @Override
-    public SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId,
-            Long externalRuntimeId) {
+    public SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId) {
         String finalTitle = title == null || title.isBlank() ? "新会话" : title.trim();
         if (finalTitle.length() > 200) {
             finalTitle = finalTitle.substring(0, 200);
         }
-        Long resolvedAgentId = null;
-        Long resolvedRuntimeId = null;
-        String agentKind = "NATIVE";
-        if (externalRuntimeId != null) {
-            if (agentProfileId != null) {
-                throw new IllegalArgumentException("只能选择一个 Agent");
-            }
-            AgentExecutionPort port = findExecutionPort("EXTERNAL");
-            if (port == null || !port.isAvailable(workspaceId, externalRuntimeId)) {
-                throw new IllegalArgumentException("外部 Agent 不存在或未启用");
-            }
-            resolvedRuntimeId = externalRuntimeId;
-            agentKind = "EXTERNAL";
-        } else if (agentProfileId != null) {
-            AgentProfileRow agent = agentProfileMapper.findById(agentProfileId, workspaceId)
+        AgentProfileRow agent;
+        if (agentProfileId != null) {
+            agent = agentProfileMapper.findById(agentProfileId, workspaceId)
                     .orElseThrow(() -> new NotFoundException("Agent 不存在"));
             if (agent.enabled != null && !agent.enabled) {
                 throw new IllegalArgumentException("Agent 已停用");
             }
-            resolvedAgentId = agent.id;
         } else {
-            resolvedAgentId = agentProfileMapper.findDefaultByWorkspace(workspaceId)
-                    .map(agent -> agent.id).orElse(null);
+            agent = agentProfileMapper.findDefaultByWorkspace(workspaceId).orElse(null);
+        }
+        String runtimeKind = agent == null ? "NATIVE" : AgentProfileService.normalizeRuntimeKind(agent.runtimeKind);
+        if (!"NATIVE".equals(runtimeKind)) {
+            AgentExecutionPort port = findExecutionPort(runtimeKind);
+            if (port == null || !port.isAvailable(workspaceId, runtimeKind)) {
+                throw new IllegalArgumentException("运行底座未启用或不存在：" + runtimeKind);
+            }
         }
         Instant now = Instant.now();
         SessionRow row = new SessionRow();
         row.workspaceId = workspaceId;
         row.userId = userId;
-        row.agentProfileId = resolvedAgentId;
-        row.agentKind = agentKind;
-        row.externalRuntimeId = resolvedRuntimeId;
+        row.agentProfileId = agent == null ? null : agent.id;
+        row.agentKind = runtimeKind;
+        row.externalRuntimeId = null;
         row.title = finalTitle;
         row.createdAt = now;
         row.updatedAt = now;
@@ -226,17 +218,18 @@ public class ChatService implements ChatApi {
             throw new IllegalArgumentException("消息内容不能为空");
         }
         SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
-        String agentKind = session.agentKind == null || session.agentKind.isBlank() ? "NATIVE" : session.agentKind;
-        boolean nativeRun = "NATIVE".equalsIgnoreCase(agentKind);
-        AgentProfileRow agentProfile = nativeRun ? resolveAgentProfile(workspaceId, session) : null;
+        AgentProfileRow agentProfile = resolveAgentProfile(workspaceId, session);
+        String agentKind = agentProfile == null ? "NATIVE"
+                : AgentProfileService.normalizeRuntimeKind(agentProfile.runtimeKind);
+        boolean nativeRun = "NATIVE".equals(agentKind);
         String skillPrompt = nativeRun ? buildSkillPrompt(workspaceId, agentProfile, skillKey) : null;
         Instant now = Instant.now();
 
         RunRow run = new RunRow();
         run.sessionId = sessionId;
         run.agentProfileId = agentProfile == null ? null : agentProfile.id;
-        run.agentKind = nativeRun ? "NATIVE" : agentKind;
-        run.externalRuntimeId = nativeRun ? null : session.externalRuntimeId;
+        run.agentKind = agentKind;
+        run.externalRuntimeId = null;
         run.status = "PENDING";
         run.skillKey = nativeRun && skillKey != null && !skillKey.isBlank() ? skillKey.trim() : null;
         run.startedAt = now;
@@ -301,7 +294,7 @@ public class ChatService implements ChatApi {
         } else {
             Map<String, Object> requestPayload = new LinkedHashMap<>();
             requestPayload.put("agentKind", agentKind);
-            requestPayload.put("refId", session.externalRuntimeId);
+            requestPayload.put("refId", agentProfile == null ? null : agentProfile.id);
             requestPayload.put("messages", history);
             requestPayload.put("attachments", attached.attachments().stream()
                     .map(AgentExecutionRequest.Attachment::name).toList());
@@ -333,13 +326,13 @@ public class ChatService implements ChatApi {
             }
         } else {
             AgentExecutionPort port = findExecutionPort(agentKind);
-            Long refId = session.externalRuntimeId;
-            if (port == null || refId == null || !port.isAvailable(workspaceId, refId)) {
-                finishFailed(run.id, active, "AGENT_RUNTIME_UNAVAILABLE", "执行体未启用或连接器已停用");
+            if (port == null || !port.isAvailable(workspaceId, agentKind)) {
+                finishFailed(run.id, active, "AGENT_RUNTIME_UNAVAILABLE", "运行底座未启用或不存在：" + agentKind);
             } else {
                 try {
                     AgentExecutionRequest executionRequest = new AgentExecutionRequest(
-                            workspaceId, sessionId, run.id, agentKind, refId, history, attached.attachments());
+                            workspaceId, sessionId, run.id, agentKind,
+                            agentProfile == null ? 0L : agentProfile.id, history, attached.attachments());
                     HarnessRun handle = port.start(executionRequest, sink::onEvent);
                     active.handle = handle;
                     if (active.cancelled.get()) {
@@ -610,7 +603,7 @@ public class ChatService implements ChatApi {
 
     private AgentExecutionPort findExecutionPort(String kind) {
         for (AgentExecutionPort port : executionPorts) {
-            if (port.kind() != null && port.kind().equalsIgnoreCase(kind)) {
+            if (port.supports(kind)) {
                 return port;
             }
         }
@@ -686,7 +679,7 @@ public class ChatService implements ChatApi {
 
     private SessionView toView(SessionRow row) {
         return new SessionView(row.id, row.title, row.createdAt, row.updatedAt, row.agentProfileId,
-                row.agentKind == null ? "NATIVE" : row.agentKind, row.externalRuntimeId);
+                row.agentKind == null ? "NATIVE" : row.agentKind);
     }
 
     private RunView toView(RunRow row) {

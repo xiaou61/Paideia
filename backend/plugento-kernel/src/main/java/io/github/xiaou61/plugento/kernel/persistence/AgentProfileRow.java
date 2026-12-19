@@ -9,6 +9,7 @@ public class AgentProfileRow {
     public String icon;
     public String description;
     public String category;
+    public String runtimeKind;
     public String systemPrompt;
     public Long modelProfileId;
     public String skillKeysJson;

@@ -8,13 +8,7 @@ import java.util.function.Consumer;
 /** 内核提供给 Web 层的会话与运行端口。 */
 public interface ChatApi {
 
-    default SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId) {
-        return createSession(workspaceId, userId, title, agentProfileId, null);
-    }
-
-    /** 新建会话：agentProfileId 绑定自建 Agent，externalRuntimeId 绑定外部 Agent（二者互斥）。 */
-    SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId,
-            Long externalRuntimeId);
+    SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId);
 
     PageResult<SessionView> listSessions(long workspaceId, long userId, PageQuery query);
 

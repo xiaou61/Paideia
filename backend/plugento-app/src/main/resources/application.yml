@@ -53,7 +53,8 @@ plugento:
   external-agents:
     enabled: ${PLUGENTO_EXTERNAL_AGENTS_ENABLED:false}
     workspace-dir: ${PLUGENTO_EXTERNAL_WORKSPACES_DIR:data/external-workspaces}
-    default-sandbox-mode: ${PLUGENTO_EXTERNAL_DEFAULT_SANDBOX_MODE:LOCAL}
+    default-sandbox-mode: ${PLUGENTO_EXTERNAL_DEFAULT_SANDBOX_MODE:DOCKER}
+    default-docker-image: ${PLUGENTO_EXTERNAL_DEFAULT_DOCKER_IMAGE:node:22-bookworm-slim}
     docker-command: ${PLUGENTO_EXTERNAL_DOCKER_COMMAND:docker}
     docker-network: ${PLUGENTO_EXTERNAL_DOCKER_NETWORK:bridge}
     run-timeout-seconds: ${PLUGENTO_EXTERNAL_RUN_TIMEOUT_SECONDS:600}

@@ -17,8 +17,9 @@
 | 步骤 / Span | RunStep / TraceSpan | Run 内的 LLM_CALL、TOOL_CALL、OTLP_SPAN 等过程单元，含耗时、状态、摘要 |
 | 确认策略 | PolicyProvider | 判断工具调用是否需要人工确认；默认 trusted（builtin/verified 只读自动执行），另有严格策略 |
 | 产出文件 | Artifact | 工具写入 `PLUGENTO_ARTIFACT_DIR` 并在结果中声明的文件，登记到 `files(kind=ARTIFACT)` |
-| 外部 Agent | External Agent | 由第三方完整运行时（如 Codex、Claude Code、Pi）执行的 Agent，经 `plugento-external-agent` 可选模块以 ACP 连接器接入，不使用 14 槽位 |
-| 连接器 | Agent Runtime / Connector | `agent_runtimes` 中的一条外部 Agent 配置：运行键、ACP 启动命令、沙箱、权限档、env/secretEnv、启停 |
+| 运行底座 | Runtime Base / runtime_kind | AgentProfile 的执行底座选择：`NATIVE` 为 Plugento 内置 Harness；其他值为 `agent_runtimes.runtime_key`（如 `claude-code` / `codex` / `pi`），由外部 Agent 模块在 Docker 沙箱中执行 |
+| 外部 Agent | External Agent | 运行底座非 `NATIVE` 的 Agent（如 Claude Code / Codex / Pi），经 `plugento-external-agent` 可选模块以 ACP + Docker 云端沙箱接入，不使用 14 槽位 |
+| 连接器 / 底座配置 | agent_runtimes | 一条运行底座定义：`runtime_key`、ACP 启动命令、Docker 镜像、权限档、env/secretEnv、启停；模块开启时自动补齐 `claude-code`/`codex`/`pi` |
 | 沙箱 | Sandbox（LOCAL / DOCKER） | 外部 Agent 执行环境：LOCAL 为受信任本机进程（最小环境变量 + 独立工作区），DOCKER 为隔离容器（只挂工作区、资源与权限限制） |
 | ACP | Agent Client Protocol | 外部 Agent 与客户端之间的 JSON-RPC 2.0 stdio 协议（initialize / session/new / session/prompt / session/update / session/request_permission / session/cancel） |
 | 操作审计 | Audit Log | `audit_logs` 记录登录/刷新/退出与所有带 `@AuditAction` 的管理写操作，含脱敏请求参数与 before/after 变更 |

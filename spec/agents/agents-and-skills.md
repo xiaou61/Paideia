@@ -88,20 +88,23 @@ Run ──► AgentProfile（会话绑定）+ 本次临时 skillKey
 - 管理端：`/api/v1/agent-profiles`（CRUD、`GET /templates`、`POST /templates/{key}/install`、`POST /icon`）、`/api/v1/agent-icons/{fileName}`、`/api/v1/admin/skills`（CRUD、`GET /templates`、`POST /templates/{key}/install`）。
 - 详细字段/状态码见 [api/api.md](../api/api.md) 与 [architecture/data-model.md](../architecture/data-model.md)。
 
-## 6. 外部 Agent（可选模块，默认关闭）
+## 6. 运行底座：自建与外部 Agent（可选模块，默认关闭）
 
-自建 Agent 与外部 Agent 是**两类不同的执行体**：自建 Agent 走内核 `HarnessEngine` + 14 槽位 + 模型配置/技能/MCP 工具/工具确认；外部 Agent（Codex、Claude Code、Pi 等）自带执行循环、模型与工具，**不占用槽位**，由可选模块 `plugento-external-agent` 独立提供（`plugento.external-agents.enabled=false` 默认关闭；关闭时管理端无菜单、接口 404、工作台只显示自建 Agent）。
+Agent 只有一种实体——`AgentProfile`；每个 Agent 通过 `runtime_kind` 选择**运行底座**：
 
-- **连接器配置（`agent_runtimes`）**：`runtimeKey`、名称/图标/分类/简介、`protocol=ACP`、`command_json`（启动命令）、`sandboxMode(LOCAL/DOCKER)`、`sandboxImage`、`permissionMode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO)`、`env`（非密钥）、`secretEnv`（AES-256-GCM 加密，只返回 `secretKeys`）、`enabled`。
-- **模板**：`claude-code`（`npx -y @zed-industries/claude-code-acp`）、`codex`（`npx -y @agentclientprotocol/codex-acp`）、`pi`（`npx -y pi-acp`）。模板安装后默认未启用，管理员按本机 CLI/凭据/沙箱配置后启用；启用 DOCKER 时必须填写包含外部 Agent CLI 的镜像。
-- **运行**：会话可传 `externalRuntimeId` 绑定连接器（与 `agentProfileId` 互斥）；`runs`/`sessions` 记录 `agent_kind=EXTERNAL` 与 `external_runtime_id`。运行时 `ChatService` 通过可选 `ExternalAgentProvider` 启动连接器：每个 Run 建立独立会话工作区并复制上传附件，按历史消息拼装 prompt，经 ACP stdio 与外部 Agent 通信；`session/update` 文本映射为 `message.delta`/最终消息，`tool_call` 映射为 `tool.started`/`tool.finished` 卡片；`session/request_permission` 按权限档自动答复（`READ_ONLY` 仅读类，`WORKSPACE_WRITE` 允许读/改/删/移动，`FULL_AUTO` 全允许）。外部 Run 不使用工作台技能与工具确认卡，权限边界由权限档 + 沙箱兜底。
-- **沙箱**：LOCAL 为受信任本机进程（独立工作区、仅注入 PATH/HOME/LANG + 连接器 env、取消杀进程树）；DOCKER 为推荐生产方式（`--rm -i`、只挂载工作区到 `/workspace`、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入连接器 env、网络由 `PLUGENTO_EXTERNAL_DOCKER_NETWORK` 控制默认 `bridge`）。超时默认 600 秒。
-- **工作台**：`/api/v1/agents` 返回 `AgentCatalogItem`（`kind=NATIVE/EXTERNAL`）；外部 Agent 显示「外部」标签，顶栏展示权限档/沙箱，隐藏技能选择并提示由连接器独立执行；消息、工具卡片、SSE、Run 记录与追踪沿用统一外壳。
-- **管理端**：智能体分组下按开关显示「外部 Agent」页：连接器列表（名称、运行方式、权限档、命令/镜像、状态、编辑/删除）+ 模板市场卡片；审计动作 `external.install/create/update/delete`。
+- `NATIVE`（默认）：Plugento 自建，走内核 `HarnessEngine` + 14 槽位 + 模型配置/技能/MCP 工具/工具确认。
+- 外部底座（如 `claude-code` / `codex` / `pi`，或管理员自定义的 `runtime_key`）：外部运行时自带执行循环、模型与工具，**不占用槽位**，由可选模块 `plugento-external-agent` 在 **Docker 云端沙箱**中经 ACP v1 执行。模块由 `plugento.external-agents.enabled` 控制（默认 `false`；关闭时管理端无「运行底座」菜单、接口 404、能力清单不含 `external-agents`、新建 Agent 只能选 `NATIVE`）。
+
+- **创建/编辑 Agent**：管理端「Agent 市场」新建或编辑弹窗提供「运行底座」下拉：`自建（Plugento 内置 Harness）` + 当前工作区已启用的运行底座（内置 Claude Code / Codex / Pi）。选择外部底座时隐藏模型配置/技能组合/系统提示词（这些字段不生效），Agent 的图标/名称/分类/简介/默认/启停仍然有效；`AgentProfileService` 校验 `runtimeKind`（`NATIVE` 或 `^[a-z0-9][a-z0-9-]*$`），非 `NATIVE` 时允许 `systemPrompt` 为空。
+- **运行底座配置（`agent_runtimes`）**：`runtimeKey`、名称/图标/分类/简介、`protocol=ACP`、`command_json`（容器内启动命令）、`sandboxMode`（默认 `DOCKER`；`LOCAL` 仅供内部/测试）、`sandboxImage`（默认镜像 `node:22-bookworm-slim`，可按镜像源覆盖）、`permissionMode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO)`、`env`（非密钥）、`secretEnv`（AES-256-GCM 加密，只返回 `secretKeys`）、`enabled`。模块开启后首次访问自动为工作区补齐 `claude-code`（`npx -y @zed-industries/claude-code-acp`）、`codex`（`npx -y @agentclientprotocol/codex-acp`）、`pi`（`npx -y pi-acp`）三个内置底座（默认启用、Docker 沙箱、默认镜像）。
+- **会话与运行**：会话只绑定 `agentProfileId`；创建会话时若 Agent 的 `runtimeKind` 非 `NATIVE`，内核通过 `AgentExecutionPort.supports/isAvailable` 检查对应底座是否启用，未启用返回 400。`runs`/`sessions` 的 `agent_kind` 记录运行底座 kind（`NATIVE` 或 `claude-code` 等）。运行时 `ChatService` 注入 `List<AgentExecutionPort>`，按 `runtimeKind` 通用查找端口（`NATIVE` 走内置 Harness，其他交给外部模块）；每个 Run 在独立会话工作区复制上传附件，按历史消息拼装 prompt，经 ACP stdio 与底座通信：`session/update` 文本映射为 `message.delta`/最终消息，`tool_call` 映射为 `tool.started`/`tool.finished` 卡片；`session/request_permission` 按权限档自动答复（`READ_ONLY` 仅读类，`WORKSPACE_WRITE` 允许读/改/删/移动，`FULL_AUTO` 全允许）。外部底座 Run 不使用工作台技能与工具确认卡，权限边界由权限档 + Docker 沙箱兜底。
+- **Docker 云端沙箱**：目前外部底座统一通过服务端 Docker 执行（`docker run --rm -i`、只挂载工作区到 `/workspace`、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入底座 env、网络由 `PLUGENTO_EXTERNAL_DOCKER_NETWORK` 控制默认 `bridge`）；取消/超时杀进程树并 `docker rm -f` 容器；超时默认 600 秒。`LOCAL` 模式仅保留给内部测试（清空宿主环境 + 独立工作区 + 杀进程树），管理端不提供该选项。
+- **工作台**：`/api/v1/agents` 返回 `AgentCatalogItem`（`runtimeKind=NATIVE` 时 `kind=NATIVE`，否则 `kind=EXTERNAL` 且带 `runtimeKind`）；外部底座的 Agent 在选择器和卡片显示「外部」标签，顶栏展示 `外部 Agent · 底座：<runtimeKind>`，隐藏技能选择并提示由 Docker 云端沙箱独立执行；消息、工具卡片、SSE、Run 记录与追踪沿用统一外壳。
+- **管理端**：「能力接入」分组下按开关显示「运行底座」页：运行底座分页（名称/Key、协议与沙箱、权限档、命令/镜像、状态、编辑/删除），可编辑 Docker 镜像、容器内启动命令、env/secretEnv、权限档与启停；审计动作 `external.install/create/update/delete`。
 
 ## 7. 约束与后续方向
 
 - 不删除仍被会话/运行引用的 Agent 时，运行期回退默认 Agent，不阻断历史读取。
 - 模板为代码内置常量；后续“市场”扩展（远程仓库、安装来源签名、技能依赖工具校验）需另立 ADR。
-- 外部 Agent 暂不写回工作区生成的产物文件到工作台 Artifacts 列表，也不做多轮 ACP 会话恢复（每次 Run 基于会话历史重新建 ACP 会话）；后续可按连接器能力声明补齐。
+- 外部运行底座暂不写回工作区生成的产物文件到工作台 Artifacts 列表，也不做多轮 ACP 会话恢复（每次 Run 基于会话历史重新建 ACP 会话）；后续可按底座能力声明补齐。
 - 技能只影响提示词，不授予工具权限；工具权限仍由插件信任等级 + PolicyProvider 决定。

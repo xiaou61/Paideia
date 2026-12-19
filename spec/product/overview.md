@@ -33,7 +33,7 @@
 8. **Agent 运行追踪**：`trace_runs/trace_spans/trace_events` + 独立 Trace 连接池；热路径 `TraceRecorder` → 有界队列/Redis Streams → `TraceWorker` 批量写；分级采样（默认 0.2）；OTLP HTTP JSON/Protobuf + gRPC 4317；7/30/90 天清理；管理端追踪详情与审计互链。
 9. **SDK**：Java 扩展 SDK、Python/TS/Java 插件 SDK、渠道 SDK、UI SDK + `@plugento/plugin-ui`、ACP Harness 适配说明。
 10. **CI**：GitHub Actions 后端测试（MySQL 8 service）、前端构建、TS SDK 测试、Python/Java SDK 检查。
-11. **外部 Agent（可选模块，默认关闭）**：独立模块 `plugento-external-agent` 支持把 Codex / Claude Code / Pi 等外部编码 Agent 作为 ACP 连接器接入，不占用 14 个槽位；连接器密码加密、LOCAL/DOCKER 沙箱、工作台统一外部标签与工具卡片、管理端独立「外部 Agent」配置页。
+11. **Agent 可选运行底座（可选模块，默认关闭）**：新建/编辑 Agent 时可选择运行底座——自建（NATIVE，Plugento 内置 Harness）或外部底座（内置 Claude Code / Codex / Pi，基于 `plugento-external-agent` 模块的 ACP + Docker 云端沙箱）；外部底座自动补齐为可选底座，不占用 14 个槽位；工作台统一显示外部标签与工具卡片，管理端「运行底座」页维护镜像/命令/凭据/权限档。
 
 ## 4. 明确不在 rc.1 范围 / 后续候选
 

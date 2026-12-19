@@ -21,7 +21,7 @@
 | 模块 | 职责 | 依赖的内部模块 | 数据表归属 |
 | --- | --- | --- | --- |
 | `plugento-common` | `Json`、`Digests`、`Texts`、`Errors`、`Numbers`、`AuditChanges` 等零业务工具 | 无 | 无 |
-| `plugento-kernel-api` | 槽位契约、DTO、错误、分页、`TraceRecorder`、扩展 manifest 类型、外部 Agent 端口（`ExternalAgentProvider`/`ExternalAgentAdminApi`/`AgentCatalogItem`）与 `SecretCipher`；不依赖 Spring/MyBatis | `plugento-common` | 无 |
+| `plugento-kernel-api` | 槽位契约、DTO、错误、分页、`TraceRecorder`、扩展 manifest 类型、执行/模块端口（`AgentExecutionPort`/`AgentExecutionRequest`/`ModuleCatalog`/`PlatformModule`）与 `SecretCipher`；不依赖 Spring/MyBatis | `plugento-common` | 无 |
 | `plugento-kernel` | `SlotRegistry`、`ExtensionManager`、Run 编排与状态机、ToolGateway/Policy、ModelGateway、ContextBuilder、RunEventHub、ArtifactCollector、SecretBox、持久化、Trace 管线 | `common`、`kernel-api` | 18 张：14 业务/扩展/会话/运行 + `audit_logs` + 3 张 `trace_*` |
 | `plugento-account` | 用户、工作区、成员角色、JWT + refresh 哈希链认证、`LocalIdentityProvider` | `common`、`kernel-api` | 5 张：`users/workspaces/memberships/refresh_tokens/workspace_settings` |
 | `plugento-builtin-harness` | 默认 `HarnessEngine`（薄循环）、`AcpHarnessEngine` | `common`、`kernel-api` | 无 |
@@ -30,7 +30,7 @@
 | `plugento-builtin-files` | `LocalFileStorage` | `common`、`kernel-api` | 无 |
 | `plugento-web` | REST/SSE 控制器、`AuthFilter`、`AuditLogInterceptor`、CORS、OTLP HTTP/gRPC、`WebChannelAdapter` | `common`、`kernel-api`、`kernel`、`account` | 无 |
 | `plugento-extension-sdk-java` | Java 扩展 SDK：`ExtensionManifestBuilder`、`ConfigField`、`SlotRegistration`、`PlugentoExtension`、testkit | `common`、`kernel-api` | 无 |
-| `plugento-external-agent` | 可选外部 Agent 运行时模块（默认关闭）：连接器 CRUD/模板、ACP v1 客户端、LOCAL/DOCKER 沙箱、`ExternalAgentProvider`/`ExternalAgentAdminApi` 实现 | `common`、`kernel-api` | 1 张：`agent_runtimes` |
+| `plugento-external-agent` | 可选外部 Agent 运行底座模块（默认关闭）：运行底座 CRUD/自动补齐内置底座、ACP v1 客户端、Docker 云端沙箱与测试用 LOCAL 沙箱、`AgentExecutionPort`（supports/isAvailable/start）与 `ExternalAgentAdminApi` 实现、`PlatformModule` 注册 | `common`、`kernel-api` | 1 张：`agent_runtimes` |
 | `plugento-app` | Spring Boot 启动、`BuiltinExtensionsConfiguration` 装配、Flyway 迁移、`ModularityTest`、种子数据 | 全部模块 | 迁移脚本 |
 
 ### 2.1 依赖规则（`ModularityTest` 构建期强制）
@@ -70,8 +70,9 @@
 Codex、Claude Code、Pi 等外部 Agent 自带完整执行循环、模型与工具，**不占用 14 个槽位**，由独立可选模块 `plugento-external-agent` 提供：
 
 - **模块注册表与能力清单**：可选模块启用时注册 `PlatformModule` Bean 声明 `ModuleDescriptor`（id、名称、能力 `capabilities`、管理菜单 `adminMenus`、依赖 `requires`）；内核 `ModuleRegistry`（实现 `ModuleCatalog` 端口）启动时校验 id 唯一与依赖完整，并通过 `GET /api/v1/capabilities` 对外返回能力集合与模块列表。前端只按能力清单渲染菜单/入口。
-- **开关**：`plugento.external-agents.enabled`（默认 `false`）；关闭时不注册该模块 Bean/Mapper/PlatformModule，`/api/v1/admin/external-agents/**` 返回 404，能力清单不含 `external-agents`，管理端不显示「外部 Agent」菜单，工作台 `/api/v1/agents` 仅返回自建 Agent；外部模块启动时注册 `PlatformModule`（id `external-agents`，能力 `external-agents`，管理菜单 `external`）。
-- **泛化执行端口**：`kernel-api` 定义 `AgentExecutionPort`（`kind()`、`isAvailable`、`start(AgentExecutionRequest, HarnessEventSink)`）与 `AgentCatalogContributor`（`listAgents` 返回 `AgentCatalogItem`）。`ChatService` 注入 `List<AgentExecutionPort>`，按会话 `agent_kind` 通用查找执行端口：`NATIVE` 走内核默认 Harness 链路，其他 kind 交给对应端口启动；内核不引用任何具体可选模块类型。`AgentController` 聚合自建 Agent 与所有 `AgentCatalogContributor`。外部模块仍提供 `ExternalAgentAdminApi` 给管理端。
+- **运行底座（Agent 的一种属性，不是独立 Agent）**：新建/编辑 Agent 时在「运行底座」选项里选择 `自建（NATIVE）` 或某个外部底座（内置 `claude-code` / `codex` / `pi`，可自定义）；外部底座由可选模块 `plugento-external-agent` 在 Docker 云端沙箱中执行。模块开启时自动为工作区补齐 3 个内置底座（默认启用、`sandbox_mode=DOCKER`、默认镜像 `node:22-bookworm-slim`，可在管理端「运行底座」页修改命令/镜像/权限档/env/secretEnv）。
+- **开关**：`plugento.external-agents.enabled`（默认 `false`）；关闭时不注册该模块 Bean/Mapper/PlatformModule，`/api/v1/admin/external-agents/**` 返回 404，能力清单不含 `external-agents`，管理端不显示「运行底座」菜单，Agent 的运行底座只能选 `NATIVE`；模块开启时注册 `PlatformModule`（id `external-agents`，能力 `external-agents`，管理菜单 `external`）。
+- **泛化执行端口**：`kernel-api` 定义 `AgentExecutionPort`（`supports(kind)`、`isAvailable(workspaceId, kind)`、`start(AgentExecutionRequest, HarnessEventSink)`）与 `AgentCatalogContributor`（预留的目录贡献端口，当前外部模块不贡献独立 Agent）。`AgentProfile.runtime_kind` 决定运行底座：`NATIVE` 走内核默认 Harness 链路，其他值（如 `claude-code` / `codex` / `pi` 或自定义底座 key）由 `ChatService` 通用查找支持该 kind 的 `AgentExecutionPort` 启动；内核不引用任何具体可选模块类型。`AgentController` 返回 `AgentCatalogItem`（`kind=NATIVE/EXTERNAL`、`runtimeKind`），并聚合可选 `AgentCatalogContributor`。外部模块仍提供 `ExternalAgentAdminApi` 给管理端。
 - **协议**：首选 ACP v1（JSON-RPC 2.0 over stdio）：`initialize` → `session/new` → `session/prompt`，`session/update` 归一化为 `HarnessEvent`（文本增量、工具调用、完成/失败），`session/request_permission` 按权限档自动答复，`session/cancel` 取消。模板：`claude-code`（`npx -y @zed-industries/claude-code-acp`）、`codex`（`npx -y @agentclientprotocol/codex-acp`）、`pi`（`npx -y pi-acp`）。
 - **沙箱**：`SandboxLauncher` 支持 `LOCAL`（受信任本机进程：独立会话工作区、清理宿主环境仅保留 PATH/HOME/LANG + 连接器 env、取消时杀进程树）与 `DOCKER`（`docker run --rm -i`：只挂载会话工作区、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入连接器 env、可配置网络）。
 - **状态与追踪**：`sessions`/`runs` 增加 `agent_kind`、`external_runtime_id`；外部 Run 复用 `runs`/`messages`/SSE/RunEventHub/Trace 与审计，不写 `run_steps`。
