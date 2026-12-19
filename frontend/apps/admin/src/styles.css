@@ -71,12 +71,10 @@
   transition: background 0.16s ease, color 0.16s ease;
 }
 
-/* 顶栏：白底 + 底部分割线，与内容左右对齐 */
+/* 顶栏：白底 + 底部分割线，内容与页面主体同宽居中 */
 .plugento-admin-header {
   display: flex !important;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -85,6 +83,17 @@
   padding: 0 24px !important;
   background: #ffffff !important;
   border-bottom: 1px solid var(--pl-border);
+}
+
+.plugento-admin-header-inner {
+  width: 100%;
+  max-width: 1480px;
+  min-width: 0;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .plugento-admin-heading {
@@ -96,6 +105,12 @@
 
 .plugento-admin-heading .ant-typography {
   margin: 0 !important;
+}
+
+.plugento-admin-heading h4.ant-typography {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .plugento-admin-subtitle {
@@ -142,47 +157,166 @@
 
 .plugento-admin-content {
   min-width: 0;
-  padding: 20px 24px 32px;
+  padding: 20px 24px 36px;
 }
 
 .plugento-admin-page {
   width: 100%;
+  max-width: 1480px;
   min-width: 0;
-  margin: 0;
+  margin: 0 auto;
 }
 
-/* 列表页白底面板 */
-.plugento-admin-page .ant-pro-table {
-  padding: 4px 16px 16px;
-  border-radius: 14px;
+/* 统一列表白底面板：头部 + 可选筛选 + 表格 */
+.plugento-list-panel {
   background: #ffffff;
   border: 1px solid var(--pl-border);
+  border-radius: 14px;
   box-shadow: var(--pl-shadow-card);
   overflow: hidden;
 }
 
-.plugento-admin-page .ant-pro-table .ant-pro-card,
-.plugento-admin-page .ant-pro-table .ant-pro-card-body {
+.plugento-list-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  min-height: 62px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--pl-border-soft);
+}
+
+.plugento-list-panel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.plugento-list-panel-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pl-ink);
+  line-height: 1.3;
+}
+
+.plugento-list-panel-hint {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.plugento-list-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.plugento-list-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 20px 0;
+}
+
+.plugento-list-panel .ant-pro-table {
+  padding: 10px 12px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.plugento-list-panel .ant-pro-table .ant-pro-card,
+.plugento-list-panel .ant-pro-table .ant-pro-card-body {
   padding-inline: 0 !important;
   background: transparent !important;
 }
 
-.plugento-admin-page .ant-table-wrapper {
+.plugento-list-panel .ant-table-wrapper {
   background: transparent;
 }
 
-.plugento-admin-page .ant-table-container {
+.plugento-list-panel .ant-table-container {
   border-radius: 10px;
 }
 
-.plugento-admin-page h5.ant-typography {
+.plugento-list-panel .ant-table-thead > tr > th {
+  font-size: 12px;
   font-weight: 600;
-  color: #1e293b;
+  color: #64748b;
+  white-space: nowrap;
 }
 
-/* 市场卡片 */
+.plugento-list-panel .ant-table-tbody > tr > td {
+  font-size: 13px;
+  color: #334155;
+}
+
+.plugento-list-panel .ant-table-pagination {
+  margin: 16px 4px 4px !important;
+}
+
+/* 区块标题行 */
+.plugento-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.plugento-section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.plugento-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pl-ink);
+}
+
+.plugento-section-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.plugento-section-extra {
+  flex: 0 0 auto;
+}
+
+.plugento-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #eff4ff;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 市场卡片：等高、正文弹性、底部操作对齐 */
 .plugento-market-card {
   height: 100%;
+  display: flex;
+  flex-direction: column;
   border-radius: 12px !important;
   background: #ffffff !important;
   border: 1px solid var(--pl-border) !important;
@@ -197,16 +331,217 @@
 }
 
 .plugento-market-card .ant-card-head {
-  min-height: 54px;
+  flex: 0 0 auto;
+  min-height: 62px;
+  padding: 0 16px;
   border-bottom-color: var(--pl-border-soft) !important;
 }
 
+.plugento-market-card .ant-card-head-title {
+  min-width: 0;
+  padding: 12px 0;
+  overflow: hidden;
+}
+
+.plugento-market-card .ant-card-extra {
+  flex: 0 0 auto;
+  padding: 12px 0;
+}
+
 .plugento-market-card .ant-card-body {
-  padding: 14px 16px 16px;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px;
+}
+
+.plugento-market-title {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.plugento-market-title.ant-space .ant-space-item:last-child {
+  min-width: 0;
+}
+
+.plugento-market-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pl-ink);
+}
+
+.plugento-market-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.plugento-market-desc {
+  min-height: 42px;
+  color: var(--pl-ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.plugento-market-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 12px;
+}
+
+.plugento-market-meta .ant-tag {
+  margin-inline-end: 0;
+}
+
+.plugento-market-label {
+  color: #94a3b8;
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
+.plugento-muted {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.plugento-code-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px !important;
+}
+
+.plugento-market-prompt {
+  min-height: 38px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.plugento-market-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--pl-border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plugento-market-footer-single {
+  justify-content: stretch;
+}
+
+.plugento-market-footer .ant-btn {
+  border-radius: 8px;
+}
+
+.plugento-empty-card {
+  border-style: dashed !important;
+  box-shadow: none !important;
+}
+
+.plugento-empty-card .ant-card-body {
+  padding: 28px;
+}
+
+.plugento-card-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding: 10px 16px;
+  background: #ffffff;
+  border: 1px solid var(--pl-border);
+  border-radius: 12px;
+  box-shadow: var(--pl-shadow-card);
+}
+
+/* 用量统计卡片 */
+.plugento-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.plugento-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 92px;
+  padding: 18px 20px;
+  background: #ffffff;
+  border: 1px solid var(--pl-border);
+  border-radius: 14px;
+  box-shadow: var(--pl-shadow-card);
+}
+
+.plugento-stat-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: #eff4ff;
+  color: #2563eb;
+  font-size: 19px;
+}
+
+.plugento-stat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.plugento-stat-label {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.plugento-stat-value {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.15;
+  color: var(--pl-ink);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugento-stat-unit {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
 }
 
 /* 槽位卡片 */
 .plugento-slot-card {
+  height: 100%;
   border-radius: 12px !important;
   background: #ffffff !important;
   border: 1px solid var(--pl-border) !important;
@@ -345,10 +680,20 @@
   .plugento-admin-subtitle {
     max-width: 300px;
   }
+
+  .plugento-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 760px) {
   .plugento-admin-subtitle {
     display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .plugento-stat-grid {
+    grid-template-columns: 1fr;
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import type {
   Agent,
   AgentTemplate,
@@ -26,6 +27,7 @@ import {
   BarChartOutlined,
   Button,
   Card,
+  ClockCircleOutlined,
   Col,
   DEFAULT_PAGE_SIZE,
   Descriptions,
@@ -61,7 +63,6 @@ import {
   Space,
   Spin,
   StarOutlined,
-  Statistic,
   Tabs,
   Tag,
   TeamOutlined,
@@ -396,6 +397,52 @@ function computeWaterfall(run: RunAdminView, steps: RunStepView[]) {
       ? Math.max(...ends)
       : start + 1;
   return { start, total: Math.max(1, end - start) };
+}
+
+function formatNumber(value?: number | null): string {
+  return (value ?? 0).toLocaleString('zh-CN');
+}
+
+/** 列表页统一白底面板：标题/说明 + 右侧主操作 + 可选筛选行 + 表格。 */
+function ListPanel({
+  title,
+  hint,
+  extra,
+  filters,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  extra?: ReactNode;
+  filters?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="plugento-list-panel">
+      <div className="plugento-list-panel-head">
+        <div className="plugento-list-panel-heading">
+          <span className="plugento-list-panel-title">{title}</span>
+          {hint && <span className="plugento-list-panel-hint">{hint}</span>}
+        </div>
+        {extra && <div className="plugento-list-panel-actions">{extra}</div>}
+      </div>
+      {filters && <div className="plugento-list-filters">{filters}</div>}
+      {children}
+    </section>
+  );
+}
+
+/** 卡片区块标题行：标题 + 说明 + 右侧操作。 */
+function SectionHead({ title, hint, extra }: { title: ReactNode; hint?: ReactNode; extra?: ReactNode }) {
+  return (
+    <div className="plugento-section-head">
+      <div className="plugento-section-heading">
+        <span className="plugento-section-title">{title}</span>
+        {hint && <span className="plugento-section-hint">{hint}</span>}
+      </div>
+      {extra && <div className="plugento-section-extra">{extra}</div>}
+    </div>
+  );
 }
 
 function AgentIconUpload({
@@ -980,14 +1027,24 @@ export default function App() {
     {
       title: 'ID',
       dataIndex: 'id',
-      render: (_, record) => <Typography.Text code>{record.id}</Typography.Text>,
+      width: 210,
+      render: (_, record) => (
+        <Typography.Text
+          code
+          ellipsis={{ tooltip: record.id }}
+          style={{ display: 'inline-block', verticalAlign: 'bottom', maxWidth: 190, fontSize: 12 }}
+        >
+          {record.id}
+        </Typography.Text>
+      ),
     },
-    { title: '名称', dataIndex: 'name' },
-    { title: '类型', dataIndex: 'kind', render: (_, record) => <Tag>{record.kind}</Tag> },
-    { title: '版本', dataIndex: 'version' },
+    { title: '名称', dataIndex: 'name', ellipsis: true },
+    { title: '类型', dataIndex: 'kind', width: 130, render: (_, record) => <Tag>{record.kind}</Tag> },
+    { title: '版本', dataIndex: 'version', width: 90 },
     {
       title: '可信等级',
       dataIndex: 'trustLevel',
+      width: 110,
       render: (_, record) => (
         <Tag color={record.trustLevel === 'verified' ? 'blue' : 'default'}>{record.trustLevel}</Tag>
       ),
@@ -995,6 +1052,7 @@ export default function App() {
     {
       title: '状态',
       dataIndex: 'enabled',
+      width: 110,
       render: (_, record) => (
         <Badge status={record.enabled ? 'success' : 'default'} text={record.enabled ? '已启用' : '已停用'} />
       ),
@@ -1002,11 +1060,9 @@ export default function App() {
     {
       title: '操作',
       valueType: 'option',
+      width: 210,
       render: (_, record) => (
-        <Space wrap>
-          <Button size="small" onClick={() => void toggleExtension(record)}>
-            {record.enabled ? '停用' : '启用'}
-          </Button>
+        <Space size={4} wrap>
           <Button size="small" type="link" onClick={() => void openExtensionConfig(record)}>
             配置
           </Button>
@@ -1018,6 +1074,9 @@ export default function App() {
               版本
             </Button>
           )}
+          <Button size="small" type="link" danger={record.enabled} onClick={() => void toggleExtension(record)}>
+            {record.enabled ? '停用' : '启用'}
+          </Button>
         </Space>
       ),
     },
@@ -1051,12 +1110,25 @@ export default function App() {
   ];
 
   const llmColumns: ProColumns<LlmProfileView>[] = [
-    { title: '名称', dataIndex: 'name' },
-    { title: 'Base URL', dataIndex: 'baseUrl', render: (_, record) => <Typography.Text code>{record.baseUrl}</Typography.Text> },
-    { title: '模型', dataIndex: 'model' },
+    { title: '名称', dataIndex: 'name', width: 160, ellipsis: true },
+    {
+      title: 'Base URL',
+      dataIndex: 'baseUrl',
+      render: (_, record) => (
+        <Typography.Text
+          code
+          ellipsis={{ tooltip: record.baseUrl }}
+          style={{ maxWidth: 320, display: 'inline-block', verticalAlign: 'bottom', fontSize: 12 }}
+        >
+          {record.baseUrl}
+        </Typography.Text>
+      ),
+    },
+    { title: '模型', dataIndex: 'model', width: 170, ellipsis: true },
     {
       title: 'API Key',
       dataIndex: 'hasApiKey',
+      width: 110,
       render: (_, record) => (
         <Tag color={record.hasApiKey ? 'green' : 'default'}>{record.hasApiKey ? '已配置' : '未配置'}</Tag>
       ),
@@ -1064,11 +1136,13 @@ export default function App() {
     {
       title: '默认',
       dataIndex: 'isDefault',
+      width: 90,
       render: (_, record) => (record.isDefault ? <Tag color="blue">默认</Tag> : '—'),
     },
     {
       title: '操作',
       valueType: 'option',
+      width: 90,
       render: (_, record) => (
         <Popconfirm title="确认删除这个模型配置？" onConfirm={() => void deleteLlm(record.id)}>
           <Button size="small" danger type="link">
@@ -1153,27 +1227,47 @@ export default function App() {
   ];
 
   const usageColumns: ProColumns<UsageRecordView>[] = [
-    { title: '时间', dataIndex: 'createdAt', render: (_, record) => formatTime(record.createdAt) },
-    { title: '模型', dataIndex: 'model', render: (_, record) => <Tag>{record.model}</Tag> },
-    { title: 'Run', dataIndex: 'runId', render: (_, record) => record.runId ?? '—' },
-    { title: 'Prompt tokens', dataIndex: 'promptTokens' },
-    { title: 'Completion tokens', dataIndex: 'completionTokens' },
+    { title: '时间', dataIndex: 'createdAt', width: 190, render: (_, record) => formatTime(record.createdAt) },
+    { title: '模型', dataIndex: 'model', width: 180, ellipsis: true, render: (_, record) => <Tag>{record.model}</Tag> },
+    { title: 'Run', dataIndex: 'runId', width: 90, render: (_, record) => record.runId ?? '—' },
+    {
+      title: 'Prompt tokens',
+      dataIndex: 'promptTokens',
+      width: 140,
+      align: 'right',
+      render: (_, record) => formatNumber(record.promptTokens),
+    },
+    {
+      title: 'Completion tokens',
+      dataIndex: 'completionTokens',
+      width: 170,
+      align: 'right',
+      render: (_, record) => formatNumber(record.completionTokens),
+    },
     {
       title: '总 tokens',
       dataIndex: 'total',
-      render: (_, record) => record.promptTokens + record.completionTokens,
+      width: 120,
+      align: 'right',
+      render: (_, record) => formatNumber(record.promptTokens + record.completionTokens),
     },
-    { title: '耗时 (ms)', dataIndex: 'latencyMs' },
+    { title: '耗时 (ms)', dataIndex: 'latencyMs', width: 110, align: 'right' },
   ];
 
   const memberColumns: ProColumns<MemberView>[] = [
-    { title: 'ID', dataIndex: 'id' },
-    { title: '用户名', dataIndex: 'username' },
-    { title: '显示名', dataIndex: 'displayName' },
-    { title: '角色', dataIndex: 'role', render: (_, record) => <Tag color={record.role === 'ADMIN' ? 'blue' : 'default'}>{record.role}</Tag> },
+    { title: 'ID', dataIndex: 'id', width: 80 },
+    { title: '用户名', dataIndex: 'username', width: 180, ellipsis: true },
+    { title: '显示名', dataIndex: 'displayName', ellipsis: true },
+    {
+      title: '角色',
+      dataIndex: 'role',
+      width: 120,
+      render: (_, record) => <Tag color={record.role === 'ADMIN' ? 'blue' : 'default'}>{record.role}</Tag>,
+    },
     {
       title: '操作',
       valueType: 'option',
+      width: 100,
       render: (_, record) => (
         <Popconfirm title="确认移除这个成员？" onConfirm={() => void deleteMember(record.id)}>
           <Button size="small" danger type="link">
@@ -1185,27 +1279,37 @@ export default function App() {
   ];
 
   const runColumns: ProColumns<RunAdminView>[] = [
-    { title: 'Run', dataIndex: 'id' },
-    { title: '会话', dataIndex: 'sessionId' },
+    { title: 'Run', dataIndex: 'id', width: 80 },
+    { title: '会话', dataIndex: 'sessionId', width: 80 },
     {
       title: '状态',
       dataIndex: 'status',
+      width: 130,
       render: (_, record) => (
         <Tag color={record.status === 'COMPLETED' ? 'green' : record.status === 'FAILED' ? 'red' : 'blue'}>{record.status}</Tag>
       ),
     },
-    { title: 'Prompt tokens', dataIndex: 'promptTokens', render: (_, record) => record.promptTokens ?? '—' },
+    {
+      title: 'Prompt tokens',
+      dataIndex: 'promptTokens',
+      width: 130,
+      align: 'right',
+      render: (_, record) => (record.promptTokens == null ? '—' : formatNumber(record.promptTokens)),
+    },
     {
       title: 'Completion tokens',
       dataIndex: 'completionTokens',
-      render: (_, record) => record.completionTokens ?? '—',
+      width: 160,
+      align: 'right',
+      render: (_, record) => (record.completionTokens == null ? '—' : formatNumber(record.completionTokens)),
     },
-    { title: '开始时间', dataIndex: 'startedAt', render: (_, record) => formatTime(record.startedAt) },
+    { title: '开始时间', dataIndex: 'startedAt', width: 190, render: (_, record) => formatTime(record.startedAt) },
     {
       title: '错误',
       dataIndex: 'errorMessage',
+      ellipsis: true,
       render: (_, record) => (
-        <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 260 }}>
+        <Typography.Text type={record.errorMessage ? 'danger' : undefined} ellipsis={{ tooltip: true }} style={{ maxWidth: 260 }}>
           {record.errorMessage ?? ''}
         </Typography.Text>
       ),
@@ -1213,6 +1317,7 @@ export default function App() {
     {
       title: '操作',
       valueType: 'option',
+      width: 80,
       render: (_, record) => (
         <Button size="small" type="link" onClick={() => void openRunDetail(record)}>
           详情
@@ -1225,13 +1330,13 @@ export default function App() {
     {
       title: '时间',
       dataIndex: 'createdAt',
-      width: 180,
+      width: 165,
       render: (_, record) => <Typography.Text style={{ fontSize: 12 }}>{formatTime(record.createdAt)}</Typography.Text>,
     },
     {
       title: '操作人',
       dataIndex: 'actorUsername',
-      width: 150,
+      width: 130,
       render: (_, record) => (
         <Space direction="vertical" size={0}>
           <Typography.Text>{record.actorDisplayName || record.actorUsername || '—'}</Typography.Text>
@@ -1247,14 +1352,15 @@ export default function App() {
       render: (_, record) => (
         <Space direction="vertical" size={2}>
           <Typography.Text>{record.description}</Typography.Text>
-          <Tag style={{ width: 'fit-content' }}>{record.action}</Tag>
+          <Tag style={{ width: 'fit-content', marginInlineEnd: 0 }}>{record.action}</Tag>
         </Space>
       ),
     },
     {
       title: '目标',
       dataIndex: 'targetType',
-      width: 150,
+      width: 130,
+      ellipsis: true,
       render: (_, record) =>
         record.targetType ? (
           <Typography.Text code>
@@ -1268,8 +1374,13 @@ export default function App() {
     {
       title: '请求',
       dataIndex: 'path',
+      width: 230,
       render: (_, record) => (
-        <Typography.Text code style={{ fontSize: 12 }}>
+        <Typography.Text
+          code
+          ellipsis={{ tooltip: `${record.httpMethod ?? ''} ${record.path ?? ''}` }}
+          style={{ display: 'inline-block', verticalAlign: 'bottom', maxWidth: 220, fontSize: 12 }}
+        >
           {record.httpMethod} {record.path}
         </Typography.Text>
       ),
@@ -1277,7 +1388,7 @@ export default function App() {
     {
       title: '结果',
       dataIndex: 'success',
-      width: 110,
+      width: 105,
       render: (_, record) => (
         <Tag color={record.success ? 'green' : 'red'}>
           {record.success ? '成功' : '失败'}
@@ -1285,13 +1396,14 @@ export default function App() {
         </Tag>
       ),
     },
-    { title: 'IP', dataIndex: 'ip', width: 130, render: (_, record) => record.ip ?? '—' },
+    { title: 'IP', dataIndex: 'ip', width: 125, ellipsis: true, render: (_, record) => record.ip ?? '—' },
     {
       title: '错误信息',
       dataIndex: 'errorMessage',
+      ellipsis: true,
       render: (_, record) =>
         record.errorMessage ? (
-          <Typography.Text type="danger" ellipsis={{ tooltip: true }} style={{ maxWidth: 220 }}>
+          <Typography.Text type="danger" ellipsis={{ tooltip: record.errorMessage }} style={{ maxWidth: 200 }}>
             {record.errorMessage}
           </Typography.Text>
         ) : (
@@ -1301,7 +1413,7 @@ export default function App() {
     {
       title: '详情',
       valueType: 'option',
-      width: 80,
+      width: 68,
       render: (_, record) => (
         <Button size="small" type="link" onClick={() => setAuditDetail(record)}>
           查看
@@ -1342,48 +1454,44 @@ export default function App() {
       </Layout.Sider>
       <Layout style={{ minWidth: 0 }}>
         <Layout.Header className="plugento-admin-header">
-          <div className="plugento-admin-heading">
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {TAB_TITLES[tab]}
-            </Typography.Title>
-            <Typography.Text type="secondary" className="plugento-admin-subtitle">
-              {TAB_SUBTITLES[tab]}
-            </Typography.Text>
-          </div>
-          <Flex align="center" gap={8} className="plugento-admin-header-actions">
-            <div className="plugento-admin-user" title={`${user.displayName} · ${user.role}`}>
-              <Avatar size={28} icon={<UserOutlined />} />
-              <div className="plugento-admin-user-text">
-                <Typography.Text strong ellipsis>
-                  {user.displayName}
-                </Typography.Text>
-                <Typography.Text type="secondary">{user.username} · {user.role}</Typography.Text>
-              </div>
+          <div className="plugento-admin-header-inner">
+            <div className="plugento-admin-heading">
+              <Typography.Title level={4} style={{ margin: 0 }}>
+                {TAB_TITLES[tab]}
+              </Typography.Title>
+              <Typography.Text type="secondary" className="plugento-admin-subtitle">
+                {TAB_SUBTITLES[tab]}
+              </Typography.Text>
             </div>
-            <Button icon={<ReloadOutlined />} onClick={reload}>
-              刷新
-            </Button>
-            <Button icon={<LogoutOutlined />} onClick={logout}>
-              退出
-            </Button>
-          </Flex>
+            <Flex align="center" gap={8} className="plugento-admin-header-actions">
+              <div className="plugento-admin-user" title={`${user.displayName} · ${user.role}`}>
+                <Avatar size={28} icon={<UserOutlined />} />
+                <div className="plugento-admin-user-text">
+                  <Typography.Text strong ellipsis>
+                    {user.displayName}
+                  </Typography.Text>
+                  <Typography.Text type="secondary">{user.username} · {user.role}</Typography.Text>
+                </div>
+              </div>
+              <Button icon={<ReloadOutlined />} onClick={reload}>
+                刷新
+              </Button>
+              <Button icon={<LogoutOutlined />} onClick={logout}>
+                退出
+              </Button>
+            </Flex>
+          </div>
         </Layout.Header>
         <Layout.Content className="plugento-admin-content">
           <div className="plugento-admin-page">
             {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
         {tab === 'extensions' && (
-          <PagedTable<ExtensionView>
-            rowKey="id"
-            headerTitle="扩展插件"
-            columns={extensionColumns}
-            search={false}
-            options={false}
-            params={reloadParams}
-            request={(params) => fetchPage<ExtensionView>('/api/v1/extensions', params)}
-            toolBarRender={() => [
+          <ListPanel
+            title="扩展插件"
+            hint="支持 zip 安装、配置密钥、日志查看与版本回滚"
+            extra={
               <Upload
-                key="install"
                 accept=".zip"
                 showUploadList={false}
                 beforeUpload={(file) => {
@@ -1394,9 +1502,19 @@ export default function App() {
                 <Button type="primary" icon={<UploadOutlined />}>
                   安装插件 zip
                 </Button>
-              </Upload>,
-            ]}
-          />
+              </Upload>
+            }
+          >
+            <PagedTable<ExtensionView>
+              rowKey="id"
+              columns={extensionColumns}
+              search={false}
+              options={false}
+              params={reloadParams}
+              request={(params) => fetchPage<ExtensionView>('/api/v1/extensions', params)}
+              scroll={{ x: 1020 }}
+            />
+          </ListPanel>
         )}
 
         {tab === 'slots' && (
@@ -1408,10 +1526,8 @@ export default function App() {
             />
             {SLOT_GROUPS.map((group) => (
               <div key={group.title}>
-                <Typography.Title level={5} style={{ marginBottom: 12 }}>
-                  {group.title}
-                </Typography.Title>
-                <Row gutter={[16, 16]}>
+                <SectionHead title={group.title} hint={`${group.slots.length} 个槽位`} />
+                <Row gutter={[16, 16]} align="stretch">
                   {slots
                     .filter((slot) => group.slots.includes(slot.slot))
                     .map((slot) => {
@@ -1530,8 +1646,10 @@ export default function App() {
         )}
 
         {tab === 'models' && (
-          <>
-            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+          <ListPanel
+            title="模型列表"
+            hint="支持 OpenAI 兼容接口；API Key 只写不回显"
+            extra={
               <ModalForm<LlmForm>
                 title="新增模型"
                 width={520}
@@ -1562,54 +1680,56 @@ export default function App() {
                 <ProFormText.Password name="apiKey" label="API Key" placeholder="只写不回显" />
                 <ProFormSwitch name="isDefault" label="设为默认" />
               </ModalForm>
-            </Flex>
+            }
+          >
             <PagedTable<LlmProfileView>
               rowKey="id"
-              headerTitle="模型配置"
               columns={llmColumns}
               search={false}
               options={false}
               params={reloadParams}
               request={(params) => fetchPage<LlmProfileView>('/api/v1/llm-profiles', params)}
+              scroll={{ x: 960 }}
             />
-          </>
+          </ListPanel>
         )}
 
         {tab === 'agents' && (
-          <Flex vertical gap={20}>
-            <Flex justify="space-between" align="center" wrap gap={12}>
-              <Typography.Text type="secondary">
-                从模板市场安装 Agent，或创建自定义 Agent 并组合多个技能；工作台新建会话时会绑定所选 Agent。
-              </Typography.Text>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  setEditingAgent(null);
-                  setAgentModalOpen(true);
-                }}
-              >
-                新建 Agent
-              </Button>
-            </Flex>
-
-            <div>
-              <Typography.Title level={5} style={{ marginBottom: 12 }}>
-                工作区 Agent（{agents.length}）
-              </Typography.Title>
+          <Flex vertical gap={24}>
+            <section>
+              <SectionHead
+                title={<>工作区 Agent <span className="plugento-count-pill">{agents.length}</span></>}
+                hint="会话创建时绑定所选 Agent，运行时合并其技能组合"
+                extra={
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => {
+                      setEditingAgent(null);
+                      setAgentModalOpen(true);
+                    }}
+                  >
+                    新建 Agent
+                  </Button>
+                }
+              />
               {agents.length === 0 ? (
-                <Empty description="工作区还没有 Agent，可从下方模板市场安装一个" />
+                <Card className="plugento-empty-card">
+                  <Empty description="工作区还没有 Agent，可从下方模板市场安装一个" />
+                </Card>
               ) : (
-                <Row gutter={[16, 16]}>
+                <Row gutter={[16, 16]} align="stretch">
                   {agents.map((agent) => (
                     <Col key={agent.id} xs={24} md={12} xl={8}>
                       <Card
                         size="small"
                         className="plugento-market-card"
                         title={
-                          <Space>
+                          <Space size={10} className="plugento-market-title">
                             <AgentIcon icon={agent.icon} size={36} />
-                            <span>{agent.name}</span>
+                            <span className="plugento-market-name" title={agent.name}>
+                              {agent.name}
+                            </span>
                           </Space>
                         }
                         extra={
@@ -1619,14 +1739,10 @@ export default function App() {
                           </Space>
                         }
                       >
-                        <Flex vertical gap={10}>
-                          <Typography.Paragraph type="secondary" style={{ margin: 0, minHeight: 42 }}>
-                            {agent.description || '暂无简介'}
-                          </Typography.Paragraph>
-                          <div>
-                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                              技能组合：
-                            </Typography.Text>
+                        <div className="plugento-market-body">
+                          <div className="plugento-market-desc">{agent.description || '暂无简介'}</div>
+                          <div className="plugento-market-meta">
+                            <span className="plugento-market-label">技能组合</span>
                             {agent.skillKeys.length > 0 ? (
                               <Space wrap size={4}>
                                 {agent.skillKeys.map((key) => (
@@ -1636,24 +1752,14 @@ export default function App() {
                                 ))}
                               </Space>
                             ) : (
-                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                未绑定技能
-                              </Typography.Text>
+                              <span className="plugento-muted">未绑定技能</span>
                             )}
                           </div>
-                          <Typography.Paragraph
-                            type="secondary"
-                            ellipsis={{ rows: 2, tooltip: agent.systemPrompt }}
-                            style={{ margin: 0, fontSize: 12 }}
-                          >
+                          <div className="plugento-market-prompt" title={agent.systemPrompt}>
                             提示词：{agent.systemPrompt}
-                          </Typography.Paragraph>
-                          <Flex
-                            justify="space-between"
-                            align="center"
-                            style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10 }}
-                          >
-                            <Space wrap>
+                          </div>
+                          <div className="plugento-market-footer">
+                            <Space wrap size={6}>
                               <Button
                                 size="small"
                                 icon={<EditOutlined />}
@@ -1675,20 +1781,21 @@ export default function App() {
                                 删除
                               </Button>
                             </Popconfirm>
-                          </Flex>
-                        </Flex>
+                          </div>
+                        </div>
                       </Card>
                     </Col>
                   ))}
                 </Row>
               )}
-            </div>
+            </section>
 
-            <div>
-              <Typography.Title level={5} style={{ marginBottom: 12 }}>
-                Agent 模板市场
-              </Typography.Title>
-              <Row gutter={[16, 16]}>
+            <section>
+              <SectionHead
+                title="Agent 模板市场"
+                hint={`${agentTemplates.length} 个官方模板，一键安装到工作区`}
+              />
+              <Row gutter={[16, 16]} align="stretch">
                 {agentTemplates.map((template) => {
                   const installed = agents.some((agent) => agent.name === template.name);
                   return (
@@ -1697,196 +1804,215 @@ export default function App() {
                         size="small"
                         className="plugento-market-card"
                         title={
-                          <Space>
+                          <Space size={10} className="plugento-market-title">
                             <AgentIcon icon={template.icon} size={36} />
-                            <span>{template.name}</span>
+                            <span className="plugento-market-name" title={template.name}>
+                              {template.name}
+                            </span>
                           </Space>
                         }
                         extra={<Tag>{template.category}</Tag>}
                       >
-                        <Flex vertical gap={10}>
-                          <Typography.Paragraph type="secondary" style={{ margin: 0, minHeight: 42 }}>
-                            {template.description}
-                          </Typography.Paragraph>
-                          {template.skillKeys.length > 0 && (
-                            <Space wrap size={4}>
-                              {template.skillKeys.map((key) => (
-                                <Tag key={key} color="cyan">
-                                  {skillName(key)}
-                                </Tag>
-                              ))}
-                            </Space>
-                          )}
-                          <Button
-                            type="primary"
-                            block
-                            disabled={installed}
-                            onClick={() => void installAgentTemplate(template)}
-                          >
-                            {installed ? '已安装' : '安装到工作区'}
-                          </Button>
-                        </Flex>
+                        <div className="plugento-market-body">
+                          <div className="plugento-market-desc">{template.description}</div>
+                          <div className="plugento-market-meta">
+                            <span className="plugento-market-label">技能组合</span>
+                            {template.skillKeys.length > 0 ? (
+                              <Space wrap size={4}>
+                                {template.skillKeys.map((key) => (
+                                  <Tag key={key} color="cyan">
+                                    {skillName(key)}
+                                  </Tag>
+                                ))}
+                              </Space>
+                            ) : (
+                              <span className="plugento-muted">无需额外技能</span>
+                            )}
+                          </div>
+                          <div className="plugento-market-footer plugento-market-footer-single">
+                            <Button
+                              type={installed ? 'default' : 'primary'}
+                              block
+                              disabled={installed}
+                              onClick={() => void installAgentTemplate(template)}
+                            >
+                              {installed ? '已安装到工作区' : '安装到工作区'}
+                            </Button>
+                          </div>
+                        </div>
                       </Card>
                     </Col>
                   );
                 })}
               </Row>
-            </div>
+            </section>
           </Flex>
         )}
 
         {tab === 'skills' && (
-          <Flex vertical gap={20}>
-            <Flex justify="space-between" align="center" wrap gap={12}>
-              <Typography.Text type="secondary">
-                插件贡献技能与工作区自定义技能统一管理，支持从模板市场一键安装。
-              </Typography.Text>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  setEditingSkill(null);
-                  setSkillModalOpen(true);
-                }}
-              >
-                新增技能
-              </Button>
-            </Flex>
-            <div>
-              <Typography.Title level={5} style={{ marginBottom: 12 }}>
-                工作区技能（{skillPageData?.total ?? 0}）
-              </Typography.Title>
-              {skillPageData && skillPageData.items.length > 0 ? (
-                <Row gutter={[16, 16]}>
-                  {skillPageData.items.map((skill) => (
-                    <Col key={skill.id == null ? `plugin-${skill.key}` : skill.id} xs={24} md={12} xl={8}>
-                      <Card
-                        size="small"
-                        className="plugento-market-card"
-                        title={
-                          <Space>
-                            <Typography.Text strong>{skill.name}</Typography.Text>
-                            <Typography.Text code style={{ fontSize: 12 }}>
-                              {skill.key}
-                            </Typography.Text>
-                          </Space>
-                        }
-                        extra={
-                          <Space size={4}>
-                            <Tag color={skill.builtin ? 'blue' : 'default'}>{skill.builtin ? '插件' : '自定义'}</Tag>
-                            <Badge status={skill.enabled ? 'success' : 'default'} text={skill.enabled ? '启用' : '停用'} />
-                          </Space>
-                        }
-                      >
-                        <Flex vertical gap={10}>
-                          <Typography.Paragraph type="secondary" style={{ margin: 0, minHeight: 42 }}>
-                            {skill.description || '暂无说明'}
-                          </Typography.Paragraph>
-                          <Typography.Paragraph
-                            type="secondary"
-                            ellipsis={{ rows: 2, tooltip: skill.promptMd }}
-                            style={{ margin: 0, fontSize: 12 }}
-                          >
-                            {skill.promptMd}
-                          </Typography.Paragraph>
-                          {skill.id != null && (
-                            <Flex justify="flex-end" gap={4} style={{ borderTop: '1px solid #e2e8f0', paddingTop: 8 }}>
-                              <Button
-                                size="small"
-                                icon={<EditOutlined />}
-                                onClick={() => {
-                                  setEditingSkill(skill);
-                                  setSkillModalOpen(true);
-                                }}
-                              >
-                                编辑
-                              </Button>
-                              <Popconfirm
-                                title="确认删除这个技能？"
-                                onConfirm={() => void deleteSkill(skill.id as number)}
-                              >
-                                <Button size="small" danger type="link">
-                                  删除
-                                </Button>
-                              </Popconfirm>
-                            </Flex>
-                          )}
-                        </Flex>
-                      </Card>
-                    </Col>
-                  ))}
-                </Row>
-              ) : (
-                <Empty description="暂无技能" />
-              )}
-              {(skillPageData?.total ?? 0) > 0 && (
-                <Flex justify="flex-end" align="center" gap={12} style={{ marginTop: 16 }} wrap>
-                  <Typography.Text type="secondary">共 {skillPageData?.total ?? 0} 个技能</Typography.Text>
-                  <Select
-                    size="small"
-                    value={skillPageSize}
-                    style={{ width: 96 }}
-                    options={PAGE_SIZE_OPTIONS.map((option) => ({ value: option, label: `${option} 条/页` }))}
-                    onChange={(size) => {
-                      setSkillPage(1);
-                      setSkillPageSize(size);
+          <Flex vertical gap={24}>
+            <section>
+              <SectionHead
+                title={<>工作区技能 <span className="plugento-count-pill">{skillPageData?.total ?? 0}</span></>}
+                hint="插件技能随扩展加载，自定义技能可编辑或停用"
+                extra={
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => {
+                      setEditingSkill(null);
+                      setSkillModalOpen(true);
                     }}
-                  />
-                  <Pagination
-                    size="small"
-                    current={skillPage}
-                    pageSize={skillPageSize}
-                    total={skillPageData?.total ?? 0}
-                    showSizeChanger={false}
-                    onChange={(page) => setSkillPage(page)}
-                  />
-                </Flex>
+                  >
+                    新增技能
+                  </Button>
+                }
+              />
+              {skillPageData && skillPageData.items.length > 0 ? (
+                <>
+                  <Row gutter={[16, 16]} align="stretch">
+                    {skillPageData.items.map((skill) => (
+                      <Col key={skill.id == null ? `plugin-${skill.key}` : skill.id} xs={24} md={12} xl={8}>
+                        <Card
+                          size="small"
+                          className="plugento-market-card"
+                          title={
+                            <span className="plugento-market-name" title={skill.name}>
+                              {skill.name}
+                            </span>
+                          }
+                          extra={
+                            <Space size={4}>
+                              <Tag color={skill.builtin ? 'blue' : 'default'}>{skill.builtin ? '插件' : '自定义'}</Tag>
+                              <Badge status={skill.enabled ? 'success' : 'default'} text={skill.enabled ? '启用' : '停用'} />
+                            </Space>
+                          }
+                        >
+                          <div className="plugento-market-body">
+                            <div className="plugento-market-desc">{skill.description || '暂无说明'}</div>
+                            <div className="plugento-market-meta">
+                              <span className="plugento-market-label">Key</span>
+                              <Typography.Text code className="plugento-code-chip" title={skill.key}>
+                                {skill.key}
+                              </Typography.Text>
+                            </div>
+                            <div className="plugento-market-prompt" title={skill.promptMd}>
+                              {skill.promptMd}
+                            </div>
+                            <div className="plugento-market-footer">
+                              {skill.id != null ? (
+                                <>
+                                  <Button
+                                    size="small"
+                                    icon={<EditOutlined />}
+                                    onClick={() => {
+                                      setEditingSkill(skill);
+                                      setSkillModalOpen(true);
+                                    }}
+                                  >
+                                    编辑
+                                  </Button>
+                                  <Popconfirm
+                                    title="确认删除这个技能？"
+                                    onConfirm={() => void deleteSkill(skill.id as number)}
+                                  >
+                                    <Button size="small" danger type="link">
+                                      删除
+                                    </Button>
+                                  </Popconfirm>
+                                </>
+                              ) : (
+                                <span className="plugento-muted">由插件提供，只读</span>
+                              )}
+                            </div>
+                          </div>
+                        </Card>
+                      </Col>
+                    ))}
+                  </Row>
+                  {(skillPageData?.total ?? 0) > 0 && (
+                    <div className="plugento-card-pagination">
+                      <Typography.Text type="secondary">共 {skillPageData?.total ?? 0} 个技能</Typography.Text>
+                      <Space size={10} wrap>
+                        <Select
+                          size="small"
+                          value={skillPageSize}
+                          style={{ width: 100 }}
+                          options={PAGE_SIZE_OPTIONS.map((option) => ({ value: option, label: `${option} 条/页` }))}
+                          onChange={(size) => {
+                            setSkillPage(1);
+                            setSkillPageSize(size);
+                          }}
+                        />
+                        <Pagination
+                          size="small"
+                          current={skillPage}
+                          pageSize={skillPageSize}
+                          total={skillPageData?.total ?? 0}
+                          showSizeChanger={false}
+                          onChange={(page) => setSkillPage(page)}
+                        />
+                      </Space>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <Card className="plugento-empty-card">
+                  <Empty description="暂无技能" />
+                </Card>
               )}
-            </div>
-            <div>
-              <Typography.Title level={5} style={{ marginBottom: 12 }}>
-                技能模板市场
-              </Typography.Title>
-              <Row gutter={[16, 16]}>
+            </section>
+
+            <section>
+              <SectionHead
+                title="技能模板市场"
+                hint={`${skillTemplates.length} 个常用模板，一键安装到工作区`}
+              />
+              <Row gutter={[16, 16]} align="stretch">
                 {skillTemplates.map((template) => (
                   <Col key={template.key} xs={24} md={12} xl={8}>
                     <Card
                       size="small"
                       className="plugento-market-card"
-                      title={<span>{template.name}</span>}
+                      title={<span className="plugento-market-name">{template.name}</span>}
                       extra={
                         <Tag color={template.installed ? 'green' : 'default'}>
                           {template.installed ? '已安装' : '可安装'}
                         </Tag>
                       }
                     >
-                      <Flex vertical gap={10}>
-                        <Typography.Paragraph type="secondary" style={{ margin: 0, minHeight: 42 }}>
-                          {template.description}
-                        </Typography.Paragraph>
-                        <Typography.Text code style={{ fontSize: 12 }}>
-                          {template.key}
-                        </Typography.Text>
-                        <Button
-                          type="primary"
-                          block
-                          disabled={template.installed}
-                          onClick={() => void installSkillTemplate(template)}
-                        >
-                          {template.installed ? '已安装到工作区' : '安装到工作区'}
-                        </Button>
-                      </Flex>
+                      <div className="plugento-market-body">
+                        <div className="plugento-market-desc">{template.description}</div>
+                        <div className="plugento-market-meta">
+                          <span className="plugento-market-label">Key</span>
+                          <Typography.Text code className="plugento-code-chip" title={template.key}>
+                            {template.key}
+                          </Typography.Text>
+                        </div>
+                        <div className="plugento-market-footer plugento-market-footer-single">
+                          <Button
+                            type={template.installed ? 'default' : 'primary'}
+                            block
+                            disabled={template.installed}
+                            onClick={() => void installSkillTemplate(template)}
+                          >
+                            {template.installed ? '已安装到工作区' : '安装到工作区'}
+                          </Button>
+                        </div>
+                      </div>
                     </Card>
                   </Col>
                 ))}
               </Row>
-            </div>
+            </section>
           </Flex>
         )}
 
         {tab === 'members' && (
-          <>
-            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+          <ListPanel
+            title="成员列表"
+            hint="ADMIN 可访问管理端全部功能，MEMBER 仅使用工作台"
+            extra={
               <ModalForm<MemberForm>
                 title="新增成员"
                 width={480}
@@ -1925,98 +2051,126 @@ export default function App() {
                   rules={[{ required: true, message: '请选择角色' }]}
                 />
               </ModalForm>
-            </Flex>
+            }
+          >
             <PagedTable<MemberView>
               rowKey="id"
-              headerTitle="成员管理"
               columns={memberColumns}
               search={false}
               options={false}
               params={reloadParams}
               request={(params) => fetchPage<MemberView>('/api/v1/members', params)}
+              scroll={{ x: 760 }}
             />
-          </>
+          </ListPanel>
         )}
 
         {tab === 'runs' && (
-          <PagedTable<RunAdminView>
-            rowKey="id"
-            headerTitle="运行记录"
-            columns={runColumns}
-            search={false}
-            options={false}
-            params={reloadParams}
-            request={(params) => fetchPage<RunAdminView>('/api/v1/admin/runs', params)}
-          />
+          <ListPanel title="运行列表" hint="点击「详情」查看步骤瀑布、事件与关联审计日志">
+            <PagedTable<RunAdminView>
+              rowKey="id"
+              columns={runColumns}
+              search={false}
+              options={false}
+              params={reloadParams}
+              request={(params) => fetchPage<RunAdminView>('/api/v1/admin/runs', params)}
+              scroll={{ x: 980 }}
+            />
+          </ListPanel>
         )}
 
         {tab === 'usage' && (
           <Flex vertical gap={16}>
-            <Flex gap={12} wrap>
-              <Card style={{ flex: '1 1 180px' }}>
-                <Statistic title="模型调用次数" value={usageSummary?.requests ?? 0} />
-              </Card>
-              <Card style={{ flex: '1 1 180px' }}>
-                <Statistic title="Prompt Tokens" value={usageSummary?.promptTokens ?? 0} />
-              </Card>
-              <Card style={{ flex: '1 1 180px' }}>
-                <Statistic title="Completion Tokens" value={usageSummary?.completionTokens ?? 0} />
-              </Card>
-              <Card style={{ flex: '1 1 180px' }}>
-                <Statistic title="平均耗时 (ms)" value={Math.round(usageSummary?.avgLatencyMs ?? 0)} />
-              </Card>
-            </Flex>
-            <PagedTable<UsageRecordView>
-              rowKey="id"
-              headerTitle="用量明细"
-              columns={usageColumns}
-              search={false}
-              options={false}
-              params={reloadParams}
-              request={(params) => fetchPage<UsageRecordView>('/api/v1/admin/usage', params)}
-            />
+            <div className="plugento-stat-grid">
+              <div className="plugento-stat-card">
+                <span className="plugento-stat-icon"><ThunderboltOutlined /></span>
+                <div className="plugento-stat-body">
+                  <span className="plugento-stat-label">模型调用次数</span>
+                  <span className="plugento-stat-value">{formatNumber(usageSummary?.requests)}</span>
+                </div>
+              </div>
+              <div className="plugento-stat-card">
+                <span className="plugento-stat-icon"><FileTextOutlined /></span>
+                <div className="plugento-stat-body">
+                  <span className="plugento-stat-label">Prompt Tokens</span>
+                  <span className="plugento-stat-value">{formatNumber(usageSummary?.promptTokens)}</span>
+                </div>
+              </div>
+              <div className="plugento-stat-card">
+                <span className="plugento-stat-icon"><BarChartOutlined /></span>
+                <div className="plugento-stat-body">
+                  <span className="plugento-stat-label">Completion Tokens</span>
+                  <span className="plugento-stat-value">{formatNumber(usageSummary?.completionTokens)}</span>
+                </div>
+              </div>
+              <div className="plugento-stat-card">
+                <span className="plugento-stat-icon"><ClockCircleOutlined /></span>
+                <div className="plugento-stat-body">
+                  <span className="plugento-stat-label">平均耗时</span>
+                  <span className="plugento-stat-value">
+                    {formatNumber(Math.round(usageSummary?.avgLatencyMs ?? 0))}
+                    <span className="plugento-stat-unit">ms</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <ListPanel title="用量明细" hint="每次模型调用记录，按时间倒序">
+              <PagedTable<UsageRecordView>
+                rowKey="id"
+                columns={usageColumns}
+                search={false}
+                options={false}
+                params={reloadParams}
+                request={(params) => fetchPage<UsageRecordView>('/api/v1/admin/usage', params)}
+                scroll={{ x: 980 }}
+              />
+            </ListPanel>
           </Flex>
         )}
 
         {tab === 'logs' && (
-          <Flex vertical gap={12}>
-            <Flex gap={8} wrap align="center">
-              <Input.Search
-                allowClear
-                placeholder="搜索操作人 / 描述 / 路径 / 目标"
-                style={{ width: 300 }}
-                onSearch={(value) =>
-                  setLogFilters((prev) => ({ ...prev, keyword: value.trim() || undefined }))
-                }
-              />
-              <Select
-                allowClear
-                placeholder="操作类型"
-                style={{ width: 190 }}
-                value={logFilters.action}
-                onChange={(value: string | undefined) =>
-                  setLogFilters((prev) => ({ ...prev, action: value || undefined }))
-                }
-                options={AUDIT_ACTION_OPTIONS}
-              />
-              <Select
-                allowClear
-                placeholder="执行结果"
-                style={{ width: 130 }}
-                value={logFilters.success}
-                onChange={(value: string | undefined) =>
-                  setLogFilters((prev) => ({ ...prev, success: value || undefined }))
-                }
-                options={[
-                  { value: 'true', label: '成功' },
-                  { value: 'false', label: '失败' },
-                ]}
-              />
-              <Button onClick={() => setLogFilters({})}>重置筛选</Button>
-            </Flex>
+          <ListPanel
+            title="日志列表"
+            hint="登录、令牌刷新、退出与全部管理写操作统一记录，敏感字段自动脱敏"
+            filters={
+              <>
+                <Input.Search
+                  allowClear
+                  placeholder="搜索操作人 / 描述 / 路径 / 目标"
+                  style={{ width: 320 }}
+                  onSearch={(value) =>
+                    setLogFilters((prev) => ({ ...prev, keyword: value.trim() || undefined }))
+                  }
+                />
+                <Select
+                  allowClear
+                  placeholder="操作类型"
+                  style={{ width: 190 }}
+                  value={logFilters.action}
+                  onChange={(value: string | undefined) =>
+                    setLogFilters((prev) => ({ ...prev, action: value || undefined }))
+                  }
+                  options={AUDIT_ACTION_OPTIONS}
+                />
+                <Select
+                  allowClear
+                  placeholder="执行结果"
+                  style={{ width: 130 }}
+                  value={logFilters.success}
+                  onChange={(value: string | undefined) =>
+                    setLogFilters((prev) => ({ ...prev, success: value || undefined }))
+                  }
+                  options={[
+                    { value: 'true', label: '成功' },
+                    { value: 'false', label: '失败' },
+                  ]}
+                />
+                <Button onClick={() => setLogFilters({})}>重置筛选</Button>
+              </>
+            }
+          >
             <PagedTable<AuditLogView>
               rowKey="id"
-              headerTitle="管理员操作日志"
               columns={logColumns}
               search={false}
               options={false}
@@ -2024,8 +2178,9 @@ export default function App() {
               request={(params) =>
                 fetchPage<AuditLogView>('/api/v1/admin/audit-logs', params, ['keyword', 'action', 'success'])
               }
+              scroll={{ x: 1240 }}
             />
-          </Flex>
+          </ListPanel>
         )}
 
         <Modal

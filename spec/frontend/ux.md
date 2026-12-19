@@ -81,23 +81,31 @@ frontend/
 | 运行治理 | `logs` | 操作日志 |
 | 组织管理 | `members` | 成员管理 |
 
-顶部展示当前页面标题/说明、管理员身份与退出；未登录展示登录卡片。
+顶部展示当前页面标题/说明、管理员身份与退出；未登录展示登录卡片。顶栏内容与页面主体同宽居中（`max-width: 1480px`，左右 24px 内边距）；主体背景 `#f5f7fb`，页面统一采用白底面板/卡片。
 
 ### 5.2 页面清单
 
 | 页面 | 核心内容 | 组件要点 |
 | --- | --- | --- |
-| Agent 市场 | 分页 Agent 卡片/表格；5 个官方模板安装；新建/编辑（名称、图标 emoji 或上传图片、分类、描述、系统提示词、模型 Profile、绑定技能多选、默认/启用）；删除 | `AgentIcon`、`ModalForm`、Upload 图标（≤1MB，magic 校验） |
-| 技能市场 | 插件内置技能 + 自定义技能分页；5 个技能模板卡片（已安装状态）；自定义技能 CRUD（key/name/description/promptMarkdown/enabled） | `PagedTable`、ModalForm |
-| 模型配置 | Profile 分页、新增/编辑/删除、默认开关、`hasApiKey` 标识（密钥不回显） | `PagedTable`、ModalForm |
-| 槽位绑定 | 14 个槽位按 4 组中文卡片展示（执行内核 / 模型与工具 / 存储与身份 / 策略与观测），当前实现高亮，可**拖拽**候选项到槽位卡片或点击切换；中文说明 | 原生 HTML5 拖拽 + Card |
-| 扩展管理 | 扩展分页（启用开关、运行状态、信任等级、内置标记）；zip 安装（≤20MB）；配置抽屉（按 manifest config schema 动态字段，secret 不回显留空保持）；日志/健康抽屉（stderr 环形日志、lastError、连接状态）；版本历史与回滚 | `PagedTable`、Drawer、动态 Form |
-| 运行记录 | 运行分页（状态、Token、耗时、时间、错误）；详情 820px 抽屉三 Tabs：**步骤**（瀑布图 + 时间线，含耗时/状态/摘要）、**事件**、**审计日志**；可从审计再跳到运行追踪 | Drawer、Tabs、Timeline、瀑布条 |
-| 用量统计 | 顶部 `Statistic` 汇总（请求数、Prompt/Completion Token、平均耗时）；明细分页 | `PagedTable` |
-| 操作日志 | 统一审计分页：动作中文筛选、关键字、成功/失败；列含时间/操作人/动作/目标/路径/状态/IP；**查看**详情抽屉（请求 JSON 脱敏、变更前后 diff、错误、UA）；审计详情中可“查看运行追踪”互链 | `PagedTable`、Drawer、Descriptions、<pre> |
-| 成员管理 | 成员分页、新增（用户名/密码≥8/显示名/角色）、移除 | `PagedTable`、ModalForm |
+| Agent 市场 | 工作区 Agent 卡片网格（默认/分类标签、描述、技能组合、提示词预览、编辑/设为默认/删除）；5 个官方模板卡片安装；新建/编辑（名称、图标 emoji 或上传图片、分类、描述、系统提示词、模型 Profile、绑定技能多选、默认/启用） | `SectionHead` 区块标题 + 计数胶囊、`AgentIcon`、等高 `Card` 网格（底部操作对齐）、`ModalForm`、Upload 图标（≤1MB，magic 校验） |
+| 技能市场 | 工作区技能卡片（插件/自定义、启停、Key、说明与提示词预览、编辑/删除或只读提示）+ 统一分页条；5 个技能模板卡片（已安装/可安装、一键安装） | `SectionHead`、等高卡片网格、`plugento-card-pagination` 分页条（总数 + 每页条数 + 分页器）、`ModalForm` |
+| 模型配置 | 模型分页、新增/编辑/删除、默认标识、`hasApiKey`（密钥不回显） | `ListPanel`（标题/提示/右侧「新增模型」）+ `PagedTable` + `ModalForm` |
+| 槽位绑定 | 14 个槽位按 4 组中文卡片展示（执行内核 / 模型与工具 / 存储与身份 / 策略与观测），当前实现高亮，可**拖拽**候选项到槽位卡片或点击切换；中文说明 | `SectionHead` 分组标题、等高 `Card`、原生 HTML5 拖拽 |
+| 扩展管理 | 扩展分页（启用/停用、信任等级、内置标记）；zip 安装（≤20MB）；配置抽屉（按 manifest config schema 动态字段，secret 不回显留空保持）；日志/健康抽屉（stderr 环形日志、lastError、连接状态）；版本历史与回滚 | `ListPanel`（右侧「安装插件 zip」）+ `PagedTable`（ID 单行省略、操作统一链接按钮）+ Drawer、动态 Form |
+| 运行记录 | 运行分页（状态、Token 右对齐、时间、错误、详情）；详情 820px 抽屉三 Tabs：**步骤**（瀑布图 + 时间线，含耗时/状态/摘要）、**事件**、**审计日志**；可从审计再跳到运行追踪 | `ListPanel` + `PagedTable` + Drawer、Tabs、Timeline、瀑布条 |
+| 用量统计 | 顶部 4 个统计卡（模型调用次数、Prompt Tokens、Completion Tokens、平均耗时 ms，千分位格式化，图标 + 24px 数值）；明细分页（Token 列右对齐） | `plugento-stat-grid`/`plugento-stat-card`、`ListPanel` + `PagedTable` |
+| 操作日志 | 统一审计分页：动作中文筛选、关键字、成功/失败、重置筛选；列含时间/操作人/动作/目标/请求/结果/IP/错误信息/详情；**查看**详情抽屉（请求 JSON 脱敏、变更前后 diff、错误、UA）；审计详情中可“查看运行追踪”互链 | `ListPanel`（`filters` 行内筛选）+ `PagedTable`（长文本省略 + tooltip）+ Drawer、Descriptions、`<pre>` |
+| 成员管理 | 成员分页、新增（用户名/密码≥8/显示名/角色）、移除 | `ListPanel`（右侧「新增成员」）+ `PagedTable` + `ModalForm` |
 
-### 5.3 列表分页统一要求
+### 5.3 统一版式规范（管理端）
+
+- **列表页**：统一使用 `ListPanel` 白底面板（圆角 14px、细边框、轻阴影），面板头部左侧为标题 + 12px 说明，右侧为主操作按钮（新增/安装/上传）；需要筛选时使用面板内 `.plugento-list-filters` 行；表格使用 `PagedTable` 并隐藏自带工具栏（不传 `headerTitle`/`toolBarRender`），避免页面标题与表头重复。
+- **表格**：表头 12px 灰色加粗、正文 13px；操作列统一为 `size="small" type="link"` 按钮；长 ID/URL/路径/错误信息单行省略并带 tooltip；数量列右对齐并千分位显示；固定合理列宽并配置 `scroll.x` 防挤压。
+- **卡片页（Agent/技能市场）**：用 `SectionHead` 统一区块标题、说明与操作；卡片网格 `Row gutter=[16,16] align="stretch"`，卡片 `height:100%` 且内部 flex 纵向布局，描述/技能/提示词区固定最小高度，操作按钮通过 `margin-top:auto` 底部对齐，保证同排卡片等高、按钮齐平。
+- **用量统计**：统计卡 4 列网格（≤1100px 两列、≤640px 单列），图标底色 `#eff4ff`、主色 `#2563eb`，数值 24px tabular-nums。
+- **空态**：列表空态沿用 AntD Table Empty；卡片页空态使用虚线边框 `plugento-empty-card`。
+
+### 5.4 列表分页统一要求
 
 - 所有列表接口返回 `PageResult{items,total,page,size}`；所有列表页使用 `PagedTable` 或分页器，禁止一次性加载全量。
 - 默认 `page=1,size=10`，`size` 上限 100；前端 `PAGE_SIZE_OPTIONS=[10,20,50]`。
