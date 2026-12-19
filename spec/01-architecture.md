@@ -135,3 +135,23 @@ pnpm workspace（`frontend/`）：
 - JWT `jti` 唯一性：[ADR-0007](adr/ADR-0007-jwt-jti.md)
 - 扩展配置环境变量注入：[ADR-0008](adr/ADR-0008-extension-config-env-injection.md)
 - Spec 元仓库：[ADR-0009](adr/ADR-0009-spec-meta-repo.md)
+- 对齐业界实践（宪章/质量属性/需求追溯/自动校验）：[ADR-0010](adr/ADR-0010-align-spec-repo-with-industry-practices.md)
+
+## 8. arc42 章节对照
+
+本仓库采用按领域拆分的规格文件，而非单文件 arc42；对应关系如下：
+
+| arc42 章节 | Plugento 落点 |
+| --- | --- |
+| 1 引言与目标（含质量目标） | [00-product-overview.md](00-product-overview.md)、[10-quality-attributes.md](10-quality-attributes.md) §1 |
+| 2 约束 | [10-quality-attributes.md](10-quality-attributes.md) §4、[08-security-and-config.md](08-security-and-config.md) |
+| 3 上下文与范围 | [00-product-overview.md](00-product-overview.md) §7、本文 §1/§6 |
+| 4 解决方案策略 | [CONSTITUTION.md](CONSTITUTION.md)、本文 §2–§4 |
+| 5 构建块视图 | 本文 §2–§3（模块/槽位）、[02-domain-data-model.md](02-domain-data-model.md) |
+| 6 运行时视图 | 本文 §4、[07-audit-and-tracing.md](07-audit-and-tracing.md) |
+| 7 部署视图 | 本文 §6、[09-testing-and-delivery.md](09-testing-and-delivery.md) §4 |
+| 8 横切概念 | [07-audit-and-tracing.md](07-audit-and-tracing.md)、[08-security-and-config.md](08-security-and-config.md)、[04-frontend-ux.md](04-frontend-ux.md) |
+| 9 架构决策 | [adr/README.md](adr/README.md) |
+| 10 质量需求 | [10-quality-attributes.md](10-quality-attributes.md) §1–§3 |
+| 11 风险与技术债 | [10-quality-attributes.md](10-quality-attributes.md) §5、[ROADMAP.md](ROADMAP.md) |
+| 12 术语表 | [glossary.md](glossary.md) |

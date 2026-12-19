@@ -23,6 +23,7 @@
 | 2026-12-19 | 运行追踪 MVP（异步管线/OTLP/保留） | `3f0a93fb` | 追踪落地 |
 | 2026-12-19 | OTLP Protobuf/gRPC + 采样 + Trace UI | `90589d9c` | 追踪增强 |
 | 2026-12-19 | `spec/` 元仓库建立 | `95897e91` | 规格真源 |
+| 2026-12-19 | 元仓库对齐业界实践（宪章/质量/追溯/Roadmap/Changelog/spec-check） | 本提交 | 结构优化 |
 
 ---
 
@@ -149,13 +150,29 @@
 - 验证：文档内相对链接检查；表/接口/环境变量/测试清单与代码及迁移逐项核对；敏感信息扫描（无服务器地址、账号、口令、密钥、真实连接串）；纯文档变更不需要重跑测试与部署。
 - 规格映射：全部；决策 [ADR-0009](../adr/ADR-0009-spec-meta-repo.md)
 
+## 2026-12-19 · 对齐业界实践优化 `spec/` 元仓库
+
+- 需求：用户询问当前 `spec/` 是否是传统意义上的“源仓库”，要求联网调研业界常见组成后再修改优化。
+- 调研结论（详见 [REFERENCES.md](../REFERENCES.md)）：传统规格/源仓库通常包含项目宪章（Spec Kit `constitution`）、系统规格与架构（arc42 12 节）、ADR（MADR：状态/日期/决策者、备选方案、后果、确认方式）、特性提案（Rust RFC / Kubernetes KEP 的 Motivation/Goals/Non-Goals/Test Plan/Graduation Criteria/Unresolved Questions/Prior art）、需求可追溯、质量属性与 SLO/风险技术债、Roadmap、Keep a Changelog、Diátaxis 文档分类与 docs-as-code 自动检查（链接/锚点/结构/敏感信息）。
+- 关键改动：
+  - 新增 [CONSTITUTION.md](../CONSTITUTION.md) 工程宪章（12 条原则与修订程序）。
+  - 新增 [10-quality-attributes.md](../10-quality-attributes.md)（质量目标、质量场景、NFR、约束、TD-01…TD-12 风险技术债台账、复核节奏）。
+  - 新增 [11-requirements-traceability.md](../11-requirements-traceability.md)（`REQ-<域>-<NN>` 需求编号、rc.1 追溯矩阵、计划/延后需求、ADR 与测试反查）。
+  - 新增 [ROADMAP.md](../ROADMAP.md)（rc.2/rc.3 候选、0.0.1 毕业标准、未来探索、明确不做）、[REFERENCES.md](../REFERENCES.md)、根 [CHANGELOG.md](../../CHANGELOG.md)（Keep a Changelog 风格）。
+  - 新增 [adr/_template.md](../adr/_template.md)（MADR-lite）与 [ADR-0010](../adr/ADR-0010-align-spec-repo-with-industry-practices.md)，更新 ADR 索引。
+  - 新增 [scripts/spec-check.py](../../scripts/spec-check.py)（零依赖）：MANIFEST 清单与 README 导航覆盖、ADR 连续编号/索引/格式、本地链接与标题锚点、标题层级、文档头部与版本口径、敏感扫描、CI 接入检查；在 `.github/workflows/ci.yml` 增加 `docs` job。
+  - 升级 [feature-spec-template.md](feature-spec-template.md)（元数据/状态生命周期/REQ 编号/用户故事/风险/推行回滚/可观测/毕业标准/未决问题/DoD）与 [feature-change-checklist.md](feature-change-checklist.md)。
+  - 更新 `spec/README.md`（业界要素对照、10 条强制规则、工作流）、`spec/MANIFEST.yaml`、`spec/00`/`01`（arc42 对照）/`09`/`glossary.md`、`AGENTS.md`、根 `README.md`。
+- 验证：`python scripts/spec-check.py` 通过（最终计数见提交时输出：Markdown 文件/链接/10 份 ADR）；纯文档 + CI 配置变更，未改业务代码，未重跑后端/前端测试；`docs` job 待推送后由 GitHub Actions 首次执行。
+- 规格映射：全部；决策 [ADR-0010](../adr/ADR-0010-align-spec-repo-with-industry-practices.md)
+
 ---
 
-## 截至当前的验证基线（`90589d9c` + `95897e91` 文档提交）
+## 截至当前的验证基线（`90589d9c` + `95897e91` + `9af1dffa` 文档提交）
 
 - 后端 app 集成测试 13 个通过（`AdminApiIntegrationTest` 1、`ChatFlowIntegrationTest` 1、`CommunityPluginTrustTest` 1、`ExcelReconcilePocTest` 2、`MigrationVersionFormatTest` 1、`ModularityTest` 2、`TraceIntegrationTest` 4、`TraceGrpcIntegrationTest` 1）；其他模块测试（`AcpHarnessEngineTest`、`OpenAiCompatibleModelProviderTest`、`McpToolProviderTest`、`ExtensionManifestBuilderTest`）通过。
 - 前端 `pnpm -r build` 通过；TS 插件 SDK `node --test test/plugin.test.mjs` 通过；Python/Java SDK 检查纳入 CI。
-- CI 工作流两个 job 已配置，`fe6ace7b` 修复 `jti` 后验证为绿色；之后 `3f0a93fb`、`90589d9c` 的 CI 结果未在本次文档提交中重新确认（以 GitHub Actions 记录为准）。
+- CI 工作流现有三个 job（`backend`、`frontend`、`docs`）；`fe6ace7b` 修复 `jti` 后曾验证为绿色；`3f0a93fb`、`90589d9c` 与本次文档提交的 CI 结果未在本次提交中重新确认（以 GitHub Actions 记录为准）；`docs` job 为本次新增，待推送后首次执行。
 - 生产部署状态（不记录地址与凭据）：最新代码已部署并启用 Redis Streams、OTLP HTTP/Protobuf/gRPC 监听、采样 0.2；管理端运行详情 Tabs 与审计互链已自测。
 
 ## 待办 / 已知缺口

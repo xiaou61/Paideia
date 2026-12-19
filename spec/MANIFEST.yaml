@@ -4,10 +4,13 @@ last_updated: 2026-12-19
 status: active
 source_of_truth: spec
 repository_role: meta-repo / design and requirement specification warehouse
+practices_reference: REFERENCES.md
 
 docs:
+  - file: CONSTITUTION.md
+    topic: 工程宪章：12 条不可轻易妥协的原则与修订程序
   - file: 00-product-overview.md
-    topic: 产品定位、范围、角色、版本策略
+    topic: 产品定位、目标用户、rc.1 范围、约束与成功度量、版本策略
   - file: 01-architecture.md
     topic: 总体架构、11 个后端模块、14 个槽位、前端结构、部署拓扑
   - file: 02-domain-data-model.md
@@ -26,12 +29,27 @@ docs:
     topic: 认证授权、密钥与脱敏、环境变量
   - file: 09-testing-and-delivery.md
     topic: 测试、CI、构建、部署与发布流程
+  - file: 10-quality-attributes.md
+    topic: 质量目标、质量场景、非功能需求、约束、风险与技术债台账
+  - file: 11-requirements-traceability.md
+    topic: 需求编号与“需求→规格→实现→测试→ADR”追溯矩阵
+  - file: ROADMAP.md
+    topic: 版本路线图、候选需求、毕业标准与未来探索
+  - file: REFERENCES.md
+    topic: 业界实践调研来源、借鉴落点与刻意不照搬项
   - file: glossary.md
     topic: 术语表
+
+constitution: CONSTITUTION.md
+quality: 10-quality-attributes.md
+traceability: 11-requirements-traceability.md
+roadmap: ROADMAP.md
+references: REFERENCES.md
 
 adr:
   directory: adr/
   index: adr/README.md
+  template: adr/_template.md
 
 process:
   implementation_log: process/implementation-log.md
@@ -43,6 +61,9 @@ diagrams:
   - diagrams/plugento-business-architecture.svg
   - diagrams/agent-run-tracing-architecture.svg
   - diagrams/agent-run-tracing-business-flow.svg
+
+checker: ../scripts/spec-check.py
+changelog: ../CHANGELOG.md
 
 related:
   working_notes: ../.agent/notes/

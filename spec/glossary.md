@@ -1,5 +1,7 @@
 # 术语表
 
+> 状态：Active · 版本：`0.0.1-rc.1` · 更新：2026-12-19
+
 | 术语 | 英文 / 标识 | 含义 |
 | --- | --- | --- |
 | 微内核 | Kernel | 只定义稳定契约、槽位注册、Run 状态机、ToolGateway、ModelGateway、审计/追踪编排，不依赖任何 builtin 实现 |
@@ -22,4 +24,10 @@
 | OTLP | OpenTelemetry Protocol | 对外追踪接入协议：HTTP JSON、HTTP Protobuf（`POST /v1/traces`）与 gRPC（4317） |
 | Trace ID / Span ID | trace_id / span_id | 一次 Run 的确定性 32 位 hex trace_id（runId 16 进制补零），16 位随机 span_id |
 | 元仓库 | Meta-Repo / Spec Warehouse | `spec/` 目录，作为长期维护的设计/契约/决策/实现过程真源 |
-| ADR | Architecture Decision Record | `spec/adr/` 下的一次架构决策记录 |
+| 工程宪章 | Constitution | [CONSTITUTION.md](CONSTITUTION.md)：不可轻易妥协的工程原则，修改须经 ADR |
+| ADR | Architecture Decision Record | `spec/adr/` 下的一次架构决策记录，模板见 `adr/_template.md` |
+| 需求编号 | Requirement ID / `REQ-<域>-<NN>` | 可验证能力的唯一编号，登记在 [11-requirements-traceability.md](11-requirements-traceability.md) 并关联规格、实现、测试与 ADR |
+| 质量场景 / 技术债 | Quality Scenario / Tech Debt（TD-nn） | [10-quality-attributes.md](10-quality-attributes.md) 中可度量的质量要求与已知风险/债务台账 |
+| 路线图 | Roadmap | [ROADMAP.md](ROADMAP.md)：版本范围、候选需求与毕业标准（非承诺） |
+| 变更日志 | Changelog | 根 [CHANGELOG.md](../CHANGELOG.md)：按 Keep a Changelog 记录对外可见变化 |
+| 文档校验 | `scripts/spec-check.py` | 零依赖脚本：校验清单、链接、锚点、ADR、版本、敏感信息并接入 CI `docs` job |
