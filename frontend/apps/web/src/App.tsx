@@ -440,12 +440,8 @@ export default function App() {
   }));
 
   return (
-    <Layout style={{ height: '100vh' }}>
-      <Layout.Sider
-        width={264}
-        theme="light"
-        style={{ borderRight: `1px solid ${antdToken.colorBorder}`, overflow: 'hidden' }}
-      >
+    <Layout className="plugento-web-shell" style={{ height: '100vh' }}>
+      <Layout.Sider className="plugento-web-sider" width={264} theme="light">
         <Flex vertical gap={12} style={{ height: '100%', padding: '16px 12px' }}>
           <Flex align="center" justify="space-between" style={{ padding: '0 4px' }}>
             <Flex align="center" gap={10}>
@@ -460,11 +456,7 @@ export default function App() {
               退出
             </Button>
           </Flex>
-          <Flex
-            align="center"
-            gap={8}
-            style={{ padding: '7px 10px', background: '#f8fafc', border: `1px solid ${antdToken.colorBorder}`, borderRadius: 8 }}
-          >
+          <Flex align="center" gap={8} className="plugento-web-user-card" style={{ padding: '8px 10px' }}>
             <Avatar size={24} icon={<UserOutlined />} />
             <Typography.Text ellipsis style={{ fontSize: 12 }}>
               {user.displayName} · {user.role}
@@ -537,14 +529,14 @@ export default function App() {
         </Flex>
       </Layout.Sider>
 
-      <Layout style={{ minWidth: 0 }}>
+      <Layout className="plugento-web-body" style={{ minWidth: 0 }}>
         <Layout.Header
+          className="plugento-web-header"
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             lineHeight: 1.5,
-            borderBottom: `1px solid ${antdToken.colorBorder}`,
           }}
         >
           <div>
@@ -565,7 +557,7 @@ export default function App() {
           <Badge status={busy ? 'processing' : 'success'} text={busy ? '运行中' : '就绪'} />
         </Layout.Header>
 
-        <Layout.Content style={{ display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+        <Layout.Content className="plugento-web-content" style={{ display: 'flex', minHeight: 0, overflow: 'hidden' }}>
           <div className="plugento-chat-main">
             <div className="plugento-messages" ref={scrollRef}>
               {messages.length === 0 && !streamingText && toolCards.length === 0 && !pendingConfirmation ? (
@@ -595,13 +587,13 @@ export default function App() {
                   {pendingConfirmation && (
                     <Card
                       size="small"
+                      className="plugento-confirm-card"
                       title={
                         <Space>
                           <ExclamationCircleOutlined style={{ color: antdToken.colorWarning }} />
                           需要确认：{pendingConfirmation.toolName}
                         </Space>
                       }
-                      style={{ borderColor: '#fde68a', background: '#fffbeb' }}
                     >
                       <Flex vertical gap={8}>
                         <Typography.Text type="secondary">该工具会修改或生成文件，确认后才执行：</Typography.Text>

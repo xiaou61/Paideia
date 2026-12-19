@@ -2,52 +2,114 @@
 
 .plugento-admin-shell {
   min-height: 100vh;
+  background: transparent;
 }
 
+/* 左侧玻璃导航面板 */
 .plugento-admin-sider {
   position: sticky !important;
-  top: 0;
-  height: 100vh;
+  top: 16px;
+  height: calc(100vh - 32px) !important;
+  margin: 16px 0 16px 16px;
+  border-radius: var(--pl-radius-xl);
+  background: var(--pl-glass-bg) !important;
+  backdrop-filter: var(--pl-glass-blur);
+  -webkit-backdrop-filter: var(--pl-glass-blur);
+  border: 1px solid var(--pl-glass-border);
+  box-shadow: var(--pl-glass-shadow);
   overflow-y: auto;
-  border-right: 1px solid #e2e8f0;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.plugento-admin-sider.ant-layout-sider-light {
+  background: var(--pl-glass-bg) !important;
 }
 
 .plugento-admin-logo {
-  height: 60px;
+  height: 68px;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 18px;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   color: #0f172a;
   white-space: nowrap;
   overflow: hidden;
 }
 
+.plugento-admin-logo .ant-avatar {
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 .plugento-admin-logo span {
   overflow: hidden;
   text-overflow: ellipsis;
+  background: linear-gradient(120deg, #0f172a 15%, #1d4ed8 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ant-layout-sider-collapsed .plugento-admin-logo {
+  justify-content: center;
+  padding: 0;
 }
 
 .ant-layout-sider-collapsed .plugento-admin-logo span {
   display: none;
 }
 
+.plugento-admin-sider .ant-menu {
+  background: transparent !important;
+  border-inline-end: none !important;
+  padding: 6px 6px 16px;
+  font-weight: 500;
+}
+
+.plugento-admin-sider .ant-menu-item-group-title {
+  padding: 14px 14px 6px !important;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: rgba(100, 116, 139, 0.78) !important;
+}
+
+.plugento-admin-sider .ant-menu-item {
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.plugento-admin-sider .ant-menu-item:hover {
+  transform: translateX(2px);
+}
+
+.plugento-admin-sider .ant-menu-item-selected {
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 6px 16px rgba(37, 99, 235, 0.12);
+}
+
+/* 顶部玻璃栏 */
 .plugento-admin-header {
   display: flex !important;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 64px !important;
-  line-height: normal !important;
-  padding: 0 24px !important;
-  background: #fff !important;
-  border-bottom: 1px solid #e2e8f0;
   position: sticky;
-  top: 0;
-  z-index: 10;
+  top: 16px;
+  z-index: 20;
+  height: 68px !important;
+  line-height: normal !important;
+  margin: 16px 20px 0;
+  padding: 0 20px !important;
+  border-radius: 18px;
+  background: var(--pl-glass-bg-strong) !important;
+  backdrop-filter: var(--pl-glass-blur);
+  -webkit-backdrop-filter: var(--pl-glass-blur);
+  border: 1px solid var(--pl-glass-border);
+  box-shadow: var(--pl-glass-shadow);
 }
 
 .plugento-admin-heading {
@@ -55,6 +117,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.plugento-admin-heading .ant-typography {
+  margin: 0 !important;
+  letter-spacing: 0.01em;
 }
 
 .plugento-admin-subtitle {
@@ -69,15 +136,33 @@
   white-space: nowrap;
 }
 
+.plugento-admin-header-actions .ant-btn {
+  background: rgba(255, 255, 255, 0.62) !important;
+  border-color: rgba(255, 255, 255, 0.86) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px rgba(37, 99, 235, 0.08) !important;
+}
+
+.plugento-admin-header-actions .ant-btn:hover {
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+
 .plugento-admin-user {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   max-width: 220px;
-  padding: 4px 10px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #f8fafc;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 12px rgba(37, 99, 235, 0.06);
+}
+
+.plugento-admin-user .ant-avatar {
+  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.24);
 }
 
 .plugento-admin-user-text {
@@ -96,41 +181,117 @@
 
 .plugento-admin-content {
   min-width: 0;
-  padding: 20px 24px 32px;
+  padding: 20px;
 }
 
 .plugento-admin-page {
+  width: 100%;
   min-width: 0;
-  max-width: 1480px;
-  margin: 0 auto;
+  margin: 0;
 }
 
+/* 表格页统一放进玻璃面板 */
 .plugento-admin-page .ant-pro-table {
-  overflow-x: auto;
+  padding: 6px 14px 14px;
+  border-radius: var(--pl-radius-xl);
+  background: var(--pl-glass-bg);
+  backdrop-filter: var(--pl-glass-blur);
+  -webkit-backdrop-filter: var(--pl-glass-blur);
+  border: 1px solid var(--pl-glass-border);
+  box-shadow: var(--pl-glass-shadow);
+  overflow: hidden;
 }
 
+.plugento-admin-page .ant-pro-table .ant-pro-card,
+.plugento-admin-page .ant-pro-table .ant-pro-card-body {
+  padding-inline: 0 !important;
+  background: transparent !important;
+}
+
+.plugento-admin-page .ant-table-wrapper {
+  background: transparent;
+}
+
+.plugento-admin-page .ant-table-container {
+  border-radius: 14px;
+}
+
+.plugento-admin-page h5.ant-typography {
+  font-weight: 650;
+  color: #1e293b;
+  letter-spacing: 0.01em;
+}
+
+/* 市场卡片 */
 .plugento-market-card {
   height: 100%;
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border-radius: var(--pl-radius-lg) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.74) !important;
+  box-shadow:
+    0 10px 30px rgba(37, 99, 235, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.plugento-market-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(147, 197, 253, 0.85) !important;
+  box-shadow: var(--pl-glass-shadow-hover) !important;
 }
 
 .plugento-market-card .ant-card-head {
-  border-bottom-color: #eef2f7;
+  min-height: 56px;
+  border-bottom-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+.plugento-market-card .ant-card-body {
+  padding: 14px 16px 16px;
 }
 
 .plugento-agent-icon {
-  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  font-size: 19px;
   line-height: 1;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), rgba(147, 197, 253, 0.24));
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 4px 10px rgba(37, 99, 235, 0.08);
 }
 
+/* 槽位可视化卡片 */
 .plugento-slot-card {
-  border-radius: 12px;
+  border-radius: var(--pl-radius-lg) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.74) !important;
+  box-shadow:
+    0 10px 28px rgba(37, 99, 235, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.plugento-slot-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--pl-glass-shadow-hover) !important;
 }
 
 .plugento-slot-card-over {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  border-color: rgba(96, 165, 250, 0.95) !important;
+  box-shadow:
+    0 0 0 4px rgba(59, 130, 246, 0.16),
+    0 18px 40px rgba(37, 99, 235, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+  transform: translateY(-2px);
 }
 
 .plugento-slot-dropzone {
@@ -138,30 +299,35 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px dashed #93c5fd;
-  border-radius: 8px;
-  background: #f8fbff;
+  border: 1px dashed rgba(96, 165, 250, 0.62);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(239, 246, 255, 0.72), rgba(255, 255, 255, 0.36));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
 .plugento-slot-option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid #cbd5e1;
+  padding: 6px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 999px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.62);
   color: #334155;
   font-size: 12px;
   cursor: grab;
   user-select: none;
-  transition: all 0.15s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+  transition: all 0.16s ease;
 }
 
 .plugento-slot-option:hover {
-  border-color: #2563eb;
-  color: #2563eb;
-  background: #eff6ff;
+  border-color: rgba(96, 165, 250, 0.75);
+  color: #1d4ed8;
+  background: rgba(239, 246, 255, 0.92);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
 }
 
 .plugento-slot-option:active {
@@ -169,18 +335,26 @@
 }
 
 .plugento-slot-option.is-active {
-  border-color: #2563eb;
-  background: #2563eb;
+  border-color: transparent;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: #fff;
   cursor: default;
+  box-shadow:
+    0 6px 16px rgba(37, 99, 235, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.plugento-slot-option.is-active:hover {
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
 }
 
 .plugento-log-view {
   margin: 0;
   padding: 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.88);
   color: #e2e8f0;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
@@ -189,6 +363,7 @@
   word-break: break-all;
   overflow: auto;
   max-height: 520px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 @media (max-width: 1100px) {
@@ -197,6 +372,7 @@
   }
 
   .plugento-admin-header {
+    margin: 12px 16px 0;
     padding: 0 16px !important;
   }
 
@@ -206,6 +382,12 @@
 
   .plugento-admin-subtitle {
     max-width: 300px;
+  }
+
+  .plugento-admin-sider {
+    top: 12px;
+    height: calc(100vh - 24px) !important;
+    margin: 12px 0 12px 12px;
   }
 }
 

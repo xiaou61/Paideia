@@ -18,7 +18,7 @@ backend/                  Java 25 + Spring Boot 4.1.1，Maven 11 模块
   plugento-extension-sdk-java/  Java 扩展 SDK
   plugento-app/           启动、Flyway、守卫测试、集成测试
 frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）、packages/core（API/SSE/类型）、
-                          packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝企业主题组件库）
+                          packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝玻璃拟态主题组件库）
 plugins/                  工具插件：excel（对账）、text-tools（示例）、_template（模板）
 sdk/plugin-sdk-python/    Python 插件 SDK
 sdk/plugin-sdk-ts/        TypeScript / JavaScript 插件 SDK（MCP stdio）
@@ -34,7 +34,7 @@ scripts/                  本地测试辅助脚本
 ## 前端组件库
 
 - 组件库统一放在 `@plugento/ui`（`frontend/packages/ui`），基于 **Ant Design 6**、**Ant Design X 2**（对话组件：Bubble / Sender / Conversations / ThoughtChain / Welcome）和 **Ant Design ProComponents 3**（ProLayout / ProTable / ModalForm），全部 MIT 协议。
-- 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；白蓝主题 token、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
+- 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；白蓝玻璃拟态主题 token（`theme.tsx`）、玻璃表面 CSS 变量与基础样式（`styles/base.css`）、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
 - 管理端所有列表统一使用 `PagedTable`（默认 10 条/页，可切换 10/20/50，显示总数与快速跳转）；后端统一返回 `PageResult<T>`（`items / total / page / size`）。
 - 登录与所有写操作通过 `@AuditAction` + `AuditLogInterceptor` 统一记录到 `audit_logs`，管理端「操作日志」页支持分页以及按操作人、动作、执行结果筛选。
 
