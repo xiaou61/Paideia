@@ -30,6 +30,7 @@
 ### 2.1 通用组件
 
 - **`PagedTable`**：基于 `ProTable`，默认每页 10、可选 10/20/50、显示总数（`共 N 条`）、快速跳页；所有管理端列表页必须使用。导出 `DEFAULT_PAGE_SIZE`、`PAGE_SIZE_OPTIONS`。
+- **`LoginShell`**：系统工作台与管理端共用的登录页外壳（白蓝分栏企业风）：左侧深蓝渐变品牌区（品牌 mark、胶囊标语、主标题/说明、能力特性列表、底部流动 SVG 路径动画与脚注），右侧浅色表单区（白色登录卡 + 品牌 mark + 标题/副标题 + 表单插槽 + 版权行）；支持 `features`、动态插槽与 `<900px` 单列响应式、`prefers-reduced-motion` 关闭动画。
 - **`AgentIcon`**：`icon` 为 `/...`、`http(s)://...` 时渲染图片（`<img>` 裁剪圆角），否则按 emoji/文本渲染，空值回退 `🤖`；尺寸通过 `size` 控制。
 - **`PlugentoProvider`**：包裹 `XProvider(theme, locale)` 与 AntD `App`。
 - 其他从开源库二次导出：`Layout/Menu/Table/Form/Modal/Drawer/Tabs/Timeline/Upload/...`、`Bubble/Conversations/Sender/Welcome/ThoughtChain/Attachments/Prompts`、`ProTable/ModalForm/ProForm*/ProCard/PageContainer/QueryFilter/ProLayout`、全部 `@ant-design/icons`。
@@ -85,7 +86,7 @@ frontend/
 | 组织管理 | `members` | 成员管理 |
 | 能力接入（条件显示） | `external` | 运行底座（仅当外部 Agent 模块开启时出现在导航中） |
 
-顶部展示当前页面标题/说明、管理员身份与退出；未登录展示登录卡片。顶栏内容与页面主体同宽居中（`max-width: 1480px`，左右 24px 内边距）；主体背景 `#f5f7fb`，页面统一采用白底面板/卡片。
+顶部展示当前页面标题/说明、管理员身份与退出；未登录展示 `LoginShell`（左侧品牌与控制台能力介绍、右侧管理员登录表单）。顶栏内容与页面主体同宽居中（`max-width: 1480px`，左右 24px 内边距）；主体背景 `#f5f7fb`，页面统一采用白底面板/卡片。
 
 ### 5.2 页面清单
 

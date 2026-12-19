@@ -55,23 +55,335 @@ body {
   background: transparent;
 }
 
-/* 登录页：简约白蓝卡片 */
+/* 登录页：白蓝分栏企业风（系统工作台与管理端共用 LoginShell） */
 .plugento-login-page {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 24px;
-  background: transparent;
+  padding: 28px 24px;
+  background:
+    radial-gradient(900px 480px at 8% 4%, rgba(37, 99, 235, 0.13), transparent 62%),
+    radial-gradient(760px 420px at 94% 96%, rgba(14, 165, 233, 0.1), transparent 60%),
+    #f3f7fd;
+}
+
+.plugento-login-shell {
+  width: min(1080px, 100%);
+  min-height: 640px;
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow:
+    0 30px 80px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.plugento-login-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 44px 46px 34px;
+  color: #ffffff;
+  background:
+    radial-gradient(520px 320px at 100% 0%, rgba(96, 165, 250, 0.32), transparent 68%),
+    linear-gradient(150deg, #0b2a6f 0%, #1746b8 54%, #2563eb 100%);
+  overflow: hidden;
+}
+
+.plugento-login-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.plugento-login-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.plugento-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.plugento-login-brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.plugento-login-brand-kicker {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.plugento-login-brand-name {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.plugento-login-hero-body {
+  margin-top: 54px;
+}
+
+.plugento-login-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.plugento-login-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.18);
+}
+
+.plugento-login-hero h1 {
+  margin: 20px 0 14px;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.plugento-login-hero p {
+  margin: 0;
+  max-width: 430px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.plugento-login-features {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.plugento-login-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.plugento-login-feature-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #bfdbfe;
+  font-size: 16px;
+}
+
+.plugento-login-feature-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffffff;
+  line-height: 1.4;
+}
+
+.plugento-login-feature-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.plugento-login-flow {
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin-top: auto;
+  padding-top: 26px;
+  opacity: 0.92;
+}
+
+.plugento-login-flow-dash {
+  animation: plugento-login-dash 1.6s linear infinite;
+}
+
+@keyframes plugento-login-dash {
+  to {
+    stroke-dashoffset: -19;
+  }
+}
+
+.plugento-login-footnote {
+  margin-top: 10px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.plugento-login-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 42px 36px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
 }
 
 .plugento-login-card {
-  width: min(420px, 100%);
-  border-radius: 16px !important;
-  border: 1px solid var(--pl-border) !important;
-  background: var(--pl-surface) !important;
+  width: 100%;
+  max-width: 380px;
+  padding: 30px 28px 26px;
+  border-radius: 18px;
+  border: 1px solid #e6edf7;
+  background: #ffffff;
   box-shadow:
-    0 12px 40px rgba(15, 23, 42, 0.08),
-    0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    0 16px 40px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.plugento-login-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.plugento-login-card-mark {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.plugento-login-card .ant-form-item-label > label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.plugento-login-card .ant-input-affix-wrapper {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+.plugento-login-card .ant-btn-primary {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.plugento-login-copyright {
+  margin-top: 18px;
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .plugento-login-shell {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .plugento-login-hero {
+    padding: 28px 26px 24px;
+  }
+
+  .plugento-login-hero-body {
+    margin-top: 26px;
+  }
+
+  .plugento-login-hero h1 {
+    font-size: 26px;
+  }
+
+  .plugento-login-features {
+    display: none;
+  }
+
+  .plugento-login-flow {
+    display: none;
+  }
+
+  .plugento-login-footnote {
+    display: none;
+  }
+
+  .plugento-login-panel {
+    padding: 26px 20px 30px;
+  }
+
+  .plugento-login-card {
+    max-width: 420px;
+  }
+}
+
+@media (max-width: 560px) {
+  .plugento-login-page {
+    padding: 12px;
+  }
+
+  .plugento-login-shell {
+    border-radius: 18px;
+  }
+
+  .plugento-login-hero {
+    padding: 22px 20px 20px;
+  }
+
+  .plugento-login-hero h1 {
+    font-size: 22px;
+  }
+
+  .plugento-login-card {
+    padding: 24px 20px 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plugento-login-flow-dash {
+    animation: none;
+  }
 }
 
 /* 基础卡片 */

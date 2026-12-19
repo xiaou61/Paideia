@@ -38,4 +38,6 @@ export {
 export type { ActionType, ProColumns, ProLayoutProps } from '@ant-design/pro-components';
 export { PlugentoProvider, plugentoTheme } from './theme';
 export { AgentIcon } from './AgentIcon';
+export { LoginShell } from './LoginShell';
+export type { LoginFeature, LoginShellProps } from './LoginShell';
 export { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, PagedTable } from './PagedTable';
