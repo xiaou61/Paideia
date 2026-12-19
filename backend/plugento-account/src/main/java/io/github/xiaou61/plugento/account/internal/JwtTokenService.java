@@ -6,6 +6,7 @@ import io.github.xiaou61.plugento.account.api.UnauthenticatedException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -47,6 +48,7 @@ public class JwtTokenService {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
                 .subject(String.valueOf(userId))
+                .id(UUID.randomUUID().toString())
                 .claim(ROLE_CLAIM, role)
                 .claim(WORKSPACE_CLAIM, workspaceId)
                 .issuedAt(issuedAt)
