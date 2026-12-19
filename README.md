@@ -45,6 +45,7 @@ scripts/                  本地测试辅助脚本
 - **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显，并以 `PLUGENTO_CONFIG_<key>` 注入插件进程）、插件 stderr 环形日志与健康查询。
 - **管理端**：分组导航、统一分页、操作日志、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情（Steps 时间线）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
+- **Agent 运行追踪（MVP）**：独立 Trace 表（`trace_runs` / `trace_spans` / `trace_events`）+ 独立 MySQL 连接池；热路径只入队（Redis Streams，未配置时内存队列），后台批量写入；Run 状态/usage/审计留在业务 MySQL；OTLP/HTTP JSON 入口 `POST /v1/traces`；7/30/90 天分级保留清理；管理端运行详情兼容读取 Trace spans。
 - **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、前端构建、TS SDK 测试、Python/Java SDK 检查。
 
 ## 环境

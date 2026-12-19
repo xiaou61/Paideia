@@ -21,6 +21,17 @@ plugento:
   files:
     dir: ${java.io.tmpdir}/plugento-test/files
     artifacts-dir: ${java.io.tmpdir}/plugento-test/artifacts
+  trace:
+    enabled: true
+    jdbc-url: ${PLUGENTO_TEST_DB_URL}
+    username: ${PLUGENTO_TEST_DB_USER}
+    password: ${PLUGENTO_TEST_DB_PASSWORD}
+    redis-url: ""
+    poll-timeout-ms: 50
+    flush-interval-ms: 50
+    cleanup-interval-minutes: 600
+    otlp-api-key: test-otlp-key
+    otlp-default-workspace-id: 1
   extensions:
     dir: ../../plugins
     install-dir: ${java.io.tmpdir}/plugento-test/extensions

@@ -155,18 +155,26 @@ class ChatFlowIntegrationTest {
         assertThat(messages.get(1).get("role").asText()).isEqualTo("ASSISTANT");
         assertThat(messages.get(1).get("content").asText()).isEqualTo("你好，世界");
 
-        // 9. run_steps 与 usage_records 有记录；Agent 系统提示词与技能组合进入运行上下文
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM run_steps WHERE run_id = ?", String.class, runId)).isEqualTo("SUCCESS");
+        // 9. 异步 Trace：trace_runs / trace_spans / trace_events 与 usage_records 落库
+        String llmStatus = TraceTestSupport.awaitQuery(jdbcTemplate,
+                "SELECT status FROM trace_spans WHERE run_id = ? AND type = 'LLM_CALL' LIMIT 1", runId);
+        assertThat(llmStatus).isEqualTo("SUCCESS");
+        String llmRequestJson = jdbcTemplate.queryForObject(
+                "SELECT request_summary FROM trace_spans WHERE run_id = ? AND type = 'LLM_CALL' LIMIT 1",
+                String.class, runId);
+        assertThat(llmRequestJson).contains("你是集成测试 Agent，请按技能组合回答");
+        String traceRunStatus = TraceTestSupport.awaitQuery(jdbcTemplate,
+                "SELECT status FROM trace_runs WHERE run_id = ? AND status = 'COMPLETED' LIMIT 1", runId);
+        assertThat(traceRunStatus).isEqualTo("COMPLETED");
+        assertThat(TraceTestSupport.awaitCount(jdbcTemplate,
+                "SELECT COUNT(*) FROM trace_events WHERE run_id = ? AND type IN ('run.started','run.finished')",
+                2, runId)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM usage_records WHERE run_id = ?", Integer.class, runId)).isEqualTo(1);
-        String llmRequestJson = jdbcTemplate.queryForObject(
-                "SELECT request_json FROM run_steps WHERE run_id = ? AND type = 'LLM_CALL'", String.class, runId);
-        assertThat(llmRequestJson).contains("你是集成测试 Agent，请按技能组合回答");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT agent_profile_id FROM runs WHERE id = ?", Long.class, runId)).isEqualTo(agentId);
 
-        // 9.1 管理端运行详情：步骤时间线接口返回 run_steps
+        // 9.1 管理端运行详情：步骤时间线接口从 Trace 库读取 trace_spans
         HttpResponse<String> stepsResp = get("/api/v1/admin/runs/" + runId + "/steps", access);
         assertThat(stepsResp.statusCode()).isEqualTo(200);
         JsonNode steps = JSON.readTree(stepsResp.body());

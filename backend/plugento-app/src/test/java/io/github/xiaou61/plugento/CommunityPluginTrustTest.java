@@ -122,12 +122,12 @@ class CommunityPluginTrustTest {
         assertThat(confirmationSeen).as("community 只读工具必须先确认").isTrue();
         assertThat(eventsLog.toString()).contains("tool.finished").contains("run.finished");
 
-        String stepStatus = jdbcTemplate.queryForObject(
-                "SELECT status FROM run_steps WHERE run_id = ? AND tool_name = 'text-tools__word_count'",
-                String.class, runId);
+        String stepStatus = TraceTestSupport.awaitQuery(jdbcTemplate,
+                "SELECT status FROM trace_spans WHERE run_id = ? AND tool_name = 'text-tools__word_count' LIMIT 1",
+                runId);
         assertThat(stepStatus).isEqualTo("SUCCESS");
         String responseJson = jdbcTemplate.queryForObject(
-                "SELECT response_json FROM run_steps WHERE run_id = ? AND tool_name = 'text-tools__word_count'",
+                "SELECT response_summary FROM trace_spans WHERE run_id = ? AND tool_name = 'text-tools__word_count' LIMIT 1",
                 String.class, runId);
         assertThat(responseJson).contains("words").contains("2");
     }

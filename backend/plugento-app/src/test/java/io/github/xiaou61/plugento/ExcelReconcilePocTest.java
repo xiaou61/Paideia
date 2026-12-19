@@ -123,12 +123,12 @@ class ExcelReconcilePocTest {
         assertThat(download.body().length).isGreaterThan(100);
         assertThat(new String(download.body(), 0, 2, StandardCharsets.US_ASCII)).isEqualTo("PK");
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM run_steps WHERE run_id = ? AND tool_name = 'excel__diff_tables'",
-                String.class, result.runId)).isEqualTo("SUCCESS");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM run_steps WHERE run_id = ? AND tool_name = 'excel__write_result'",
-                String.class, result.runId)).isEqualTo("SUCCESS");
+        assertThat(TraceTestSupport.awaitQuery(jdbcTemplate,
+                "SELECT status FROM trace_spans WHERE run_id = ? AND tool_name = 'excel__diff_tables' LIMIT 1",
+                result.runId)).isEqualTo("SUCCESS");
+        assertThat(TraceTestSupport.awaitQuery(jdbcTemplate,
+                "SELECT status FROM trace_spans WHERE run_id = ? AND tool_name = 'excel__write_result' LIMIT 1",
+                result.runId)).isEqualTo("SUCCESS");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT kind FROM files WHERE id = ?", String.class, result.artifactFileId)).isEqualTo("ARTIFACT");
 
@@ -149,9 +149,9 @@ class ExcelReconcilePocTest {
 
         HttpResponse<String> runResp = get("/api/v1/runs/" + result.runId, result.token);
         assertThat(JSON.readTree(runResp.body()).get("status").asText()).isEqualTo("COMPLETED");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM run_steps WHERE run_id = ? AND tool_name = 'excel__write_result'",
-                String.class, result.runId)).isEqualTo("DENIED");
+        assertThat(TraceTestSupport.awaitQuery(jdbcTemplate,
+                "SELECT status FROM trace_spans WHERE run_id = ? AND tool_name = 'excel__write_result' LIMIT 1",
+                result.runId)).isEqualTo("DENIED");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM files WHERE run_id = ? AND kind = 'ARTIFACT'",
                 Integer.class, result.runId)).isZero();

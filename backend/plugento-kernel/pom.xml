@@ -43,5 +43,9 @@
       <groupId>io.github.xiaou61</groupId>
       <artifactId>plugento-common</artifactId>
     </dependency>
+    <dependency>
+      <groupId>io.lettuce</groupId>
+      <artifactId>lettuce-core</artifactId>
+    </dependency>
   </dependencies>
 </project>

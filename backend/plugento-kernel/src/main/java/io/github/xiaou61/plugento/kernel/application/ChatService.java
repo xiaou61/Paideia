@@ -26,6 +26,7 @@ import io.github.xiaou61.plugento.kernel.api.model.ModelGateway;
 import io.github.xiaou61.plugento.kernel.api.slot.SlotType;
 import io.github.xiaou61.plugento.kernel.api.storage.FileStorage;
 import io.github.xiaou61.plugento.kernel.api.tool.ToolGateway;
+import io.github.xiaou61.plugento.kernel.api.trace.TraceRecorder;
 import io.github.xiaou61.plugento.kernel.event.RunEventHub;
 import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
 import io.github.xiaou61.plugento.kernel.persistence.AgentProfileMapper;
@@ -36,8 +37,6 @@ import io.github.xiaou61.plugento.kernel.persistence.MessageMapper;
 import io.github.xiaou61.plugento.kernel.persistence.MessageRow;
 import io.github.xiaou61.plugento.kernel.persistence.RunMapper;
 import io.github.xiaou61.plugento.kernel.persistence.RunRow;
-import io.github.xiaou61.plugento.kernel.persistence.RunStepMapper;
-import io.github.xiaou61.plugento.kernel.persistence.RunStepRow;
 import io.github.xiaou61.plugento.kernel.persistence.SessionMapper;
 import io.github.xiaou61.plugento.kernel.persistence.SessionRow;
 import io.github.xiaou61.plugento.kernel.persistence.SkillMapper;
@@ -45,6 +44,8 @@ import io.github.xiaou61.plugento.kernel.persistence.SkillRow;
 import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
 import io.github.xiaou61.plugento.kernel.tool.ConfirmationGate;
 import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
+import io.github.xiaou61.plugento.kernel.trace.TraceIds;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -67,14 +68,20 @@ public class ChatService implements ChatApi {
         final AtomicInteger promptTokens = new AtomicInteger();
         final AtomicInteger completionTokens = new AtomicInteger();
         volatile HarnessRun handle;
-        volatile Long stepId;
+        long workspaceId;
+        Long sessionId;
+        String traceId;
+        int llmSeq;
+        String llmSpanId;
+        Instant llmStartedAt;
+        String llmRequestJson;
         boolean finished;
     }
 
     private final SessionMapper sessionMapper;
     private final MessageMapper messageMapper;
     private final RunMapper runMapper;
-    private final RunStepMapper runStepMapper;
+    private final TraceRecorder traceRecorder;
     private final FileMapper fileMapper;
     private final SlotRegistry slotRegistry;
     private final ModelGateway modelGateway;
@@ -91,7 +98,7 @@ public class ChatService implements ChatApi {
     public ChatService(SessionMapper sessionMapper,
             MessageMapper messageMapper,
             RunMapper runMapper,
-            RunStepMapper runStepMapper,
+            TraceRecorder traceRecorder,
             FileMapper fileMapper,
             SlotRegistry slotRegistry,
             ModelGateway modelGateway,
@@ -106,7 +113,7 @@ public class ChatService implements ChatApi {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.runMapper = runMapper;
-        this.runStepMapper = runStepMapper;
+        this.traceRecorder = traceRecorder;
         this.fileMapper = fileMapper;
         this.slotRegistry = slotRegistry;
         this.modelGateway = modelGateway;
@@ -252,19 +259,25 @@ public class ChatService implements ChatApi {
                 modelGateway,
                 toolGateway);
 
-        RunStepRow step = new RunStepRow();
-        step.runId = run.id;
-        step.seq = runStepMapper.nextSeq(run.id);
-        step.type = "LLM_CALL";
         Map<String, Object> requestPayload = new LinkedHashMap<>();
         requestPayload.put("systemPrompt", systemPrompt);
         requestPayload.put("messages", history);
         requestPayload.put("tools", tools.stream().map(ToolDescriptor::name).toList());
-        step.requestJson = Json.stringifyOrFallback(requestPayload, "{}");
-        step.status = "RUNNING";
-        step.startedAt = now;
-        runStepMapper.insert(step);
-        active.stepId = step.id;
+        String traceId = TraceIds.traceId(run.id);
+        active.workspaceId = workspaceId;
+        active.sessionId = sessionId;
+        active.traceId = traceId;
+        active.llmSeq = traceRecorder.nextSeq(run.id);
+        active.llmSpanId = traceRecorder.newSpanId();
+        active.llmStartedAt = now;
+        active.llmRequestJson = Json.stringifyOrFallback(requestPayload, "{}");
+        traceRecorder.recordRun(new TraceRecorder.RunSummary(
+                workspaceId, run.id, sessionId, traceId, "RUNNING", null, null, null, null,
+                null, null, now, null, now, now));
+        traceRecorder.recordEvent(new TraceRecorder.Event(
+                java.util.UUID.randomUUID().toString(), workspaceId, run.id, traceId,
+                active.llmSpanId, active.llmSeq, "run.started", "Run started", "RUNNING",
+                Json.stringifyOrFallback(Map.of("sessionId", sessionId), "{}"), now));
 
         runEventHub.publish(run.id, "run.started",
                 Map.of("runId", run.id, "sessionId", sessionId));
@@ -427,10 +440,11 @@ public class ChatService implements ChatApi {
         }
         runMapper.updateFinished(runId, "COMPLETED", null, null,
                 active.promptTokens.get(), active.completionTokens.get(), now);
-        finishStep(active, "SUCCESS", Map.of(
+        finishLlmSpan(runId, active, "SUCCESS", Map.of(
                 "text", text,
                 "promptTokens", active.promptTokens.get(),
                 "completionTokens", active.completionTokens.get()), null, now);
+        finishTraceRun(runId, active, "COMPLETED", null, null, now);
         runEventHub.publish(runId, "message.done", Map.of("text", text));
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "COMPLETED"));
         recordTelemetry("run.completed", Map.of("runId", runId, "promptTokens", active.promptTokens.get(),
@@ -450,7 +464,8 @@ public class ChatService implements ChatApi {
         String truncated = Texts.truncate(message, 2000);
         runMapper.updateFinished(runId, "FAILED", errorCode, truncated,
                 active.promptTokens.get(), active.completionTokens.get(), now);
-        finishStep(active, "FAILED", null, truncated, now);
+        finishLlmSpan(runId, active, "FAILED", null, truncated, now);
+        finishTraceRun(runId, active, "FAILED", errorCode, truncated, now);
         runEventHub.publish(runId, "error", Map.of("message", truncated));
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "FAILED"));
         recordTelemetry("run.failed", Map.of("runId", runId, "errorCode", String.valueOf(errorCode)));
@@ -461,7 +476,8 @@ public class ChatService implements ChatApi {
         Instant now = Instant.now();
         runMapper.updateFinished(runId, "CANCELLED", "CANCELLED", "用户取消",
                 active.promptTokens.get(), active.completionTokens.get(), now);
-        finishStep(active, "CANCELLED", null, "用户取消", now);
+        finishLlmSpan(runId, active, "CANCELLED", null, "用户取消", now);
+        finishTraceRun(runId, active, "CANCELLED", "CANCELLED", "用户取消", now);
         runEventHub.publish(runId, "run.finished", Map.of("runId", runId, "status", "CANCELLED"));
         recordTelemetry("run.cancelled", Map.of("runId", runId));
     }
@@ -480,13 +496,42 @@ public class ChatService implements ChatApi {
         }
     }
 
-    private void finishStep(ActiveRun active, String status, Object response, String errorMessage, Instant finishedAt) {
-        Long stepId = active.stepId;
-        if (stepId == null) {
+    private void finishLlmSpan(long runId, ActiveRun active, String status, Object response,
+            String errorMessage, Instant finishedAt) {
+        if (active.llmSpanId == null) {
             return;
         }
-        runStepMapper.finish(stepId, status,
-                response == null ? null : Json.stringifyOrFallback(response, "{}"), errorMessage, finishedAt);
+        long durationMs = active.llmStartedAt == null ? 0
+                : Math.max(0, Duration.between(active.llmStartedAt, finishedAt).toMillis());
+        traceRecorder.recordSpan(new TraceRecorder.Span(
+                active.workspaceId, runId, active.sessionId, active.traceId,
+                active.llmSpanId, null, active.llmSeq, "LLM_CALL", "LLM_CALL", status,
+                null, null, active.promptTokens.get(), active.completionTokens.get(),
+                active.llmStartedAt, finishedAt, durationMs, errorMessage,
+                active.llmRequestJson,
+                response == null ? null : Json.stringifyOrFallback(response, "{}"),
+                null));
+    }
+
+    private void finishTraceRun(long runId, ActiveRun active, String status, String errorCode,
+            String errorMessage, Instant finishedAt) {
+        if (active.traceId == null) {
+            return;
+        }
+        long durationMs = active.llmStartedAt == null ? 0
+                : Math.max(0, Duration.between(active.llmStartedAt, finishedAt).toMillis());
+        traceRecorder.recordRun(new TraceRecorder.RunSummary(
+                active.workspaceId, runId, active.sessionId, active.traceId, status, null,
+                active.promptTokens.get(), active.completionTokens.get(), durationMs,
+                errorCode, errorMessage, active.llmStartedAt, finishedAt,
+                active.llmStartedAt, finishedAt));
+        traceRecorder.recordEvent(new TraceRecorder.Event(
+                java.util.UUID.randomUUID().toString(), active.workspaceId, runId, active.traceId,
+                active.llmSpanId, active.llmSeq, "run.finished", "Run finished", status,
+                Json.stringifyOrFallback(Map.of(
+                        "promptTokens", active.promptTokens.get(),
+                        "completionTokens", active.completionTokens.get()), "{}"), finishedAt));
+        traceRecorder.clearSeq(runId);
     }
 
     private long sessionIdOf(long runId) {

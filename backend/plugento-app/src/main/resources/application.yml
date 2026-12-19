@@ -22,6 +22,26 @@ plugento:
   files:
     dir: ${PLUGENTO_FILES_DIR:data/files}
     artifacts-dir: ${PLUGENTO_ARTIFACTS_DIR:data/artifacts}
+  trace:
+    enabled: ${PLUGENTO_TRACE_ENABLED:true}
+    jdbc-url: ${PLUGENTO_TRACE_DB_URL:${PLUGENTO_DB_URL:jdbc:mysql://127.0.0.1:3306/plugento?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}}
+    username: ${PLUGENTO_TRACE_DB_USER:${PLUGENTO_DB_USER:plugento}}
+    password: ${PLUGENTO_TRACE_DB_PASSWORD:${PLUGENTO_DB_PASSWORD:}}
+    max-pool-size: ${PLUGENTO_TRACE_POOL_SIZE:5}
+    redis-url: ${PLUGENTO_TRACE_REDIS_URL:}
+    stream-key: ${PLUGENTO_TRACE_STREAM_KEY:plugento:trace:events}
+    consumer-group: ${PLUGENTO_TRACE_CONSUMER_GROUP:plugento-trace-writers}
+    consumer-name: ${PLUGENTO_TRACE_CONSUMER_NAME:writer-1}
+    queue-capacity: ${PLUGENTO_TRACE_QUEUE_CAPACITY:10000}
+    batch-size: ${PLUGENTO_TRACE_BATCH_SIZE:200}
+    flush-interval-ms: ${PLUGENTO_TRACE_FLUSH_INTERVAL_MS:200}
+    poll-timeout-ms: ${PLUGENTO_TRACE_POLL_TIMEOUT_MS:200}
+    raw-retention-days: ${PLUGENTO_TRACE_RAW_RETENTION_DAYS:7}
+    span-retention-days: ${PLUGENTO_TRACE_SPAN_RETENTION_DAYS:30}
+    run-retention-days: ${PLUGENTO_TRACE_RUN_RETENTION_DAYS:90}
+    cleanup-interval-minutes: ${PLUGENTO_TRACE_CLEANUP_INTERVAL_MINUTES:30}
+    otlp-api-key: ${PLUGENTO_TRACE_OTLP_API_KEY:}
+    otlp-default-workspace-id: ${PLUGENTO_TRACE_OTLP_WORKSPACE_ID:1}
   extensions:
     dir: ${PLUGENTO_EXTENSIONS_DIR:plugins}
     install-dir: ${PLUGENTO_EXTENSIONS_INSTALL_DIR:data/extensions}
