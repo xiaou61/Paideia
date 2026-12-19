@@ -16,6 +16,7 @@ import {
   uploadForm,
 } from '@plugento/core';
 import {
+  AgentIcon,
   Alert,
   App as AntApp,
   ApiOutlined,
@@ -287,7 +288,6 @@ const MENU_ITEMS: MenuProps['items'] = [
 ];
 
 const AGENT_CATEGORIES = ['通用', '办公', '财务', '研发', '数据分析', '客服'];
-const AGENT_ICON_CHOICES = ['🤖', '📊', '📝', '🧾', '📋', '🤝', '📈', '🛠️'];
 
 const SLOT_GROUPS: { title: string; slots: string[] }[] = [
   { title: '执行内核', slots: ['HARNESS', 'EXECUTOR', 'CONTEXT', 'TRIGGER'] },
@@ -309,6 +309,7 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'agent.create', label: '新增 Agent' },
   { value: 'agent.update', label: '修改 Agent' },
   { value: 'agent.delete', label: '删除 Agent' },
+  { value: 'agent.icon.upload', label: '上传 Agent 图标' },
   { value: 'member.create', label: '新增成员' },
   { value: 'member.delete', label: '移除成员' },
   { value: 'session.create', label: '新建会话' },
@@ -327,6 +328,69 @@ function formatTime(value?: string | null): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString('zh-CN', { hour12: false });
+}
+
+function AgentIconUpload({
+  value,
+  onChange,
+  token,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+  token: string | null;
+}) {
+  const { message } = AntApp.useApp();
+  const [uploading, setUploading] = useState(false);
+
+  async function upload(file: File) {
+    if (!token) return;
+    if (!file.type.startsWith('image/')) {
+      message.error('请选择 PNG / JPG / WebP / GIF 图片');
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      message.error('图标不能超过 1MB');
+      return;
+    }
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const result = await uploadForm<{ url: string }>('/api/v1/agent-profiles/icon', token, form);
+      onChange?.(result.url);
+      message.success('图标已上传');
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '图标上传失败');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <Flex align="center" gap={14}>
+      <AgentIcon icon={value} size={48} />
+      <Flex vertical gap={6}>
+        <Space>
+          <Upload
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            showUploadList={false}
+            beforeUpload={(file) => {
+              void upload(file as File);
+              return false;
+            }}
+          >
+            <Button icon={<UploadOutlined />} loading={uploading}>
+              上传图标
+            </Button>
+          </Upload>
+          {value && value !== '🤖' && <Button onClick={() => onChange?.('🤖')}>恢复默认</Button>}
+        </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          支持 PNG / JPG / WebP / GIF，建议正方形，不超过 1MB
+        </Typography.Text>
+      </Flex>
+    </Flex>
+  );
 }
 
 export default function App() {
@@ -1443,7 +1507,7 @@ export default function App() {
                         className="plugento-market-card"
                         title={
                           <Space>
-                            <span className="plugento-agent-icon">{agent.icon || '🤖'}</span>
+                            <AgentIcon icon={agent.icon} size={36} />
                             <span>{agent.name}</span>
                           </Space>
                         }
@@ -1533,7 +1597,7 @@ export default function App() {
                         className="plugento-market-card"
                         title={
                           <Space>
-                            <span className="plugento-agent-icon">{template.icon}</span>
+                            <AgentIcon icon={template.icon} size={36} />
                             <span>{template.name}</span>
                           </Space>
                         }
@@ -2056,12 +2120,9 @@ export default function App() {
             }
           }}
         >
-          <ProFormSelect
-            name="icon"
-            label="图标"
-            options={AGENT_ICON_CHOICES.map((icon) => ({ value: icon, label: icon }))}
-            rules={[{ required: true, message: '请选择图标' }]}
-          />
+          <Form.Item name="icon" label="图标">
+            <AgentIconUpload token={token} />
+          </Form.Item>
           <ProFormText name="name" label="名称" rules={[{ required: true, message: '请输入 Agent 名称' }]} />
           <ProFormSelect
             name="category"

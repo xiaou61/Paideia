@@ -10,6 +10,7 @@ import {
   uploadForm,
 } from '@plugento/core';
 import {
+  AgentIcon,
   Alert,
   Avatar,
   Badge,
@@ -472,7 +473,12 @@ export default function App() {
               disabled={agents.length === 0}
               options={agents.map((agent) => ({
                 value: agent.id,
-                label: `${agent.icon} ${agent.name}`,
+                label: (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <AgentIcon icon={agent.icon} size={20} />
+                    {agent.name}
+                  </span>
+                ),
               }))}
               onChange={(value: number) => setSelectedAgentId(value)}
               style={{ width: '100%' }}
@@ -544,14 +550,21 @@ export default function App() {
               {currentSession?.title ?? '智能会话'}
             </Typography.Text>
             <div>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {currentAgent
-                  ? `${currentAgent.icon} ${currentAgent.name} · ${currentAgent.category}`
-                  : '企业 Agent 工作台'}
-                {currentAgent && currentAgent.skillKeys.length > 0
-                  ? ` · 技能：${currentAgent.skillKeys.map(skillName).join(' / ')}`
-                  : ''}
-              </Typography.Text>
+              {currentAgent ? (
+                <Space size={6}>
+                  <AgentIcon icon={currentAgent.icon} size={18} />
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {currentAgent.name} · {currentAgent.category}
+                    {currentAgent.skillKeys.length > 0
+                      ? ` · 技能：${currentAgent.skillKeys.map(skillName).join(' / ')}`
+                      : ''}
+                  </Typography.Text>
+                </Space>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  企业 Agent 工作台
+                </Typography.Text>
+              )}
             </div>
           </div>
           <Badge status={busy ? 'processing' : 'success'} text={busy ? '运行中' : '就绪'} />

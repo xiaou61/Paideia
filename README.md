@@ -18,7 +18,7 @@ backend/                  Java 25 + Spring Boot 4.1.1，Maven 11 模块
   plugento-extension-sdk-java/  Java 扩展 SDK
   plugento-app/           启动、Flyway、守卫测试、集成测试
 frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）、packages/core（API/SSE/类型）、
-                          packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝玻璃拟态主题组件库）
+                          packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝简约企业主题组件库）
 plugins/                  工具插件：excel（对账）、text-tools（示例）、_template（模板）
 sdk/plugin-sdk-python/    Python 插件 SDK
 sdk/plugin-sdk-ts/        TypeScript / JavaScript 插件 SDK（MCP stdio）
@@ -34,14 +34,14 @@ scripts/                  本地测试辅助脚本
 ## 前端组件库
 
 - 组件库统一放在 `@plugento/ui`（`frontend/packages/ui`），基于 **Ant Design 6**、**Ant Design X 2**（对话组件：Bubble / Sender / Conversations / ThoughtChain / Welcome）和 **Ant Design ProComponents 3**（ProLayout / ProTable / ModalForm），全部 MIT 协议。
-- 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；白蓝玻璃拟态主题 token（`theme.tsx`）、玻璃表面 CSS 变量与基础样式（`styles/base.css`）、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
+- 业务应用只从 `@plugento/ui` 导入组件，不直接依赖 antd；简约白蓝企业主题 token（`theme.tsx`）、CSS 变量与基础样式（`styles/base.css`）、中文 locale 和 `PlugentoProvider` 都在 `@plugento/ui` 内维护，便于后续整体换肤或二开。
 - 管理端所有列表统一使用 `PagedTable`（默认 10 条/页，可切换 10/20/50，显示总数与快速跳转）；后端统一返回 `PageResult<T>`（`items / total / page / size`）。
 - 登录与所有写操作通过 `@AuditAction` + `AuditLogInterceptor` 统一记录到 `audit_logs`，管理端「操作日志」页支持分页以及按操作人、动作、执行结果筛选。
 
 ## 已实现能力（0.0.1-rc.1）
 
 - **14 个槽位全部有契约与默认实现**：HARNESS、MCP_HOST、TOOL_PROVIDER、MODEL_PROVIDER、FILE_STORAGE、CONTEXT、CHANNEL、TRIGGER、EXECUTOR、POLICY、IDENTITY、EXTENSION_SOURCE、TELEMETRY、UI；管理端「槽位绑定」页以中文卡片 + 拖拽切换实现（POLICY / EXECUTOR 等提供多套内置实现）。
-- **多 Agent 与市场**：工作区可维护多个 Agent，每个 Agent 可组合多个技能并绑定到会话；管理端「Agent 市场」支持模板安装/编辑/设为默认，「技能市场」支持插件技能、自定义技能与模板安装；工作台新建会话可选择 Agent。
+- **多 Agent 与市场**：工作区可维护多个 Agent，每个 Agent 可组合多个技能并绑定到会话，支持上传自定义图标（PNG / JPG / WebP / GIF，emoji 回退且支持 `@plugento/ui` 的 `AgentIcon` 组件）；管理端「Agent 市场」支持模板安装/编辑/设为默认，「技能市场」支持插件技能、自定义技能与模板安装；工作台新建会话可选择 Agent。
 - **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显，并以 `PLUGENTO_CONFIG_<key>` 注入插件进程）、插件 stderr 环形日志与健康查询。
 - **管理端**：分组导航、统一分页、操作日志、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情（Steps 时间线）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。

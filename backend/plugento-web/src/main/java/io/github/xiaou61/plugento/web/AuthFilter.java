@@ -29,7 +29,8 @@ public class AuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (!path.startsWith("/api/v1/") || "OPTIONS".equalsIgnoreCase(request.getMethod()) || isPublic(path)) {
+        if (!path.startsWith("/api/v1/") || "OPTIONS".equalsIgnoreCase(request.getMethod())
+                || isPublic(request.getMethod(), path)) {
             chain.doFilter(request, response);
             return;
         }
@@ -51,10 +52,11 @@ public class AuthFilter extends OncePerRequestFilter {
         }
     }
 
-    private static boolean isPublic(String path) {
+    private static boolean isPublic(String method, String path) {
         return "/api/v1/auth/login".equals(path)
                 || "/api/v1/auth/refresh".equals(path)
-                || "/api/v1/auth/logout".equals(path);
+                || "/api/v1/auth/logout".equals(path)
+                || ("GET".equalsIgnoreCase(method) && path.startsWith("/api/v1/agent-icons/"));
     }
 
     private static boolean isAdminPath(String path) {

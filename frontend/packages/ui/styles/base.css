@@ -1,28 +1,16 @@
-/* Plugento 全局基础样式：白蓝玻璃拟态主题。后续换主题优先改这里与 theme.tsx 的 token。 */
+/* Plugento 全局基础样式：简约白蓝企业风格，颜色 token 在 theme.tsx 维护。 */
 :root {
   color-scheme: light;
   --pl-ink: #0f172a;
   --pl-ink-soft: #475569;
   --pl-primary: #2563eb;
-  --pl-primary-bright: #3b82f6;
-  --pl-bg: #eef4ff;
-  --pl-glass-bg: rgba(255, 255, 255, 0.58);
-  --pl-glass-bg-strong: rgba(255, 255, 255, 0.72);
-  --pl-glass-bg-soft: rgba(255, 255, 255, 0.42);
-  --pl-glass-border: rgba(255, 255, 255, 0.74);
-  --pl-glass-outline: rgba(148, 163, 184, 0.2);
-  --pl-glass-shadow:
-    0 18px 48px rgba(37, 99, 235, 0.1),
-    0 2px 8px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
-  --pl-glass-shadow-hover:
-    0 22px 56px rgba(37, 99, 235, 0.15),
-    0 4px 12px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82);
-  --pl-glass-blur: blur(22px) saturate(160%);
-  --pl-radius-xl: 22px;
-  --pl-radius-lg: 16px;
-  --pl-radius-md: 12px;
+  --pl-bg: #f5f7fb;
+  --pl-surface: #ffffff;
+  --pl-border: #e6ebf2;
+  --pl-border-soft: #eef2f7;
+  --pl-radius: 12px;
+  --pl-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.03);
+  --pl-shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.12);
   font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: var(--pl-ink);
   background: var(--pl-bg);
@@ -42,332 +30,100 @@ body,
 
 body {
   background-color: var(--pl-bg);
-  background-image:
-    radial-gradient(920px 540px at 4% -8%, rgba(37, 99, 235, 0.3), transparent 62%),
-    radial-gradient(780px 500px at 98% 0%, rgba(14, 165, 233, 0.26), transparent 60%),
-    radial-gradient(860px 600px at 86% 100%, rgba(99, 102, 241, 0.2), transparent 62%),
-    radial-gradient(660px 460px at 4% 96%, rgba(56, 189, 248, 0.22), transparent 60%),
-    linear-gradient(140deg, #f2f7ff 0%, #eaf2ff 48%, #f8fbff 100%);
-  background-attachment: fixed;
+  background-image: radial-gradient(720px 360px at 50% -140px, rgba(37, 99, 235, 0.07), transparent 72%);
+  background-repeat: no-repeat;
   color: var(--pl-ink);
   overflow-x: hidden;
 }
 
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-  background-size: 22px 22px;
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36), transparent 72%);
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36), transparent 72%);
-}
-
-#root {
-  position: relative;
-  z-index: 1;
-}
-
 ::selection {
-  background: rgba(59, 130, 246, 0.22);
+  background: rgba(37, 99, 235, 0.16);
 }
 
-/* 滚动条：细、浅、与玻璃背景融合 */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(100, 116, 139, 0.26);
+  background: rgba(100, 116, 139, 0.24);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(37, 99, 235, 0.36);
+  background: rgba(71, 85, 105, 0.4);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* 登录页 */
+/* 登录页：简约白蓝卡片 */
 .plugento-login-page {
-  position: relative;
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
-  overflow: hidden;
   background: transparent;
-}
-
-.plugento-login-page::before,
-.plugento-login-page::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(18px);
-  pointer-events: none;
-}
-
-.plugento-login-page::before {
-  width: 420px;
-  height: 420px;
-  top: -120px;
-  left: -90px;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.28), transparent 68%);
-}
-
-.plugento-login-page::after {
-  width: 460px;
-  height: 460px;
-  right: -130px;
-  bottom: -140px;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.24), transparent 68%);
 }
 
 .plugento-login-card {
-  position: relative;
-  z-index: 1;
   width: min(420px, 100%);
-  border-radius: 24px !important;
-  background: rgba(255, 255, 255, 0.62) !important;
-  backdrop-filter: var(--pl-glass-blur);
-  -webkit-backdrop-filter: var(--pl-glass-blur);
-  border: 1px solid var(--pl-glass-border) !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--pl-border) !important;
+  background: var(--pl-surface) !important;
   box-shadow:
-    0 30px 80px rgba(37, 99, 235, 0.18),
-    0 4px 14px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
-  overflow: hidden;
+    0 12px 40px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
-.plugento-login-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 28px;
-  right: 28px;
-  height: 3px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #60a5fa, #2563eb, #38bdf8);
-  opacity: 0.85;
-}
-
-/* 通用玻璃卡片 */
+/* 基础卡片 */
 .ant-card {
-  border-radius: var(--pl-radius-lg) !important;
-  background: rgba(255, 255, 255, 0.6) !important;
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.72) !important;
-  box-shadow:
-    0 10px 30px rgba(37, 99, 235, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  border-radius: var(--pl-radius) !important;
+  border: 1px solid var(--pl-border) !important;
+  background: var(--pl-surface) !important;
+  box-shadow: var(--pl-shadow-card) !important;
 }
 
 .ant-card .ant-card-head {
-  border-bottom-color: rgba(148, 163, 184, 0.14) !important;
+  border-bottom-color: var(--pl-border-soft) !important;
 }
 
-/* 表格 / ProTable 玻璃层 */
-.ant-table {
-  background: transparent !important;
-}
-
-.ant-table-thead > tr > th {
-  background: rgba(248, 250, 252, 0.58) !important;
-  border-bottom-color: rgba(148, 163, 184, 0.16) !important;
-  font-weight: 600;
-}
-
-.ant-table-tbody > tr > td {
-  border-bottom-color: rgba(148, 163, 184, 0.12) !important;
-  background: transparent;
-}
-
-.ant-table-tbody > tr:last-child > td {
-  border-bottom: none !important;
-}
-
-.ant-pro-table .ant-pro-card,
-.ant-pro-table .ant-pro-card-body {
-  background: transparent !important;
-}
-
-.ant-pro-table .ant-pro-table-list-toolbar-container {
-  padding-block: 12px;
-  background: transparent;
-}
-
-/* 弹层：模态框 / 抽屉 / 下拉 / 气泡 */
+/* 弹层与抽屉：保持干净的白底与利落阴影 */
 .ant-modal .ant-modal-container,
 .ant-modal .ant-modal-content {
-  border-radius: 22px !important;
-  background: rgba(255, 255, 255, 0.8) !important;
-  backdrop-filter: blur(26px) saturate(170%);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 16px !important;
   box-shadow:
-    0 30px 90px rgba(15, 23, 42, 0.2),
-    0 4px 16px rgba(37, 99, 235, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
-}
-
-.ant-modal .ant-modal-header {
-  background: transparent !important;
-}
-
-.ant-modal-mask {
-  background: rgba(15, 23, 42, 0.26) !important;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+    0 24px 64px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.06) !important;
 }
 
 .ant-drawer .ant-drawer-section,
 .ant-drawer .ant-drawer-content {
-  background: rgba(255, 255, 255, 0.8) !important;
-  backdrop-filter: blur(26px) saturate(170%);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  border-left: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: -24px 0 70px rgba(15, 23, 42, 0.14) !important;
-}
-
-.ant-drawer .ant-drawer-header {
-  border-bottom-color: rgba(148, 163, 184, 0.16) !important;
-  background: transparent !important;
-}
-
-.ant-drawer-mask {
-  background: rgba(15, 23, 42, 0.2) !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
-.ant-select-dropdown,
-.ant-dropdown .ant-dropdown-menu,
-.ant-popover .ant-popover-inner,
-.ant-message .ant-message-notice-content,
-.ant-notification .ant-notification-notice {
-  border-radius: 14px !important;
-  background: rgba(255, 255, 255, 0.86) !important;
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.78) !important;
-  box-shadow:
-    0 18px 50px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82) !important;
-}
-
-.ant-message .ant-message-notice-content {
-  border-radius: 999px !important;
-  padding: 8px 16px;
-}
-
-/* 按钮与控件质感 */
-.ant-btn {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
-}
-
-.ant-btn-default {
-  background: rgba(255, 255, 255, 0.6) !important;
-  border-color: rgba(148, 163, 184, 0.24) !important;
-}
-
-.ant-btn-default:not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-color: rgba(96, 165, 250, 0.75) !important;
-  box-shadow:
-    0 6px 16px rgba(37, 99, 235, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
-}
-
-.ant-btn-primary {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
-  border: none !important;
-  box-shadow:
-    0 8px 20px rgba(37, 99, 235, 0.26),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
-}
-
-.ant-btn-primary:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow:
-    0 12px 26px rgba(37, 99, 235, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
-}
-
-.ant-btn-primary:disabled,
-.ant-btn-primary.ant-btn-disabled {
-  background: rgba(148, 163, 184, 0.22) !important;
-  color: rgba(71, 85, 105, 0.72) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
-  border: 1px solid rgba(148, 163, 184, 0.18) !important;
-}
-
-.ant-input,
-.ant-input-affix-wrapper,
-.ant-input-password,
-.ant-select .ant-select-selector,
-.ant-input-number,
-.ant-picker {
-  background: rgba(255, 255, 255, 0.58) !important;
-  border-color: rgba(148, 163, 184, 0.24) !important;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
-}
-
-.ant-input:focus,
-.ant-input-affix-wrapper-focused,
-.ant-select-focused .ant-select-selector,
-.ant-picker-focused {
-  background: rgba(255, 255, 255, 0.9) !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
-}
-
-.ant-form-item-label > label {
-  color: #334155 !important;
-  font-weight: 500;
+  box-shadow: -12px 0 40px rgba(15, 23, 42, 0.12) !important;
 }
 
 .ant-tag {
-  border-radius: 999px;
-  padding-inline: 10px;
-  line-height: 22px;
+  border-radius: 6px;
 }
 
-.ant-pagination .ant-pagination-item {
+/* Agent 图标：支持 emoji 回退与上传图片 */
+.plugento-agent-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.55);
-  border-color: rgba(148, 163, 184, 0.2);
+  border: 1px solid #dbe6f7;
+  background: #eff4ff;
+  color: var(--pl-primary);
+  font-size: 18px;
+  line-height: 1;
+  overflow: hidden;
 }
 
-.ant-pagination .ant-pagination-item-active {
-  background: rgba(37, 99, 235, 0.12);
-  border-color: rgba(37, 99, 235, 0.45);
-}
-
-/* 平滑进入动画 */
-@keyframes plugento-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.plugento-admin-page > * {
-  animation: plugento-fade-up 0.28s ease both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
+.plugento-agent-icon-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

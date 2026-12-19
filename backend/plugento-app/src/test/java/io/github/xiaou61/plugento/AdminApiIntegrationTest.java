@@ -138,6 +138,23 @@ class AdminApiIntegrationTest {
         HttpResponse<String> healthResp = send("GET", "/api/v1/extensions/excel/health", null, adminToken);
         assertThat(healthResp.statusCode()).isEqualTo(200);
 
+        // 1.3 Agent 图标上传（管理端鉴权 + 公开读取）
+        byte[] iconBytes = new byte[] {
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
+        };
+        HttpResponse<String> iconUpload = uploadBytes("/api/v1/agent-profiles/icon", "icon.png",
+                "image/png", iconBytes, adminToken);
+        assertThat(iconUpload.statusCode()).isEqualTo(200);
+        String iconUrl = JSON.readTree(iconUpload.body()).get("url").asText();
+        assertThat(iconUrl).startsWith("/api/v1/agent-icons/").endsWith(".png");
+        HttpResponse<String> iconGet = send("GET", iconUrl, null, null);
+        assertThat(iconGet.statusCode()).isEqualTo(200);
+        assertThat(iconGet.body()).contains("PNG");
+        HttpResponse<String> badIcon = uploadBytes("/api/v1/agent-profiles/icon", "bad.png",
+                "image/png", "not-an-image".getBytes(StandardCharsets.UTF_8), adminToken);
+        assertThat(badIcon.statusCode()).isEqualTo(400);
+
         // 2. 槽位列表与切换绑定
         responderProvider();
         HttpResponse<String> slots = send("GET", "/api/v1/slots", null, adminToken);
@@ -250,6 +267,8 @@ class AdminApiIntegrationTest {
             HttpResponse<String> memberAgents = send("GET", "/api/v1/agents", null, memberToken);
             assertThat(memberAgents.statusCode()).isEqualTo(200);
             assertThat(JSON.readTree(memberAgents.body()).isArray()).isTrue();
+            HttpResponse<String> memberIconUpload = send("POST", "/api/v1/agent-profiles/icon", null, memberToken);
+            assertThat(memberIconUpload.statusCode()).isEqualTo(403);
             HttpResponse<String> members = send("GET", "/api/v1/members?page=1&size=50", null, adminToken);
             JsonNode memberPage = JSON.readTree(members.body());
             assertThat(memberPage.path("total").asLong()).isGreaterThanOrEqualTo(2);
@@ -361,15 +380,20 @@ class AdminApiIntegrationTest {
     }
 
     private HttpResponse<String> uploadZip(byte[] zipBytes, String fileName, String token) throws Exception {
+        return uploadBytes("/api/v1/extensions/install", fileName, "application/zip", zipBytes, token);
+    }
+
+    private HttpResponse<String> uploadBytes(String path, String fileName, String contentType,
+            byte[] bytes, String token) throws Exception {
         String boundary = "----plugento-" + System.nanoTime();
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
         body.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n")
                 .getBytes(StandardCharsets.UTF_8));
-        body.write("Content-Type: application/zip\r\n\r\n".getBytes(StandardCharsets.UTF_8));
-        body.write(zipBytes);
+        body.write(("Content-Type: " + contentType + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(bytes);
         body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/extensions/install"))
+        HttpRequest request = HttpRequest.newBuilder(uri(path))
                 .timeout(Duration.ofSeconds(30))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
