@@ -16,6 +16,7 @@
 | [ADR-0010](ADR-0010-external-agents-runtime-and-sandbox.md) | 外部 Agent 独立成可选模块（连接器 + 沙箱，不使用槽位） | Accepted | 2026-12-19 |
 | [ADR-0011](ADR-0011-agent-execution-port-and-module-registry.md) | 泛化 Agent 执行端口与模块注册表/能力清单 | Accepted | 2026-12-19 |
 | [ADR-0012](ADR-0012-agent-runtime-base-docker-sandbox.md) | Agent 通过 runtime_kind 选择运行底座（外部底座走 Docker 云端沙箱） | Accepted | 2026-12-19 |
+| [ADR-0013](ADR-0013-model-picker-and-agent-runtime-image.md) | 管理端模型列表弹窗选择 + 内置外部底座统一镜像 | Accepted | 2026-12-19 |
 
 ## 模板
 

@@ -426,6 +426,7 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'llm.create', label: '新增模型配置' },
   { value: 'llm.update', label: '修改模型配置' },
   { value: 'llm.delete', label: '删除模型配置' },
+  { value: 'llm.models.fetch', label: '拉取模型列表' },
   { value: 'agent.create', label: '新增 Agent' },
   { value: 'agent.update', label: '修改 Agent' },
   { value: 'agent.delete', label: '删除 Agent' },
@@ -623,6 +624,113 @@ function AgentIconUpload({
         </Typography.Text>
       </Flex>
     </Flex>
+  );
+}
+
+function LlmModelPickerField({ token }: { token: string | null }) {
+  const form = Form.useFormInstance();
+  const { message } = AntApp.useApp();
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [options, setOptions] = useState<string[]>([]);
+  const [keyword, setKeyword] = useState('');
+
+  async function fetchModels(baseUrl?: string, apiKey?: string) {
+    if (!token) return;
+    if (!baseUrl?.trim()) {
+      message.warning('请先填写 Base URL');
+      return;
+    }
+    if (!apiKey?.trim()) {
+      message.warning('请先填写 API Key');
+      return;
+    }
+    setLoading(true);
+    try {
+      const list = await apiRequest<string[]>('/api/v1/llm-profiles/models', token, {
+        method: 'POST',
+        body: JSON.stringify({ baseUrl: baseUrl.trim(), apiKey: apiKey.trim() }),
+      });
+      setOptions(list);
+      setKeyword('');
+      setOpen(true);
+      if (list.length === 0) {
+        message.info('未获取到可用模型');
+      }
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '获取模型列表失败');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const filtered = options.filter((model) => model.toLowerCase().includes(keyword.trim().toLowerCase()));
+
+  return (
+    <>
+      <ProFormDependency name={['baseUrl', 'apiKey']}>
+        {({ baseUrl, apiKey }) => (
+          <ProFormText
+            name="model"
+            label="模型"
+            placeholder="输入模型名称，或点击右侧按钮从模型列表选择"
+            rules={[{ required: true, message: '请输入模型名称' }]}
+            fieldProps={{
+              addonAfter: (
+                <Button
+                  type="link"
+                  size="small"
+                  loading={loading}
+                  style={{ paddingInline: 4, height: 'auto' }}
+                  onClick={() => void fetchModels(baseUrl as string | undefined, apiKey as string | undefined)}
+                >
+                  获取模型
+                </Button>
+              ),
+            }}
+          />
+        )}
+      </ProFormDependency>
+      <Modal
+        open={open}
+        title="选择模型"
+        footer={null}
+        width={520}
+        onCancel={() => setOpen(false)}
+        destroyOnHidden
+      >
+        <Flex vertical gap={12}>
+          <Input.Search
+            allowClear
+            placeholder="搜索模型"
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+          <div style={{ maxHeight: 360, overflowY: 'auto' }}>
+            {filtered.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的模型" />
+            ) : (
+              <List
+                size="small"
+                dataSource={filtered}
+                renderItem={(item) => (
+                  <List.Item
+                    style={{ cursor: 'pointer', padding: '8px 6px' }}
+                    onClick={() => {
+                      form.setFieldValue('model', item);
+                      setOpen(false);
+                      message.success(`已选择模型：${item}`);
+                    }}
+                  >
+                    <Typography.Text code>{item}</Typography.Text>
+                  </List.Item>
+                )}
+              />
+            )}
+          </div>
+        </Flex>
+      </Modal>
+    </>
   );
 }
 
@@ -1972,7 +2080,7 @@ export default function App() {
                   placeholder="https://api.deepseek.com/v1"
                   rules={[{ required: true, message: '请输入 Base URL' }]}
                 />
-                <ProFormText name="model" label="模型" rules={[{ required: true, message: '请输入模型名称' }]} />
+                <LlmModelPickerField token={token} />
                 <ProFormText.Password name="apiKey" label="API Key" placeholder="只写不回显" />
                 <ProFormSwitch name="isDefault" label="设为默认" />
               </ModalForm>

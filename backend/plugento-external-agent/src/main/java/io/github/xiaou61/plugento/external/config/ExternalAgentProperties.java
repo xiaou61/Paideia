@@ -22,6 +22,6 @@ public record ExternalAgentProperties(
         dockerNetwork = dockerNetwork == null || dockerNetwork.isBlank() ? "bridge" : dockerNetwork.trim();
         runTimeoutSeconds = runTimeoutSeconds == null || runTimeoutSeconds <= 0 ? 600 : runTimeoutSeconds;
         defaultDockerImage = defaultDockerImage == null || defaultDockerImage.isBlank()
-                ? "node:22-bookworm-slim" : defaultDockerImage.trim();
+                ? "plugento-agent-runtime:latest" : defaultDockerImage.trim();
     }
 }

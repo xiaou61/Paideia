@@ -123,7 +123,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_EXTERNAL_AGENTS_ENABLED` | `false` | 模块总开关；关闭时不注册连接器接口与管理端菜单 |
 | `PLUGENTO_EXTERNAL_WORKSPACES_DIR` | `data/external-workspaces` | 外部 Agent 会话工作区根目录 |
 | `PLUGENTO_EXTERNAL_DEFAULT_SANDBOX_MODE` | `DOCKER` | 运行底座默认沙箱模式（目前外部底座统一走 Docker 云端沙箱；`LOCAL` 仅供内部/测试使用） |
-| `PLUGENTO_EXTERNAL_DEFAULT_DOCKER_IMAGE` | `node:22-bookworm-slim` | 自动补齐的内置运行底座默认镜像；生产可按 Docker 镜像源覆盖 |
+| `PLUGENTO_EXTERNAL_DEFAULT_DOCKER_IMAGE` | `plugento-agent-runtime:latest` | 自动补齐的内置运行底座默认镜像（定义见 `docker/agent-runtime/`，构建时可用镜像源/ npm 源参数） |
 | `PLUGENTO_EXTERNAL_DOCKER_COMMAND` | `docker` | Docker CLI 路径 |
 | `PLUGENTO_EXTERNAL_DOCKER_NETWORK` | `bridge` | DOCKER 沙箱网络模式（外部 Agent 调用模型 API 需要网络；离线场景可设 `none`） |
 | `PLUGENTO_EXTERNAL_RUN_TIMEOUT_SECONDS` | `600` | 单次外部 Agent 运行超时秒数，超时终止进程/容器 |

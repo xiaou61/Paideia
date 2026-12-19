@@ -4,6 +4,7 @@ import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.kernel.api.admin.LlmProfileApi;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +41,14 @@ public class LlmProfileController {
             @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @RequestBody LlmProfileApi.LlmProfileInput input) {
         return llmProfileApi.create(user.workspaceId(), input);
+    }
+
+    @AuditAction(action = "llm.models.fetch", description = "拉取模型列表", targetType = "llm_profile")
+    @PostMapping("/models")
+    public List<String> fetchModels(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @RequestBody LlmProfileApi.ModelListRequest request) {
+        return llmProfileApi.fetchModels(user.workspaceId(), request);
     }
 
     @AuditAction(action = "llm.update", description = "修改模型配置", targetType = "llm_profile")

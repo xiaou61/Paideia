@@ -92,7 +92,7 @@ frontend/
 | --- | --- | --- |
 | Agent 市场 | 工作区 Agent 卡片网格（默认/分类标签、描述、技能组合、提示词预览、编辑/设为默认/删除）；5 个官方模板卡片安装；新建/编辑（名称、图标 emoji 或上传图片、分类、描述、系统提示词、模型 Profile、绑定技能多选、默认/启用） | `SectionHead` 区块标题 + 计数胶囊、`AgentIcon`、等高 `Card` 网格（底部操作对齐）、`ModalForm`、Upload 图标（≤1MB，magic 校验） |
 | 技能市场 | 工作区技能卡片（插件/自定义、启停、Key、说明与提示词预览、编辑/删除或只读提示）+ 统一分页条；5 个技能模板卡片（已安装/可安装、一键安装） | `SectionHead`、等高卡片网格、`plugento-card-pagination` 分页条（总数 + 每页条数 + 分页器）、`ModalForm` |
-| 模型配置 | 模型分页、新增/编辑/删除、默认标识、`hasApiKey`（密钥不回显） | `ListPanel`（标题/提示/右侧「新增模型」）+ `PagedTable` + `ModalForm` |
+| 模型配置 | 模型分页、新增/编辑/删除、默认标识、`hasApiKey`（密钥不回显）；新增/编辑模型弹窗的「模型」字段右侧有「获取模型」按钮：按当前 Base URL + API Key 调用后端 `POST /api/v1/llm-profiles/models`，在弹窗中搜索/点选模型并回填 | `ListPanel`（标题/提示/右侧「新增模型」）+ `PagedTable` + `ModalForm` + `LlmModelPickerField`（`ProFormDependency` + 选择弹窗） |
 | 槽位绑定 | 14 个槽位按 4 组中文卡片展示（执行内核 / 模型与工具 / 存储与身份 / 策略与观测），当前实现高亮，可**拖拽**候选项到槽位卡片或点击切换；中文说明 | `SectionHead` 分组标题、等高 `Card`、原生 HTML5 拖拽 |
 | 扩展管理 | 扩展分页（启用/停用、信任等级、内置标记）；zip 安装（≤20MB）；配置抽屉（按 manifest config schema 动态字段，secret 不回显留空保持）；日志/健康抽屉（stderr 环形日志、lastError、连接状态）；版本历史与回滚 | `ListPanel`（右侧「安装插件 zip」）+ `PagedTable`（ID 单行省略、操作统一链接按钮）+ Drawer、动态 Form |
 | 运行记录 | 运行分页（状态、Token 右对齐、时间、错误、详情）；详情 820px 抽屉三 Tabs：**步骤**（瀑布图 + 时间线，含耗时/状态/摘要）、**事件**、**审计日志**；可从审计再跳到运行追踪 | `ListPanel` + `PagedTable` + Drawer、Tabs、Timeline、瀑布条 |

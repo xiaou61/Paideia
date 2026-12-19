@@ -1,6 +1,8 @@
 package io.github.xiaou61.plugento.kernel.application;
 
 import io.github.xiaou61.plugento.common.util.AuditChanges;
+import io.github.xiaou61.plugento.common.util.Json;
+import io.github.xiaou61.plugento.common.util.Texts;
 import io.github.xiaou61.plugento.kernel.api.admin.LlmProfileApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
@@ -8,10 +10,19 @@ import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileMapper;
 import io.github.xiaou61.plugento.kernel.persistence.LlmProfileRow;
 import io.github.xiaou61.plugento.kernel.security.SecretBox;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,6 +107,60 @@ public class LlmProfileService implements LlmProfileApi {
             throw new NotFoundException("模型 Profile 不存在");
         }
         AuditChanges.record(before, null);
+    }
+
+    @Override
+    public List<String> fetchModels(long workspaceId, ModelListRequest request) {
+        if (request == null || isBlank(request.baseUrl())) {
+            throw new IllegalArgumentException("请先填写 Base URL");
+        }
+        if (isBlank(request.apiKey())) {
+            throw new IllegalArgumentException("请先填写 API Key");
+        }
+        String base = request.baseUrl().trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (!base.startsWith("http://") && !base.startsWith("https://")) {
+            throw new IllegalArgumentException("Base URL 需以 http:// 或 https:// 开头");
+        }
+        String url = base.endsWith("/models") ? base : base + "/models";
+        try {
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", "Bearer " + request.apiKey().trim())
+                    .header("Accept", "application/json")
+                    .GET().build();
+            HttpResponse<String> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalArgumentException("获取模型列表失败：HTTP " + response.statusCode()
+                        + " " + Texts.truncate(response.body(), 200));
+            }
+            JsonNode root = Json.mapper().readTree(response.body());
+            JsonNode array = root != null && root.path("data").isArray() ? root.path("data")
+                    : root != null && root.path("models").isArray() ? root.path("models") : null;
+            Set<String> seen = new LinkedHashSet<>();
+            List<String> out = new ArrayList<>();
+            if (array != null) {
+                for (JsonNode item : array) {
+                    String id = item.isTextual() ? item.asText()
+                            : item.path("id").asText(item.path("name").asText(""));
+                    if (id != null && !id.isBlank() && seen.add(id)) {
+                        out.add(id);
+                    }
+                }
+            }
+            out.sort(String.CASE_INSENSITIVE_ORDER);
+            return out;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("获取模型列表被中断");
+        } catch (Exception e) {
+            throw new IllegalArgumentException("无法获取模型列表：" + e.getMessage());
+        }
     }
 
     private static Map<String, Object> snapshot(LlmProfileRow row) {

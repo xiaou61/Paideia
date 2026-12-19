@@ -60,16 +60,17 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
     private record TemplateDef(String key, String name, String icon, String category, String description,
             List<String> command) {}
 
+    private static final String BUILTIN_PERMISSION_MODE = "FULL_AUTO";
     private static final List<TemplateDef> TEMPLATE_DEFS = List.of(
             new TemplateDef("claude-code", "Claude Code", "✳️", "编程",
-                    "Anthropic Claude Code 编程 Agent（ACP 适配器，需已安装 claude CLI 或配置凭据）",
-                    List.of("npx", "-y", "@zed-industries/claude-code-acp")),
+                    "Claude Code 运行底座（Docker 镜像内置 OpenClaude + ACP 适配器，需配置 OPENAI_* 环境变量）",
+                    List.of("plugento-claude-acp.sh")),
             new TemplateDef("codex", "Codex", "⌨️", "编程",
-                    "OpenAI Codex CLI 编程 Agent（ACP 适配器，需已安装并登录 codex CLI）",
-                    List.of("npx", "-y", "@agentclientprotocol/codex-acp")),
+                    "Codex 运行底座（Docker 镜像内置 codex-acp，需配置 OPENAI_* 环境变量）",
+                    List.of("plugento-codex-acp.sh")),
             new TemplateDef("pi", "Pi", "🥧", "编程",
-                    "Pi 编程 Agent（ACP 适配器，需已安装 pi CLI）",
-                    List.of("npx", "-y", "pi-acp")));
+                    "Pi 运行底座（Docker 镜像内置 pi-acp，需配置 OPENAI_* 环境变量）",
+                    List.of("plugento-pi-acp.sh")));
 
     private final ExternalAgentMapper mapper;
     private final SecretCipher secretCipher;
@@ -96,7 +97,7 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
     public List<Template> templates() {
         return TEMPLATE_DEFS.stream().map(def -> new Template(def.key(), def.name(), def.icon(), def.category(),
                 def.description(), "ACP", def.command(), properties.defaultSandboxMode(),
-                properties.defaultDockerImage(), "WORKSPACE_WRITE", Map.of())).toList();
+                properties.defaultDockerImage(), BUILTIN_PERMISSION_MODE, Map.of())).toList();
     }
 
     @Override
@@ -120,7 +121,7 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
         row.secretEnvEnc = null;
         row.sandboxMode = properties.defaultSandboxMode();
         row.sandboxImage = properties.defaultDockerImage();
-        row.permissionMode = "WORKSPACE_WRITE";
+        row.permissionMode = BUILTIN_PERMISSION_MODE;
         row.enabled = false;
         row.createdAt = now;
         row.updatedAt = now;
@@ -430,7 +431,7 @@ public class ExternalAgentService implements ExternalAgentAdminApi, AgentExecuti
             row.secretEnvEnc = null;
             row.sandboxMode = properties.defaultSandboxMode();
             row.sandboxImage = properties.defaultDockerImage();
-            row.permissionMode = "WORKSPACE_WRITE";
+            row.permissionMode = BUILTIN_PERMISSION_MODE;
             row.enabled = true;
             row.createdAt = now;
             row.updatedAt = now;

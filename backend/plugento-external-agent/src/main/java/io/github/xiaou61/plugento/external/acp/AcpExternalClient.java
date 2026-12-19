@@ -44,6 +44,7 @@ public final class AcpExternalClient {
     private final Map<String, Boolean> seenToolCalls = new ConcurrentHashMap<>();
     private int nextId = 1;
     private String sessionId;
+    private boolean promptStarted;
 
     public AcpExternalClient(java.io.InputStream input, java.io.OutputStream output, String agentCwd,
             String permissionMode, String prompt, HarnessEventSink sink, AtomicBoolean cancelled, AtomicBoolean timedOut) {
@@ -110,6 +111,7 @@ public final class AcpExternalClient {
             Map<String, Object> promptParams = new LinkedHashMap<>();
             promptParams.put("sessionId", sessionId);
             promptParams.put("prompt", List.of(Map.of("type", "text", "text", prompt)));
+            promptStarted = true;
             request("session/prompt", promptParams);
             if (cancelled.get() || timedOut.get()) {
                 return;
@@ -167,6 +169,9 @@ public final class AcpExternalClient {
         String kind = update.path("sessionUpdate").asText();
         switch (kind) {
             case "agent_message_chunk" -> {
+                if (!promptStarted) {
+                    return;
+                }
                 JsonNode content = update.path("content");
                 if ("text".equals(content.path("type").asText())) {
                     String text = content.path("text").asText("");
