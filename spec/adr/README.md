@@ -18,6 +18,7 @@
 | [ADR-0012](ADR-0012-agent-runtime-base-docker-sandbox.md) | Agent 通过 runtime_kind 选择运行底座（外部底座走 Docker 云端沙箱） | Accepted | 2026-12-19 |
 | [ADR-0013](ADR-0013-model-picker-and-agent-runtime-image.md) | 管理端模型列表弹窗选择 + 内置外部底座统一镜像 | Accepted | 2026-12-19 |
 | [ADR-0014](ADR-0014-model-config-context-window-and-routing-plugin.md) | 模型配置仅加上下文窗口，高级模型路由作为插件 | Accepted | 2026-12-19 |
+| [ADR-0015](ADR-0015-model-routing-gateway-mvp.md) | 模型路由网关 MVP（Go + SQLite + 实时流转图） | Accepted | 2026-12-19 |
 
 ## 模板
 

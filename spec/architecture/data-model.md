@@ -2,9 +2,9 @@
 
 > 状态：Active · 版本：`0.0.1-rc.1` · 更新：2026-12-19
 
-## 1. 数据表总览（24 张）
+## 1. 数据表总览（24 张 MySQL + 6 张 Gateway SQLite）
 
-MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UTC。
+MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UTC。独立 Go 服务 `gateway/` 使用本地 SQLite（`gateway.db`，WAL），不与业务库共享连接。
 
 ### 1.1 账号与工作区（`plugento-account`，5 张）
 
@@ -52,6 +52,17 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
 | `agent_runtimes` | id, workspace_id, runtime_key(同工作区唯一), name, icon, category, description, protocol(ACP), command_json, env_json, secret_env_enc, sandbox_mode(默认 DOCKER；LOCAL 仅供内部/测试), sandbox_image, permission_mode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO), enabled, created_at, updated_at；唯一键 `(workspace_id, runtime_key)` | 外部 Agent **运行底座**定义；模块开启后按工作区自动补齐 `claude-code`/`codex`/`pi`（默认启用、Docker 沙箱、默认镜像 `node:22-bookworm-slim`）；`secret_env_enc` 用 `SecretBox` 加密，接口只返回 `secretKeys` 名称 |
+
+### 1.6 模型路由网关（`gateway/` 独立 SQLite，6 张）
+
+| 表 | 关键列 | 说明 |
+| --- | --- | --- |
+| `providers` | id, name, kind(默认 openai), base_url, timeout_seconds(默认 120), enabled, created_at, updated_at | 上游 Provider（OpenAI 兼容地址，指向 `/v1` 根） |
+| `provider_keys` | id, provider_id(FK CASCADE), name, api_key_enc(AES-256-GCM), key_prefix, weight, enabled, cooldown_until, last_error, created_at, updated_at | 上游 Key 池；接口只返回 `keyPrefix`/`hasApiKey`；运行时冷却状态在内存 keyHealth 并叠加展示 |
+| `models` | id, alias(唯一), context_window(默认 128000), enabled, created_at, updated_at | 对客户端暴露的模型别名与上下文窗口 |
+| `model_routes` | id, model_id(FK CASCADE), provider_id(FK CASCADE), upstream_model, priority(数字越小越先，默认 100), weight, enabled | 别名到 Provider/上游模型的路由行；失败按优先级与 Key 权重自动回退 |
+| `client_keys` | id, name, key_hash(唯一，SHA-256), key_prefix, allowed_models_json, enabled, created_at, updated_at | 虚拟客户端 Key（`sk-plg-...`），明文仅创建时返回一次；`allowed_models_json` 为空表示全部模型 |
+| `request_logs` | id(请求 ID), ts, path, client_name, client_key_id, requested_model, provider_id, provider_name, key_id, key_name, upstream_model, status(COMPLETED/FAILED), http_status, error, prompt_tokens, completion_tokens, cached_tokens, ttft_ms, duration_ms, speed_tps, reroutes, stream, breakdown_json, route_trace_json；索引 `(ts DESC)` | 异步写入的请求日志；`breakdown_json` 保存上下文分块，`route_trace_json` 保存每次尝试的 Provider/Key/结果/耗时 |
 
 ## 2. 实体关系
 

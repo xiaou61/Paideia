@@ -47,6 +47,19 @@ jobs:
           mkdir -p /tmp/plugin-sdk-classes
           javac -d /tmp/plugin-sdk-classes sdk/plugin-sdk-java/src/main/java/io/github/xiaou61/plugento/pluginsdk/*.java
 
+  gateway:
+    name: Model routing gateway (Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
+      - name: Go gateway tests
+        working-directory: gateway
+        run: go test ./...
+
   frontend:
     name: Frontend and SDK checks
     runs-on: ubuntu-latest

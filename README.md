@@ -29,6 +29,8 @@ sdk/channel-sdk/          渠道 SDK（Webhook 签名 / 消息结构）
 sdk/ui-sdk/               插件 UI 协议（plugin-ui/v1）说明
 sdk/harness-acp/          ACP Harness 适配说明
 docker/agent-runtime/     外部运行底座统一镜像（OpenClaude/Codex/Pi 的 ACP 适配器与包装脚本）
+gateway/                 独立 Go 模型路由网关（MVP：/v1 转发、多 Key/回退、SQLite 配置、流转图管理 UI，内嵌于二进制）
+frontend/apps/gateway/   模型路由网关管理端前端（构建产物嵌入 gateway 二进制）
 docs/                     插件开发指南等产品文档
 spec/                     设计与规范元仓库（按文件夹：product/ architecture/ api/ frontend/ agents/ extensions/ operations/ adr/）
 .agent/notes/             架构与规划笔记（含 SVG 图）
@@ -50,8 +52,9 @@ scripts/                  本地测试辅助脚本
 - **管理端**：分组导航（4 组 9 页）、统一分页、操作日志详情（请求参数与变更差异）、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情 820px 抽屉三 Tabs（步骤瀑布图与时间线、事件、关联审计日志互链）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
 - **Agent 可选运行底座（可选模块，默认关闭）**：`plugento-external-agent` 让新建/编辑 Agent 时可以选择运行底座：自建（NATIVE）或 Claude Code / Codex / Pi 等外部底座，外部底座在 Docker 云端沙箱中经 ACP 执行，不占用 14 槽位；内置底座自动补齐（默认镜像 `plugento-agent-runtime:latest`，定义见 [`docker/agent-runtime/`](docker/agent-runtime/README.md)）、密钥加密、管理端「运行底座」页、工作台「外部」标签与工具卡片；通过 `PLUGENTO_EXTERNAL_AGENTS_ENABLED=true` 开启。
+- **模型路由网关（MVP，独立 Go 服务 `gateway/`）**：OpenAI 兼容数据面 `/v1/chat/completions`、`/v1/responses`、`/v1/models`；管理端可配置 Provider 与多 Key 池（AES-256-GCM 加密）、模型别名/上下文窗口/路由优先级与权重、客户端虚拟 Key 与模型白名单；首字节前失败自动切换 Key/路由并冷却；SSE 实时流转图动画、最近请求决策链、路由轨迹与上下文窗口分块/提示词缓存命中展示；`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true` 强制虚拟 Key 鉴权；详见 [`gateway/README.md`](gateway/README.md)。
 - **Agent 运行追踪（MVP）**：独立 Trace 表（`trace_runs` / `trace_spans` / `trace_events`）+ 独立 MySQL 连接池；热路径只入队（Redis Streams，未配置时内存队列），后台批量写入；Run 状态/usage/审计留在业务 MySQL；OTLP/HTTP JSON + Protobuf 入口 `POST /v1/traces` 与 gRPC 4317；分级采样（默认 0.2，错误/Run 摘要/确认事件始终保留）；7/30/90 天分级保留清理；管理端运行详情抽屉提供步骤瀑布图、事件时间线与关联审计日志互链。
-- **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、前端构建、TS SDK 测试、Python/Java SDK 检查。
+- **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、Go 网关测试、前端构建、TS SDK 测试、Python/Java SDK 检查。
 
 ## 环境
 

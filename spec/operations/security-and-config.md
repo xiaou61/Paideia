@@ -128,13 +128,26 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_EXTERNAL_DOCKER_NETWORK` | `bridge` | DOCKER 沙箱网络模式（外部 Agent 调用模型 API 需要网络；离线场景可设 `none`） |
 | `PLUGENTO_EXTERNAL_RUN_TIMEOUT_SECONDS` | `600` | 单次外部 Agent 运行超时秒数，超时终止进程/容器 |
 
-### 5.4 测试专用
+### 5.4 模型路由网关（独立 Go 服务 `gateway/`）
+
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PLUGENTO_GATEWAY_ADDR` | `:9000` | 网关监听地址；生产建议只监听回环并由 nginx 反代 |
+| `PLUGENTO_GATEWAY_DATA_DIR` | `./data` | 数据目录（SQLite `gateway.db`） |
+| `PLUGENTO_GATEWAY_SECRET_KEY` 🔒 | 开发默认值（启动告警） | 上游 Provider Key 的 AES-256-GCM 加密密钥；生产必须显式设置随机长密钥 |
+| `PLUGENTO_GATEWAY_ADMIN_TOKEN` 🔒 | 空（管理 API 无鉴权，启动告警） | 管理 API 与管理 UI 登录 Token；生产必须设置 |
+| `PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY` | `false` | `true` 时 `/v1/*` 必须携带有效虚拟客户端 Key（`sk-plg-...`）；生产建议 `true` |
+| `PLUGENTO_GATEWAY_WEB_DIR` | 空（内嵌 UI） | 可选：使用外置管理 UI 静态目录 |
+
+- 安全约束：上游 Key 只以 `enc:v1:` 密文落库、接口与日志只出现脱敏前缀；客户端虚拟 Key 只存 SHA-256 哈希、明文只在创建响应返回一次；请求日志默认不保存完整请求/响应正文；管理端 Token 通过 `Authorization: Bearer` 或 `X-Admin-Token` 传递。真实密钥只写在服务器本机 `EnvironmentFile`（如 `/opt/plugento-gateway/gateway.env`，权限 600），不入库仓库。
+
+### 5.5 测试专用
 
 | 环境变量 | 说明 |
 | --- | --- |
 | `PLUGENTO_TEST_DB_URL` / `_USER` / `_PASSWORD` 🔒 | 测试库连接，仅 `scripts/test-db.sh` 从 `backend/config/test-db.local.env` 读取或由 CI 注入 |
 
-### 5.5 本地敏感配置示例文件
+### 5.6 本地敏感配置示例文件
 
 仓库只提交 `.env.example` 一类占位模板（键名 + 空值/说明）。真实值放被忽略文件，例如：
 

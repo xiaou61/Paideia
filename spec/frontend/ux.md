@@ -43,6 +43,7 @@ frontend/
   package.json
   apps/web      → @plugento/web     工作台（Vite）
   apps/admin    → @plugento/admin   管理端（Vite）
+  apps/gateway  → @plugento/gateway-ui 模型路由网关管理端（Vite，产物输出到 gateway/internal/web/dist）
   packages/core → @plugento/core    apiRequest / apiLogin / uploadForm / streamSse / 类型 / token 存取
   packages/ui   → @plugento/ui      组件库与主题
   packages/plugin-ui → @plugento/plugin-ui iframe 插件 UI 宿主
@@ -126,6 +127,17 @@ frontend/
 - 长内容（工具参数、审计 JSON、事件 payload）使用等宽字体并单行省略/滚动，抽屉可滚动。
 - 空状态使用 `Empty`/`Welcome`；加载态使用 `Spin`/`Skeleton`；危险操作使用 `Popconfirm`。
 
-## 8. 历史
+## 8. 模型路由网关管理端（`apps/gateway`）
+
+Go 网关 `gateway/` 内嵌的独立管理 SPA（同样只从 `@plugento/ui` 导入组件，白蓝企业风；登录使用 Admin Token 存 `localStorage`，所有请求带 `Authorization: Bearer`）：
+
+- **布局**：左侧 224px 白底导航（流转图 / Provider 与 Key / 模型路由 / 客户端 Key / 请求日志），顶栏标题说明 + 退出，内容区最大宽度 1480px。
+- **流转图**：顶部 5 张统计卡（总请求 / 改道 / 活跃请求 / Prompt Tokens / Completion Tokens）；中间 SVG 流转画布展示三列节点：客户端（Plugento Agent / 外部运行底座 / OpenAI 客户端）→ 中央 `plugento-gateway` 节点 → 右侧最多 4 个 Provider 卡片；连接线为贝塞尔路径，请求进行中时客户端到网关、网关到 Provider 的路径以虚线流动 + `<animateMotion>` 光点动画（阶段色：开始浅蓝 / 选路靛蓝 / 流式蓝 / 完成绿 / 失败红），网关节点与当前节点高亮/脉冲；Provider 卡片显示 Key 数量或当前请求的 `生成中·首字` / `耗时·tok/s` / `失败原因`；下方「最近请求是怎么路由的」实时列表（SSE 推送进行中请求 + 最近日志），展示决策链、耗时、首字、速度、tokens、缓存命中与改道次数，点击打开详情抽屉。SSE 通过 `fetch` 读取 `/admin/api/stream`（带 Authorization header），断线 2.5s 重连，事件完成 9 秒后从动画列表移除。
+- **Provider 与 Key**：每个 Provider 一张白底面板（名称/类型/启停/超时/Base URL + 操作按钮），内嵌 Key 表格（名称、脱敏前缀、权重、启用/冷却状态及 lastError Tooltip、编辑/删除）；Provider 弹窗字段：名称、Base URL、类型（openai / anthropic 预留）、超时秒数、启用；Key 弹窗字段：名称、API Key（编辑时留空保持）、权重、启用。
+- **模型路由**：表格展示模型别名、上下文窗口、按优先级排列的路由标签（`P{priority} · Provider → 上游模型`）、启用状态；编辑弹窗含别名、上下文窗口数字输入、启用 Switch 与动态 `Form.List` 路由行（Provider 下拉 / 上游模型 / 优先级 / 权重 / 启用 / 移除 / 添加路由）。
+- **客户端 Key**：列表展示名称、Key 前缀、允许模型（空 = 全部模型）、状态、创建时间；签发后顶部蓝底提示只在本次展示一次明文 Key（可复制），编辑不可改明文 Key。
+- **请求日志**：状态筛选 + 按模型搜索 + 分页（10/20/50 + 快速跳转）；表格列：时间、客户端、请求模型、路由结果、状态、耗时/首字、Prompt+Completion Tokens 与缓存、改道、查看；详情抽屉 `RequestDetailContent` 展示完整元信息、错误、路由轨迹（每次尝试的 Provider/Key/上游模型/outcome/HTTP 状态/耗时/错误）以及 `ContextBreakdownCard`：已用/上下文窗口大数字与占比、提示词缓存命中率与绿色进度条、按类别着色的上下文分块（系统提示词紫、工具定义青、文件/图片绿、工具结果橙、对话轮次蓝、剩余空间灰色虚线）及各块 token 占比。
+
+## 9. 历史
 
 - 曾实现“玻璃拟态”主题（提交 `f9195788`），实际评审后被否；在 `08bf4117` 整体替换为当前白蓝企业风。[ADR-0003](../adr/ADR-0003-clean-white-blue-enterprise-ui.md)

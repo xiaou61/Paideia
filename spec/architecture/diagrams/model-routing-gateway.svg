@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="430" viewBox="0 0 680 430" role="img">
+  <title>Plugento 模型路由网关架构草案</title>
+  <desc>客户端经 Go 单二进制网关的数据面转发到上游 Provider，控制面负责管理 API、配置、日志与实时流转动画事件流。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <style>
+      text { font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
+      .th { font-size: 14px; font-weight: 500; }
+      .ts { font-size: 12px; }
+      .arr { stroke: #475569; stroke-width: 1; fill: none; }
+      .c-gray rect { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 0.8; }
+      .c-gray .th { fill: #1e293b; }
+      .c-gray .ts { fill: #475569; }
+      .c-blue rect { fill: #e6f1fb; stroke: #185fa5; stroke-width: 0.8; }
+      .c-blue .th { fill: #0c447c; }
+      .c-purple rect { fill: #eeedfe; stroke: #534ab7; stroke-width: 0.8; }
+      .c-purple .th { fill: #3c3489; }
+      .c-purple .ts { fill: #534ab7; }
+      .c-teal rect { fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.8; }
+      .c-teal .th { fill: #085041; }
+      .c-teal .ts { fill: #0f6e56; }
+      .c-amber rect { fill: #faeeda; stroke: #854f0b; stroke-width: 0.8; }
+      .c-amber .th { fill: #633806; }
+      .c-amber .ts { fill: #854f0b; }
+    </style>
+  </defs>
+
+  <g class="c-gray">
+    <rect x="24" y="66" width="140" height="52" rx="8"/>
+    <text class="th" x="94" y="84" text-anchor="middle" dominant-baseline="central">Plugento Agent</text>
+    <text class="ts" x="94" y="102" text-anchor="middle" dominant-baseline="central">Native · 工作台</text>
+  </g>
+  <g class="c-gray">
+    <rect x="24" y="124" width="140" height="52" rx="8"/>
+    <text class="th" x="94" y="142" text-anchor="middle" dominant-baseline="central">外部运行底座</text>
+    <text class="ts" x="94" y="160" text-anchor="middle" dominant-baseline="central">Claude · Codex · Pi</text>
+  </g>
+  <g class="c-gray">
+    <rect x="24" y="182" width="140" height="52" rx="8"/>
+    <text class="th" x="94" y="200" text-anchor="middle" dominant-baseline="central">其他客户端</text>
+    <text class="ts" x="94" y="218" text-anchor="middle" dominant-baseline="central">OpenAI 兼容调用</text>
+  </g>
+
+  <line class="arr" x1="164" y1="92" x2="202" y2="92" marker-end="url(#arrow)"/>
+  <line class="arr" x1="164" y1="150" x2="202" y2="150" marker-end="url(#arrow)"/>
+  <line class="arr" x1="164" y1="208" x2="202" y2="208" marker-end="url(#arrow)"/>
+
+  <g class="c-blue">
+    <rect x="190" y="40" width="300" height="356" rx="16"/>
+    <text class="th" x="206" y="64">plugento-gateway · Go 单二进制</text>
+  </g>
+  <g class="c-purple">
+    <rect x="206" y="80" width="268" height="140" rx="10"/>
+    <text class="th" x="222" y="100">数据面 · 流式代理</text>
+    <text class="ts" x="222" y="122">协议入口：OpenAI 兼容 /v1</text>
+    <text class="ts" x="222" y="142">路由：优先级 · 权重 · 回退 · 熔断</text>
+    <text class="ts" x="222" y="162">Key 池 · 首字节前重试 · SSE 透传</text>
+    <text class="ts" x="222" y="182">Token · 缓存 · TTFT 实时统计</text>
+  </g>
+  <g class="c-teal">
+    <rect x="206" y="236" width="268" height="84" rx="10"/>
+    <text class="th" x="222" y="256">控制面 · 管理与实时流转</text>
+    <text class="ts" x="222" y="278">Admin API · 配置热更新</text>
+    <text class="ts" x="222" y="298">SSE 事件流 → 流转动画 · 请求明细</text>
+  </g>
+  <g class="c-gray">
+    <rect x="206" y="332" width="268" height="48" rx="10"/>
+    <text class="th" x="222" y="350">配置与日志 · SQLite（可选 MySQL）</text>
+    <text class="ts" x="222" y="368">Provider / Key / 路由 / 请求日志</text>
+  </g>
+
+  <line class="arr" x1="490" y1="110" x2="520" y2="110" marker-end="url(#arrow)"/>
+  <line class="arr" x1="490" y1="186" x2="520" y2="186" marker-end="url(#arrow)"/>
+  <line class="arr" x1="490" y1="262" x2="520" y2="262" marker-end="url(#arrow)"/>
+
+  <g class="c-amber">
+    <rect x="526" y="78" width="134" height="64" rx="8"/>
+    <text class="th" x="593" y="100" text-anchor="middle" dominant-baseline="central">Provider A</text>
+    <text class="ts" x="593" y="120" text-anchor="middle" dominant-baseline="central">多 Key · 模型映射</text>
+  </g>
+  <g class="c-amber">
+    <rect x="526" y="154" width="134" height="64" rx="8"/>
+    <text class="th" x="593" y="176" text-anchor="middle" dominant-baseline="central">Provider B</text>
+    <text class="ts" x="593" y="196" text-anchor="middle" dominant-baseline="central">OpenAI 兼容</text>
+  </g>
+  <g class="c-amber">
+    <rect x="526" y="230" width="134" height="64" rx="8"/>
+    <text class="th" x="593" y="252" text-anchor="middle" dominant-baseline="central">Provider C</text>
+    <text class="ts" x="593" y="272" text-anchor="middle" dominant-baseline="central">备用 / 降级</text>
+  </g>
+</svg>

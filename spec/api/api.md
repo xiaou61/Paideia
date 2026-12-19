@@ -106,7 +106,41 @@
 | PATCH | `/api/v1/admin/external-agents/{id}` | 修改连接器（`secretEnv` 非空项合并更新，空值保持原密钥）；启用 DOCKER 时必须配置 `sandboxImage`；审计 `external.update` |
 | DELETE | `/api/v1/admin/external-agents/{id}` | 删除连接器；审计 `external.delete` |
 
-## 5. OTLP 接入（对外）
+## 5. 模型路由网关 API（独立 Go 服务 `gateway/`）
+
+网关默认同端口同时提供数据面 `/v1/*`、管理 API `/admin/api/*` 与内嵌管理 UI；与 Plugento 后端 `/api/v1` 独立，部署说明见 [gateway/README.md](../../gateway/README.md)。
+
+### 5.1 数据面（OpenAI 兼容）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/healthz` | `{status:"ok", time}` |
+| GET | `/v1/models` | `{object:"list", data:[{id: 模型别名, object:"model", created, owned_by:"plugento-gateway"}]}`；`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true` 时需 `Authorization: Bearer sk-plg-...` |
+| POST | `/v1/chat/completions` | 请求体透传并把 `model` 替换为选中的上游模型；流式 SSE 原样透传并解析 usage（兼容 `prompt_tokens/completion_tokens/prompt_cache_hit_tokens/prompt_tokens_details.cached_tokens`）；响应头附 `X-Plugento-Request-Id`、`X-Plugento-Provider` |
+| POST | `/v1/responses` | 同上，转发到上游 `{baseUrl}/responses`，解析 `input_tokens/output_tokens/input_tokens_details.cached_tokens` 与 `response.output_text.delta` |
+
+- 错误统一 `{"error":{"message":"...","type":"..."}}`；模型未配置 404 `model_not_found`；客户端 Key 不允许该模型 403 `permission_error`；全部上游失败 502/503 `gateway_error`。
+- 处理顺序：解析 body/model → 校验客户端 Key 与允许模型 → 按模型别名查内存路由快照 → 按 `priority` 升序尝试路由，同 Provider 内按 `weight` 轮询 Key；首字节写出前遇到可重试上游状态（401/403/404/408/429/5xx）、超时或网络错误则切换 Key/下一条路由，并把失败 Key 置入冷却（401/403 600s、429 取 `Retry-After` 或 30s 上限 300s、其他 15s）；成功后清空冷却。
+- 非流式响应在响应体解析 usage；流式在转发过程中解析 SSE `data:` 中的 usage 与文本增量；上游未返回 usage 时 `promptTokens` 用上下文字符估算、`completionTokens` 用文本估算。
+
+### 5.2 管理 API（`Authorization: Bearer <PLUGENTO_GATEWAY_ADMIN_TOKEN>`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/overview` | `{stats, active, providers, models, clientKeys, recentRequests}` |
+| GET | `/admin/api/stream` | SSE 实时事件流（`data:` 为 `{type, ts, data}`）：`request.started`、`route.decided`、`upstream.first_token`、`request.completed`、`request.failed`；附带最近 80 条环形缓冲与 15s 心跳 |
+| GET/POST | `/admin/api/providers` | Provider 列表（含 keys）/ 新增 `{name,kind,baseUrl,timeoutSeconds,enabled}`（baseUrl 需 http/https） |
+| PATCH/DELETE | `/admin/api/providers/{id}` | 修改 / 删除 Provider（级联删除 Key 与路由） |
+| POST | `/admin/api/providers/{id}/keys` | 新增上游 Key `{name,apiKey,weight,enabled}`；`apiKey` 加密存储，响应只含 `keyPrefix` |
+| PATCH/DELETE | `/admin/api/keys/{id}` | 修改 Key（`apiKey` 留空保持原值，填写则替换并清除冷却）/ 删除 |
+| GET/POST | `/admin/api/models` | 模型路由列表 / 新增 `{alias,contextWindow(1024~10000000),enabled,routes:[{providerId,upstreamModel,priority,weight,enabled}]}` |
+| PATCH/DELETE | `/admin/api/models/{id}` | 修改模型路由（`routes` 缺省保持原路由）/ 删除 |
+| GET/POST | `/admin/api/client-keys` | 客户端 Key 列表 / 签发 `{name,allowedModels,enabled}`；POST 响应额外返回一次明文 `key`（`sk-plg-...`） |
+| PATCH/DELETE | `/admin/api/client-keys/{id}` | 修改名称/允许模型/启用状态（不可改明文 Key）/ 删除 |
+| GET | `/admin/api/requests?page=&size=&status=&model=` | 请求日志分页（`{items,total,page,size}`，默认 1/10，size ≤100） |
+| GET | `/admin/api/requests/{id}` | 请求详情（含 `breakdown` 上下文分块与 `routeTrace` 路由轨迹） |
+
+## 6. OTLP 接入（对外）
 
 | 协议 | 路径/端口 | Content-Type | 鉴权 |
 | --- | --- | --- | --- |
@@ -119,11 +153,11 @@
 - 鉴权失败返回 HTTP 401 / gRPC `UNAUTHENTICATED`；无 API Key 配置时默认不鉴权（生产必须配置）；
 - 响应：JSON `{}`；Protobuf 空 `ExportTraceServiceResponse`。
 
-## 6. 审计动作清单
+## 7. 审计动作清单
 
 `auth.login`、`auth.login.failed`、`auth.refresh`、`auth.refresh.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`llm.models.fetch`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`、`external.install`、`external.create`、`external.update`、`external.delete`。
 
-## 7. 错误与审计注意点
+## 8. 错误与审计注意点
 
 - 不记录请求体中的密码/令牌/密钥：`AuditRequestCachingFilter` 仅缓存 JSON（64KB 上限），`WebAuditSupport` 对敏感键统一替换 `******`（字符串截断 400、整体 JSON 截断 4000）。
 - 审计写入失败只打 warn，不影响业务请求；创建类接口可通过请求属性 `plugento.audit.targetId` 指定目标 ID（`run.start` 已使用）。

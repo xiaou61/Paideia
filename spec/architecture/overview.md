@@ -77,6 +77,16 @@ Codex、Claude Code、Pi 等外部 Agent 自带完整执行循环、模型与工
 - **沙箱**：`SandboxLauncher` 支持 `LOCAL`（受信任本机进程：独立会话工作区、清理宿主环境仅保留 PATH/HOME/LANG + 连接器 env、取消时杀进程树）与 `DOCKER`（`docker run --rm -i`：只挂载会话工作区、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入连接器 env、可配置网络）。
 - **状态与追踪**：`sessions`/`runs` 增加 `agent_kind`、`external_runtime_id`；外部 Run 复用 `runs`/`messages`/SSE/RunEventHub/Trace 与审计，不写 `run_steps`。
 
+### 3.2 模型路由网关（独立 Go 服务 `gateway/`，MVP）
+
+高级模型路由按 [ADR-0014](../adr/ADR-0014-model-config-context-window-and-routing-plugin.md) 作为插件化能力独立交付，不侵入 Java 内核（架构图见 [diagrams/model-routing-gateway.svg](diagrams/model-routing-gateway.svg)）：
+
+- **形态**：`gateway/` 独立 Go 模块（Go 1.26 + `modernc.org/sqlite`，纯 Go 单二进制），同时提供数据面 `/v1/*`、控制面 `/admin/api/*` 与内嵌管理 UI（`frontend/apps/gateway` 构建产物经 `go:embed` 打入二进制）；Plugento 把模型配置或外部底座的 Base URL 指向网关即可接入。
+- **数据面**：`GET /v1/models`、`POST /v1/chat/completions`、`POST /v1/responses`；按模型别名查内存路由快照（`atomic.Pointer`，配置变更热更新），按优先级尝试 Provider 路由、按权重轮询 Provider 下多 Key；首字节返回前遇到 `401/403/404/408/429/5xx`/超时/网络错误自动切换 Key 或下一条路由，失败 Key 进入冷却（401/403 10 分钟、429 按 Retry-After 或 30 秒、其他 15 秒），成功即清除；SSE 原样透传并解析 usage（chat 与 responses 字段均兼容，缺省时用上下文/文本估算）。
+- **控制面与存储**：SQLite 表 `providers / provider_keys / models / model_routes / client_keys / request_logs`；上游 Key 用加密盒（`PLUGENTO_GATEWAY_SECRET_KEY` 派生 AES-256-GCM）存储，只回显脱敏前缀；客户端虚拟 Key（`sk-plg-...`）只存 SHA-256 哈希、明文仅创建时返回一次；请求日志异步入队写入，记录路由轨迹、TTFT、耗时、速度、prompt/completion/cached tokens 与上下文分块。
+- **实时流转图**：网关通过 `/admin/api/stream` SSE 推送 `request.started` / `route.decided` / `upstream.first_token` / `request.completed` / `request.failed`，管理 UI 用 SVG + `animateMotion` 实时绘制客户端 → 网关 → Provider 的流转动画、最近请求解释与上下文窗口分块。
+- **边界**：MVP 不含 Anthropic `/v1/messages`、嵌入接口、语义缓存、多实例共享状态；暂不支持按 Agent 限额/路由规则（后续插件增强）。
+
 ## 4. 核心运行时链路
 
 ```
@@ -114,6 +124,7 @@ pnpm workspace（`frontend/`）：
 | --- | --- |
 | `apps/web` | 工作台 SPA：登录、Agent 选择、分页会话、消息流/SSE、技能/附件、确认卡、产物面板 |
 | `apps/admin` | 管理端 SPA：分组导航 + 9 个页面、统一 `PagedTable`、抽屉/Modal 管理 |
+| `apps/gateway` | 模型路由网关管理端 SPA：实时流转图、Provider/Key、模型路由、客户端 Key、请求日志；构建产物输出到 `gateway/internal/web/dist` 供 Go embed |
 | `packages/core` | 共享类型、`apiRequest`/`apiLogin`/`uploadForm`、`streamSse`、Token 存取 |
 | `packages/ui` | 组件库封装：Ant Design 6 + Ant Design X 2 + ProComponents 3、白蓝主题 token、`PagedTable`、`AgentIcon`、全局 base.css |
 | `packages/plugin-ui` | 插件 iframe UI 宿主 `PluginFrame`，实现 `plugin-ui/v1` postMessage 桥与安全校验 |
@@ -129,11 +140,14 @@ pnpm workspace（`frontend/`）：
                             ├── /api/          → backend :port
                             ├── /v1/traces     → backend :port（OTLP HTTP JSON/Protobuf）
                             └── /actuator/health → backend
+[Gateway UI + /v1 + /admin/api] ──► [plugento-gateway :9000]（独立 Go 服务，可选）
+                                      ├── SQLite gateway.db（Provider/Key/路由/请求日志）
+                                      └── 上游 LLM Provider（OpenAI 兼容 / Responses，多 Key 轮询回退）
 [OTLP gRPC Client] ──4317──► backend
 [backend] ──► MySQL（业务库 + trace 表，业务连接池 + Trace 独立连接池）
           ──► Redis/Valkey（Trace Streams 消费组）
           ──► 插件子进程（python/其他 MCP stdio）与数据目录 data/{files,artifacts,extensions}
-          ──► LLM Provider（OpenAI 兼容，可经代理）
+          ──► LLM Provider（OpenAI 兼容，可经代理或 plugento-gateway）
 ```
 
 > 实际地址、端口映射、凭据、服务器信息不在仓库内记录，见部署环境本机配置与 [operations/security-and-config.md](../operations/security-and-config.md)/[operations/testing-and-delivery.md](../operations/testing-and-delivery.md)。
@@ -147,5 +161,7 @@ pnpm workspace（`frontend/`）：
 - 运行追踪 MVP：[ADR-0005](../adr/ADR-0005-agent-run-tracing-mvp.md)
 - OTLP Protobuf/gRPC、采样与 Trace UI：[ADR-0006](../adr/ADR-0006-otlp-protobuf-grpc-sampling-trace-ui.md)
 - JWT `jti` 唯一性：[ADR-0007](../adr/ADR-0007-jwt-jti.md)
+- 模型配置上下文窗口与路由插件化：[ADR-0014](../adr/ADR-0014-model-config-context-window-and-routing-plugin.md)
+- 模型路由网关 MVP（Go + SQLite + 流转图）：[ADR-0015](../adr/ADR-0015-model-routing-gateway-mvp.md)
 - 扩展配置环境变量注入：[ADR-0008](../adr/ADR-0008-extension-config-env-injection.md)
 - Spec 元仓库：[ADR-0009](../adr/ADR-0009-spec-meta-repo.md)

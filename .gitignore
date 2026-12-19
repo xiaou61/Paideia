@@ -119,3 +119,7 @@ desktop.ini
 /package.json
 /pnpm-lock.yaml
 /.agent/html.rar
+
+# ---- 模型路由网关 UI：构建产物嵌入 Go 二进制，随仓库提交 ----
+!gateway/internal/web/dist/
+!gateway/internal/web/dist/**
