@@ -13,7 +13,7 @@ spec/
 │   └── product/glossary.md                   术语表
 ├── architecture/
 │   ├── overview.md                   总体架构、11 个模块、14 个槽位、运行时链路、前端结构、部署拓扑
-│   ├── data-model.md                 23 张表、实体关系、状态机、保留与迁移规则
+│   ├── data-model.md                 24 张表、实体关系、状态机、保留与迁移规则
 │   └── diagrams/                     架构图与业务流程图（4 张 SVG）
 ├── api/
 │   └── api.md                        REST / SSE / OTLP 接口、统一分页、鉴权、错误格式、审计动作

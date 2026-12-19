@@ -1,5 +1,6 @@
 package io.github.xiaou61.plugento.kernel.security;
 
+import io.github.xiaou61.plugento.kernel.api.security.SecretCipher;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /** 密钥加解密：AES-256-GCM，格式 {@code enc:v1:<base64(iv || ciphertext)>}。 */
 @Component
-public class SecretBox {
+public class SecretBox implements SecretCipher {
 
     private static final String PREFIX = "enc:v1:";
     private static final int IV_LENGTH = 12;

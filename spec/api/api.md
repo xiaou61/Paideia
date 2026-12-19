@@ -28,13 +28,13 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/agents` | 登录 | 当前工作区已启用 Agent 列表（`AgentProfileView` 含 icon/category/skillKeys/isDefault） |
+| GET | `/api/v1/agents` | 登录 | 统一 Agent 目录：`AgentCatalogItem[]`（`id,kind(NATIVE/EXTERNAL),runtimeId,runtimeKey,name,description,systemPrompt,modelProfileId,isDefault,enabled,icon,category,skillKeys,protocol,permissionMode,sandboxMode`）；外部 Agent 仅在可选模块开启且连接器启用时出现 |
 | GET | `/api/v1/skills` | 登录 | 合并插件技能与已启用自定义技能（`SkillView(key,name,description)`） |
-| POST | `/api/v1/sessions` | 登录 | `{title?, agentProfileId?}` → `SessionView`（绑定 Agent；缺省用默认 Agent） |
+| POST | `/api/v1/sessions` | 登录 | `{title?, agentProfileId?, externalRuntimeId?}` → `SessionView(…,agentKind,externalRuntimeId)`；`agentProfileId` 与 `externalRuntimeId` 互斥；缺省用默认自建 Agent；外部连接器不存在/未启用返回 400 |
 | GET | `/api/v1/sessions?page=&size=` | 登录 | 当前用户会话分页 `PageResult<SessionView>`（按 updated_at desc） |
 | GET | `/api/v1/sessions/{sessionId}` | 登录/所有者 | `SessionDetail(session, messages[])` |
 | DELETE | `/api/v1/sessions/{sessionId}` | 登录/所有者 | 204 |
-| POST | `/api/v1/sessions/{sessionId}/runs` | 登录/所有者 | `{content, attachmentIds[], skillKey?}` → `RunView`；审计 `run.start`（targetId=runId） |
+| POST | `/api/v1/sessions/{sessionId}/runs` | 登录/所有者 | `{content, attachmentIds[], skillKey?}` → `RunView`；审计 `run.start`（targetId=runId）。外部会话忽略 `skillKey`：附件复制到会话工作区，运行外部连接器的 ACP 会话 |
 | GET | `/api/v1/runs/{runId}` | 登录/所有者 | Run 状态、tokens、错误、时间 |
 | POST | `/api/v1/runs/{runId}/confirm` | 登录/所有者 | `{stepId, approve}` 幂等；审计 `run.confirm` |
 | POST | `/api/v1/runs/{runId}/cancel` | 登录/所有者 | 取消运行；审计 `run.cancel` |
@@ -90,6 +90,20 @@
 | GET | `/api/v1/admin/usage/summary` | `{requests,promptTokens,completionTokens,avgLatencyMs}` |
 | GET | `/api/v1/admin/audit-logs?page=&size=&keyword=&action=&success=` | 操作日志分页（含 `workspace_id=0` 全局认证事件），keyword 模糊匹配操作人/描述/动作/路径/targetId |
 
+### 4.4 外部 Agent（可选模块，默认关闭）
+
+模块关闭时 `/api/v1/admin/external-agents/**` 统一返回 404，管理端不显示「外部 Agent」菜单，`/api/v1/agents` 仅返回自建 Agent。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/admin/external-agents/status` | `{enabled:true, sandboxModes:["LOCAL","DOCKER"], permissionModes, defaultSandboxMode, dockerNetwork}` |
+| GET | `/api/v1/admin/external-agents/templates` | 3 个连接器模板：`claude-code`、`codex`、`pi`（含默认 ACP 启动命令） |
+| POST | `/api/v1/admin/external-agents/templates/{templateKey}/install` | 安装模板（同 Key 报错；默认未启用）；审计 `external.install` |
+| GET | `/api/v1/admin/external-agents?page=&size=` | 连接器分页；`secretEnv` 不回显，仅返回 `secretKeys` |
+| POST | `/api/v1/admin/external-agents` | 新增连接器 `{runtimeKey,name,icon,category,description,protocol,command[],sandboxMode,sandboxImage,permissionMode,env,secretEnv,enabled}`；审计 `external.create` |
+| PATCH | `/api/v1/admin/external-agents/{id}` | 修改连接器（`secretEnv` 非空项合并更新，空值保持原密钥）；启用 DOCKER 时必须配置 `sandboxImage`；审计 `external.update` |
+| DELETE | `/api/v1/admin/external-agents/{id}` | 删除连接器；审计 `external.delete` |
+
 ## 5. OTLP 接入（对外）
 
 | 协议 | 路径/端口 | Content-Type | 鉴权 |
@@ -105,10 +119,11 @@
 
 ## 6. 审计动作清单
 
-`auth.login`、`auth.login.failed`、`auth.refresh`、`auth.refresh.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`。
+`auth.login`、`auth.login.failed`、`auth.refresh`、`auth.refresh.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`、`external.install`、`external.create`、`external.update`、`external.delete`。
 
 ## 7. 错误与审计注意点
 
 - 不记录请求体中的密码/令牌/密钥：`AuditRequestCachingFilter` 仅缓存 JSON（64KB 上限），`WebAuditSupport` 对敏感键统一替换 `******`（字符串截断 400、整体 JSON 截断 4000）。
 - 审计写入失败只打 warn，不影响业务请求；创建类接口可通过请求属性 `plugento.audit.targetId` 指定目标 ID（`run.start` 已使用）。
 - OTLP 端点 `/v1/traces` 与 `/api/v1/**` 的认证机制独立；生产通过 nginx 将 `/v1/traces` 反代到后端。
+- 外部 Agent 的 `secretEnv` 在审计请求体中被 `WebAuditSupport` 脱敏，响应只含 `secretKeys`；`command`/`env` 属于管理员配置的可信运行参数。

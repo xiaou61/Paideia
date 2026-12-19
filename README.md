@@ -9,7 +9,7 @@
 ## 目录
 
 ```
-backend/                  Java 25 + Spring Boot 4.1.1，Maven 11 模块
+backend/                  Java 25 + Spring Boot 4.1.1，Maven 12 模块
   plugento-common/         零依赖通用工具（JSON / 摘要 / 文本 / 错误 / 数字解析）
   plugento-kernel-api/    槽位契约与事件模型（不依赖 Spring）
   plugento-kernel/        微内核运行时（Step 1 起逐步实现）
@@ -17,6 +17,7 @@ backend/                  Java 25 + Spring Boot 4.1.1，Maven 11 模块
   plugento-builtin-*/     默认 Harness / MCP Host / OpenAI 兼容模型 / 本地存储
   plugento-web/           REST / SSE / 鉴权 / 静态托管
   plugento-extension-sdk-java/  Java 扩展 SDK
+  plugento-external-agent/  可选外部 Agent 模块（ACP 连接器 + LOCAL/DOCKER 沙箱，默认关闭）
   plugento-app/           启动、Flyway、守卫测试、集成测试
 frontend/                 pnpm workspace：apps/web（工作台）、apps/admin（管理端）、packages/core（API/SSE/类型）、
                           packages/ui（Ant Design 6 + Ant Design X 2 + ProComponents 3 封装的白蓝简约企业主题组件库）
@@ -47,6 +48,7 @@ scripts/                  本地测试辅助脚本
 - **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显，并以 `PLUGENTO_CONFIG_<key>` 注入插件进程）、插件 stderr 环形日志与健康查询。
 - **管理端**：分组导航（4 组 9 页）、统一分页、操作日志详情（请求参数与变更差异）、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情 820px 抽屉三 Tabs（步骤瀑布图与时间线、事件、关联审计日志互链）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
+- **外部 Agent（可选模块，默认关闭）**：`plugento-external-agent` 以 ACP 连接器接入 Codex / Claude Code / Pi 等外部 Agent，不占用 14 槽位；模板市场一键安装、连接器启停与密钥加密、LOCAL/DOCKER 沙箱、工作台「外部」标签与工具卡片、管理端「外部 Agent」页；通过 `PLUGENTO_EXTERNAL_AGENTS_ENABLED=true` 开启。
 - **Agent 运行追踪（MVP）**：独立 Trace 表（`trace_runs` / `trace_spans` / `trace_events`）+ 独立 MySQL 连接池；热路径只入队（Redis Streams，未配置时内存队列），后台批量写入；Run 状态/usage/审计留在业务 MySQL；OTLP/HTTP JSON + Protobuf 入口 `POST /v1/traces` 与 gRPC 4317；分级采样（默认 0.2，错误/Run 摘要/确认事件始终保留）；7/30/90 天分级保留清理；管理端运行详情抽屉提供步骤瀑布图、事件时间线与关联审计日志互链。
 - **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、前端构建、TS SDK 测试、Python/Java SDK 检查。
 

@@ -14,23 +14,25 @@ import org.apache.ibatis.annotations.Update;
 public interface RunMapper {
 
     @Insert("""
-            INSERT INTO runs (session_id, agent_profile_id, harness_extension_id, status, skill_key,
+            INSERT INTO runs (session_id, agent_profile_id, agent_kind, external_runtime_id,
+                              harness_extension_id, status, skill_key,
                               prompt_tokens, completion_tokens, started_at)
-            VALUES (#{sessionId}, #{agentProfileId}, #{harnessExtensionId}, #{status}, #{skillKey},
+            VALUES (#{sessionId}, #{agentProfileId}, #{agentKind}, #{externalRuntimeId},
+                    #{harnessExtensionId}, #{status}, #{skillKey},
                     #{promptTokens}, #{completionTokens}, #{startedAt})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(RunRow row);
 
     @Select("""
-            SELECT id, session_id, agent_profile_id, harness_extension_id, status, skill_key,
+            SELECT id, session_id, agent_profile_id, agent_kind, external_runtime_id, harness_extension_id, status, skill_key,
                    error_code, error_message, prompt_tokens, completion_tokens, started_at, finished_at
             FROM runs WHERE id = #{id}
             """)
     Optional<RunRow> findById(@Param("id") long id);
 
     @Select("""
-            SELECT r.id, r.session_id, r.agent_profile_id, r.harness_extension_id, r.status, r.skill_key,
+            SELECT r.id, r.session_id, r.agent_profile_id, r.agent_kind, r.external_runtime_id, r.harness_extension_id, r.status, r.skill_key,
                    r.error_code, r.error_message, r.prompt_tokens, r.completion_tokens,
                    r.started_at, r.finished_at
             FROM runs r JOIN sessions s ON s.id = r.session_id
@@ -69,7 +71,7 @@ public interface RunMapper {
 
     @Select("""
             <script>
-            SELECT r.id, r.session_id, r.agent_profile_id, r.harness_extension_id, r.status, r.skill_key,
+            SELECT r.id, r.session_id, r.agent_profile_id, r.agent_kind, r.external_runtime_id, r.harness_extension_id, r.status, r.skill_key,
                    r.error_code, r.error_message, r.prompt_tokens, r.completion_tokens,
                    r.started_at, r.finished_at
             FROM runs r JOIN sessions s ON s.id = r.session_id

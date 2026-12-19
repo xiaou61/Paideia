@@ -29,6 +29,7 @@
     <module>plugento-builtin-files</module>
     <module>plugento-web</module>
     <module>plugento-extension-sdk-java</module>
+    <module>plugento-external-agent</module>
     <module>plugento-app</module>
   </modules>
 
@@ -90,6 +91,11 @@
       <dependency>
         <groupId>io.github.xiaou61</groupId>
         <artifactId>plugento-extension-sdk-java</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.xiaou61</groupId>
+        <artifactId>plugento-external-agent</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

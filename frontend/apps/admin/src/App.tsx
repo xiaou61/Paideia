@@ -30,6 +30,7 @@ import {
   ClockCircleOutlined,
   Col,
   DEFAULT_PAGE_SIZE,
+  DeploymentUnitOutlined,
   Descriptions,
   DragOutlined,
   Drawer,
@@ -193,6 +194,58 @@ type SkillAdminView = {
 };
 
 type SkillForm = { key: string; name: string; description?: string; promptMd: string; enabled?: boolean };
+type ExternalAgentView = {
+  id: number;
+  runtimeKey: string;
+  name: string;
+  icon: string;
+  category: string;
+  description: string;
+  protocol: string;
+  command: string[];
+  sandboxMode: string;
+  sandboxImage: string | null;
+  permissionMode: string;
+  env: Record<string, string>;
+  secretKeys: string[];
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+type ExternalAgentTemplate = {
+  key: string;
+  name: string;
+  icon: string;
+  category: string;
+  description: string;
+  protocol: string;
+  command: string[];
+  sandboxMode: string;
+  sandboxImage: string | null;
+  permissionMode: string;
+  env: Record<string, string>;
+};
+type ExternalAgentStatus = {
+  enabled: boolean;
+  sandboxModes: string[];
+  permissionModes: string[];
+  defaultSandboxMode: string;
+  dockerNetwork: string;
+};
+type ExternalAgentForm = {
+  runtimeKey: string;
+  name: string;
+  icon?: string;
+  category?: string;
+  description?: string;
+  command: string;
+  sandboxMode: string;
+  sandboxImage?: string;
+  permissionMode: string;
+  env?: string;
+  secretEnv?: string;
+  enabled?: boolean;
+};
 type UsageSummary = { requests: number; promptTokens: number; completionTokens: number; avgLatencyMs: number };
 type UsageRecordView = {
   id: number;
@@ -238,7 +291,7 @@ type RunTraceView = {
   auditLogs: AuditLogView[];
 };
 
-type Tab = 'extensions' | 'slots' | 'models' | 'agents' | 'skills' | 'members' | 'runs' | 'usage' | 'logs';
+type Tab = 'extensions' | 'slots' | 'models' | 'agents' | 'skills' | 'external' | 'members' | 'runs' | 'usage' | 'logs';
 type LoginValues = { username: string; password: string };
 type LlmForm = { name: string; baseUrl: string; model: string; apiKey?: string; isDefault?: boolean };
 type AgentForm = {
@@ -261,6 +314,7 @@ const TAB_TITLES: Record<Tab, string> = {
   models: '模型配置',
   agents: 'Agent 市场',
   skills: '技能市场',
+  external: '外部 Agent',
   members: '成员管理',
   runs: '运行记录',
   usage: '用量统计',
@@ -273,6 +327,7 @@ const TAB_SUBTITLES: Record<Tab, string> = {
   models: '配置可用的模型服务与默认模型',
   agents: '管理多 Agent：每个 Agent 可组合多个技能并绑定到会话',
   skills: '管理插件技能与自定义技能，可从模板市场快速安装',
+  external: '配置可选的外部 Agent 连接器（Codex / Claude Code / Pi），在沙箱中运行外部 Agent',
   members: '管理当前工作区的成员与角色',
   runs: '查看 Agent 运行记录与步骤时间线',
   usage: '统计模型调用次数、Token 用量与平均耗时',
@@ -313,6 +368,36 @@ const MENU_ITEMS: MenuProps['items'] = [
   },
 ];
 
+function menuItemsWithExternal(externalEnabled: boolean): MenuProps['items'] {
+  const items = MENU_ITEMS ?? [];
+  if (!externalEnabled) {
+    return items;
+  }
+  return items.map((group) => {
+    if (group && 'label' in group && group.label === '智能体' && 'children' in group) {
+      return {
+        ...group,
+        children: [
+          ...(group.children ?? []),
+          { key: 'external', label: '外部 Agent', icon: <DeploymentUnitOutlined /> },
+        ],
+      };
+    }
+    return group;
+  });
+}
+
+const EXTERNAL_PERMISSION_OPTIONS = [
+  { value: 'READ_ONLY', label: 'READ_ONLY 只读' },
+  { value: 'WORKSPACE_WRITE', label: 'WORKSPACE_WRITE 工作区可写' },
+  { value: 'FULL_AUTO', label: 'FULL_AUTO 自动执行' },
+];
+
+const EXTERNAL_SANDBOX_OPTIONS = [
+  { value: 'LOCAL', label: 'LOCAL（本机进程，可信/开发）' },
+  { value: 'DOCKER', label: 'DOCKER（隔离容器，推荐生产）' },
+];
+
 const AGENT_CATEGORIES = ['通用', '办公', '财务', '研发', '数据分析', '客服'];
 
 const SLOT_GROUPS: { title: string; slots: string[] }[] = [
@@ -351,6 +436,10 @@ const AUDIT_ACTION_OPTIONS = [
   { value: 'skill.create', label: '新增技能' },
   { value: 'skill.update', label: '修改技能' },
   { value: 'skill.delete', label: '删除技能' },
+  { value: 'external.install', label: '安装外部 Agent 模板' },
+  { value: 'external.create', label: '新增外部 Agent 连接器' },
+  { value: 'external.update', label: '修改外部 Agent 连接器' },
+  { value: 'external.delete', label: '删除外部 Agent 连接器' },
 ];
 
 function formatTime(value?: string | null): string {
@@ -401,6 +490,30 @@ function computeWaterfall(run: RunAdminView, steps: RunStepView[]) {
 
 function formatNumber(value?: number | null): string {
   return (value ?? 0).toLocaleString('zh-CN');
+}
+
+function parseEnvLines(text?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!text) return out;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const index = line.indexOf('=');
+    if (index <= 0) continue;
+    const key = line.slice(0, index).trim();
+    const value = line.slice(index + 1).trim();
+    if (key && value) out[key] = value;
+  }
+  return out;
+}
+
+function formatEnvLines(env?: Record<string, string> | null): string {
+  if (!env) return '';
+  return Object.entries(env).map(([key, value]) => `${key}=${value}`).join('\n');
+}
+
+function permissionLabel(value?: string | null): string {
+  return EXTERNAL_PERMISSION_OPTIONS.find((option) => option.value === value)?.label.split(' ')[0] ?? value ?? '—';
 }
 
 /** 列表页统一白底面板：标题/说明 + 右侧主操作 + 可选筛选行 + 表格。 */
@@ -550,6 +663,12 @@ export default function App() {
   const [runDetailRun, setRunDetailRun] = useState<RunAdminView | null>(null);
   const [runTrace, setRunTrace] = useState<RunTraceView | null>(null);
   const [auditDetail, setAuditDetail] = useState<AuditLogView | null>(null);
+  const [externalEnabled, setExternalEnabled] = useState(false);
+  const [externalStatus, setExternalStatus] = useState<ExternalAgentStatus | null>(null);
+  const [externalTemplates, setExternalTemplates] = useState<ExternalAgentTemplate[]>([]);
+  const [externalRuntimes, setExternalRuntimes] = useState<ExternalAgentView[]>([]);
+  const [externalModalOpen, setExternalModalOpen] = useState(false);
+  const [editingRuntime, setEditingRuntime] = useState<ExternalAgentView | null>(null);
 
   const reloadParams = useMemo(() => ({ reload: reloadKey }), [reloadKey]);
   const logParams = useMemo(() => ({ ...logFilters, reload: reloadKey }), [logFilters, reloadKey]);
@@ -582,6 +701,38 @@ export default function App() {
       .then(setUsageSummary)
       .catch((e) => message.error(e instanceof Error ? e.message : '加载用量统计失败'));
   }, [tab, token, reloadKey, message]);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    let active = true;
+    apiRequest<ExternalAgentStatus>('/api/v1/admin/external-agents/status', token)
+      .then((status) => {
+        if (!active) return;
+        setExternalEnabled(Boolean(status.enabled));
+        setExternalStatus(status);
+      })
+      .catch(() => {
+        if (!active) return;
+        setExternalEnabled(false);
+        setExternalStatus(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, user]);
+
+  useEffect(() => {
+    if (tab !== 'external' || !token || !externalEnabled) return;
+    Promise.all([
+      apiRequest<ExternalAgentTemplate[]>('/api/v1/admin/external-agents/templates', token),
+      apiRequest<PageResult<ExternalAgentView>>('/api/v1/admin/external-agents?page=1&size=100', token),
+    ])
+      .then(([templates, page]) => {
+        setExternalTemplates(templates);
+        setExternalRuntimes(page.items);
+      })
+      .catch((e) => message.error(e instanceof Error ? e.message : '加载外部 Agent 失败'));
+  }, [tab, token, reloadKey, externalEnabled, message]);
 
   useEffect(() => {
     if (tab !== 'slots' || !token) return;
@@ -964,6 +1115,61 @@ export default function App() {
     }
   }
 
+  async function installExternalTemplate(template: ExternalAgentTemplate) {
+    if (!token) return;
+    try {
+      await apiRequest<ExternalAgentView>(`/api/v1/admin/external-agents/templates/${template.key}/install`, token, {
+        method: 'POST',
+      });
+      message.success(`已安装模板：${template.name}（默认未启用，请配置后启用）`);
+      reload();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '安装模板失败');
+    }
+  }
+
+  async function saveExternalRuntime(values: ExternalAgentForm) {
+    if (!token) return;
+    const payload = {
+      runtimeKey: values.runtimeKey?.trim(),
+      name: values.name?.trim(),
+      icon: values.icon?.trim() || '🤖',
+      category: values.category?.trim() || '编程',
+      description: values.description?.trim() || '',
+      protocol: 'ACP',
+      command: (values.command ?? '').trim().split(/\s+/).filter(Boolean),
+      sandboxMode: values.sandboxMode,
+      sandboxImage: values.sandboxImage?.trim() || null,
+      permissionMode: values.permissionMode,
+      env: parseEnvLines(values.env),
+      secretEnv: parseEnvLines(values.secretEnv),
+      enabled: Boolean(values.enabled),
+    };
+    if (editingRuntime) {
+      await apiRequest<ExternalAgentView>(`/api/v1/admin/external-agents/${editingRuntime.id}`, token, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+    } else {
+      await apiRequest<ExternalAgentView>('/api/v1/admin/external-agents', token, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+    reload();
+  }
+
+  async function deleteExternalRuntime(item: ExternalAgentView) {
+    if (!token) return;
+    try {
+      await apiRequest<void>(`/api/v1/admin/external-agents/${item.id}`, token, { method: 'DELETE' });
+      message.success('连接器已删除');
+      reload();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '删除失败');
+    }
+  }
+
   function logout() {
     if (token) {
       void apiRequest<void>('/api/v1/auth/logout', token, {
@@ -974,6 +1180,10 @@ export default function App() {
     removeToken();
     setToken(null);
     setUser(null);
+    setExternalEnabled(false);
+    setExternalStatus(null);
+    setExternalTemplates([]);
+    setExternalRuntimes([]);
   }
 
   if (checking) {
@@ -1422,6 +1632,89 @@ export default function App() {
     },
   ];
 
+  const externalColumns: ProColumns<ExternalAgentView>[] = [
+    {
+      title: '连接器',
+      dataIndex: 'name',
+      width: 230,
+      render: (_, record) => (
+        <Space size={8}>
+          <AgentIcon icon={record.icon} size={30} />
+          <div style={{ minWidth: 0 }}>
+            <Typography.Text strong>{record.name}</Typography.Text>
+            <div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {record.runtimeKey}
+              </Typography.Text>
+            </div>
+          </div>
+        </Space>
+      ),
+    },
+    {
+      title: '运行方式',
+      dataIndex: 'protocol',
+      width: 170,
+      render: (_, record) => (
+        <Space size={4} wrap>
+          <Tag color="blue">{record.protocol}</Tag>
+          <Tag color={record.sandboxMode === 'DOCKER' ? 'purple' : 'default'}>{record.sandboxMode}</Tag>
+        </Space>
+      ),
+    },
+    {
+      title: '权限档',
+      dataIndex: 'permissionMode',
+      width: 150,
+      render: (_, record) => <Tag>{permissionLabel(record.permissionMode)}</Tag>,
+    },
+    {
+      title: '命令 / 镜像',
+      dataIndex: 'command',
+      ellipsis: true,
+      render: (_, record) => {
+        const text = `${record.command.join(' ')}${record.sandboxMode === 'DOCKER' && record.sandboxImage ? ` · ${record.sandboxImage}` : ''}`;
+        return (
+          <Typography.Text code ellipsis={{ tooltip: text }} style={{ display: 'inline-block', verticalAlign: 'bottom', maxWidth: 300, fontSize: 12 }}>
+            {text}
+          </Typography.Text>
+        );
+      },
+    },
+    {
+      title: '状态',
+      dataIndex: 'enabled',
+      width: 100,
+      render: (_, record) => (
+        <Badge status={record.enabled ? 'success' : 'default'} text={record.enabled ? '已启用' : '未启用'} />
+      ),
+    },
+    {
+      title: '操作',
+      valueType: 'option',
+      width: 130,
+      render: (_, record) => (
+        <Space size={4}>
+          <Button
+            size="small"
+            type="link"
+            onClick={() => {
+              setEditingRuntime(record);
+              setExternalModalOpen(true);
+            }}
+          >
+            编辑
+          </Button>
+          <Popconfirm title="确认删除这个外部 Agent 连接器？" onConfirm={() => void deleteExternalRuntime(record)}>
+            <Button size="small" danger type="link">
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
   const skillName = (key: string) =>
     agentSkills.find((skill) => skill.key === key)?.name ?? key;
   const waterfall = runTrace ? computeWaterfall(runTrace.run, runTrace.steps) : null;
@@ -1444,7 +1737,7 @@ export default function App() {
         <Menu
           mode="inline"
           selectedKeys={[tab]}
-          items={MENU_ITEMS}
+          items={menuItemsWithExternal(externalEnabled)}
           onClick={({ key }) => {
             setError('');
             setTab(key as Tab);
@@ -2008,6 +2301,83 @@ export default function App() {
           </Flex>
         )}
 
+        {tab === 'external' && (
+          <Flex vertical gap={24}>
+            <ListPanel
+              title="外部 Agent 连接器"
+              hint={`独立于 14 个槽位，由连接器在沙箱中运行自己的执行循环；默认沙箱 ${externalStatus?.defaultSandboxMode ?? 'LOCAL'}，Docker 网络 ${externalStatus?.dockerNetwork ?? 'bridge'}`}
+              extra={
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    setEditingRuntime(null);
+                    setExternalModalOpen(true);
+                  }}
+                >
+                  新增连接器
+                </Button>
+              }
+            >
+              <PagedTable<ExternalAgentView>
+                rowKey="id"
+                columns={externalColumns}
+                search={false}
+                options={false}
+                params={reloadParams}
+                request={(params) => fetchPage<ExternalAgentView>('/api/v1/admin/external-agents', params)}
+                scroll={{ x: 980 }}
+              />
+            </ListPanel>
+            <section>
+              <SectionHead
+                title="连接器模板"
+                hint="内置 Claude Code / Codex / Pi 的 ACP 适配器启动命令；安装后编辑凭据/沙箱并启用"
+              />
+              <Row gutter={[16, 16]} align="stretch">
+                {externalTemplates.map((template) => {
+                  const installed = externalRuntimes.some((item) => item.runtimeKey === template.key);
+                  return (
+                    <Col key={template.key} xs={24} md={12} xl={8}>
+                      <Card
+                        size="small"
+                        className="plugento-market-card"
+                        title={
+                          <Space size={10} className="plugento-market-title">
+                            <AgentIcon icon={template.icon} size={36} />
+                            <span className="plugento-market-name">{template.name}</span>
+                          </Space>
+                        }
+                        extra={<Tag>{template.category}</Tag>}
+                      >
+                        <div className="plugento-market-body">
+                          <div className="plugento-market-desc">{template.description}</div>
+                          <div className="plugento-market-meta">
+                            <span className="plugento-market-label">ACP 命令</span>
+                            <Typography.Text code className="plugento-code-chip" title={template.command.join(' ')}>
+                              {template.command.join(' ')}
+                            </Typography.Text>
+                          </div>
+                          <div className="plugento-market-footer plugento-market-footer-single">
+                            <Button
+                              type={installed ? 'default' : 'primary'}
+                              block
+                              disabled={installed}
+                              onClick={() => void installExternalTemplate(template)}
+                            >
+                              {installed ? '已安装到工作区' : '安装到工作区'}
+                            </Button>
+                          </div>
+                        </div>
+                      </Card>
+                    </Col>
+                  );
+                })}
+              </Row>
+            </section>
+          </Flex>
+        )}
+
         {tab === 'members' && (
           <ListPanel
             title="成员列表"
@@ -2406,6 +2776,106 @@ export default function App() {
             <ProFormSwitch name="isDefault" label="设为默认 Agent" />
             <ProFormSwitch name="enabled" label="启用" />
           </Flex>
+        </ModalForm>
+
+        <ModalForm<ExternalAgentForm>
+          key={editingRuntime?.id ?? 'new-external-runtime'}
+          title={editingRuntime ? '编辑外部 Agent 连接器' : '新增外部 Agent 连接器'}
+          width={640}
+          open={externalModalOpen}
+          onOpenChange={(open) => {
+            setExternalModalOpen(open);
+            if (!open) setEditingRuntime(null);
+          }}
+          initialValues={
+            editingRuntime
+              ? {
+                  runtimeKey: editingRuntime.runtimeKey,
+                  name: editingRuntime.name,
+                  icon: editingRuntime.icon,
+                  category: editingRuntime.category,
+                  description: editingRuntime.description,
+                  command: editingRuntime.command.join(' '),
+                  sandboxMode: editingRuntime.sandboxMode,
+                  sandboxImage: editingRuntime.sandboxImage ?? '',
+                  permissionMode: editingRuntime.permissionMode,
+                  env: formatEnvLines(editingRuntime.env),
+                  secretEnv: '',
+                  enabled: editingRuntime.enabled,
+                }
+              : {
+                  icon: '🤖',
+                  category: '编程',
+                  sandboxMode: externalStatus?.defaultSandboxMode ?? 'LOCAL',
+                  permissionMode: 'WORKSPACE_WRITE',
+                  enabled: false,
+                }
+          }
+          onFinish={async (values) => {
+            try {
+              await saveExternalRuntime(values);
+              message.success(editingRuntime ? '连接器已更新' : '连接器已创建');
+              setExternalModalOpen(false);
+              setEditingRuntime(null);
+              return true;
+            } catch (e) {
+              message.error(e instanceof Error ? e.message : '保存失败');
+              return false;
+            }
+          }}
+        >
+          <ProFormText
+            name="runtimeKey"
+            label="连接器 Key"
+            disabled={Boolean(editingRuntime)}
+            placeholder="小写字母、数字与连字符"
+            rules={[{ required: true, message: '请输入连接器 Key' }]}
+          />
+          <ProFormText name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]} />
+          <ProFormText name="icon" label="图标（emoji 或图片 URL）" />
+          <ProFormText name="category" label="分类" />
+          <ProFormText name="description" label="简介" />
+          <ProFormTextArea
+            name="command"
+            label="启动命令（ACP stdio，空格分隔）"
+            fieldProps={{ rows: 2 }}
+            placeholder="npx -y @zed-industries/claude-code-acp"
+            rules={[{ required: true, message: '请输入启动命令' }]}
+          />
+          <ProFormSelect
+            name="sandboxMode"
+            label="沙箱模式"
+            options={EXTERNAL_SANDBOX_OPTIONS}
+            rules={[{ required: true, message: '请选择沙箱模式' }]}
+          />
+          <ProFormText
+            name="sandboxImage"
+            label="Docker 沙箱镜像（仅 DOCKER 模式）"
+            placeholder="包含外部 Agent CLI 的镜像，例如 node:22-bookworm-slim 或自定义镜像"
+          />
+          <ProFormSelect
+            name="permissionMode"
+            label="权限档（自动答复 ACP 权限请求，沙箱兜底）"
+            options={EXTERNAL_PERMISSION_OPTIONS}
+            rules={[{ required: true, message: '请选择权限档' }]}
+          />
+          <ProFormTextArea
+            name="env"
+            label="环境变量（每行 KEY=VALUE，非密钥）"
+            fieldProps={{ rows: 2 }}
+            placeholder="例如 LANG=C.UTF-8"
+          />
+          <ProFormTextArea
+            name="secretEnv"
+            label="密钥环境变量（每行 KEY=VALUE，只写不回显；留空保持已配置密钥）"
+            fieldProps={{ rows: 2 }}
+            placeholder={
+              editingRuntime && editingRuntime.secretKeys.length > 0
+                ? `已配置：${editingRuntime.secretKeys.join('、')}`
+                : '例如 ANTHROPIC_API_KEY=...'
+            }
+          />
+          <ProFormSwitch name="enabled" label="启用（启用后出现在工作台 Agent 列表）" />
         </ModalForm>
 
         <Drawer

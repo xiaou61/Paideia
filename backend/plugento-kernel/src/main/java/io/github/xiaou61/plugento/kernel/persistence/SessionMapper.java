@@ -15,14 +15,16 @@ import org.apache.ibatis.annotations.Update;
 public interface SessionMapper {
 
     @Insert("""
-            INSERT INTO sessions (workspace_id, user_id, agent_profile_id, title, created_at, updated_at)
-            VALUES (#{workspaceId}, #{userId}, #{agentProfileId}, #{title}, #{createdAt}, #{updatedAt})
+            INSERT INTO sessions (workspace_id, user_id, agent_profile_id, agent_kind, external_runtime_id,
+                                  title, created_at, updated_at)
+            VALUES (#{workspaceId}, #{userId}, #{agentProfileId}, #{agentKind}, #{externalRuntimeId},
+                    #{title}, #{createdAt}, #{updatedAt})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(SessionRow row);
 
     @Select("""
-            SELECT id, workspace_id, user_id, agent_profile_id, title, created_at, updated_at
+            SELECT id, workspace_id, user_id, agent_profile_id, agent_kind, external_runtime_id, title, created_at, updated_at
             FROM sessions WHERE id = #{id} AND workspace_id = #{workspaceId} AND user_id = #{userId}
             """)
     Optional<SessionRow> findOwned(@Param("id") long id,
@@ -34,7 +36,7 @@ public interface SessionMapper {
     long countOwned(@Param("workspaceId") long workspaceId, @Param("userId") long userId);
 
     @Select("""
-            SELECT id, workspace_id, user_id, agent_profile_id, title, created_at, updated_at
+            SELECT id, workspace_id, user_id, agent_profile_id, agent_kind, external_runtime_id, title, created_at, updated_at
             FROM sessions WHERE workspace_id = #{workspaceId} AND user_id = #{userId}
             ORDER BY updated_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
             """)

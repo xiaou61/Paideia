@@ -18,6 +18,8 @@ import io.github.xiaou61.plugento.kernel.api.context.ContextProvider;
 import io.github.xiaou61.plugento.kernel.api.core.ChatMessage;
 import io.github.xiaou61.plugento.kernel.api.telemetry.TelemetryExporter;
 import io.github.xiaou61.plugento.kernel.api.core.ToolDescriptor;
+import io.github.xiaou61.plugento.kernel.api.external.ExternalAgentProvider;
+import io.github.xiaou61.plugento.kernel.api.external.ExternalRunRequest;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEngine;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessEvent;
 import io.github.xiaou61.plugento.kernel.api.harness.HarnessRequest;
@@ -57,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /** 会话与 Run 用例：状态机、步骤落库、Harness 调度与确认的组合层。 */
@@ -76,6 +79,7 @@ public class ChatService implements ChatApi {
         Instant llmStartedAt;
         String llmRequestJson;
         boolean finished;
+        final Map<String, Integer> toolStepIds = new ConcurrentHashMap<>();
     }
 
     private final SessionMapper sessionMapper;
@@ -93,6 +97,7 @@ public class ChatService implements ChatApi {
     private final ConfirmationGate confirmationGate;
     private final ContextBuilder contextBuilder;
     private final RunEventHub runEventHub;
+    private final ObjectProvider<ExternalAgentProvider> externalAgentProvider;
     private final Map<Long, ActiveRun> activeRuns = new ConcurrentHashMap<>();
 
     public ChatService(SessionMapper sessionMapper,
@@ -109,7 +114,8 @@ public class ChatService implements ChatApi {
             AgentProfileMapper agentProfileMapper,
             ConfirmationGate confirmationGate,
             ContextBuilder contextBuilder,
-            RunEventHub runEventHub) {
+            RunEventHub runEventHub,
+            ObjectProvider<ExternalAgentProvider> externalAgentProvider) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.runMapper = runMapper;
@@ -125,16 +131,30 @@ public class ChatService implements ChatApi {
         this.confirmationGate = confirmationGate;
         this.contextBuilder = contextBuilder;
         this.runEventHub = runEventHub;
+        this.externalAgentProvider = externalAgentProvider;
     }
 
     @Override
-    public SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId) {
+    public SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId,
+            Long externalRuntimeId) {
         String finalTitle = title == null || title.isBlank() ? "新会话" : title.trim();
         if (finalTitle.length() > 200) {
             finalTitle = finalTitle.substring(0, 200);
         }
         Long resolvedAgentId = null;
-        if (agentProfileId != null) {
+        Long resolvedRuntimeId = null;
+        String agentKind = "NATIVE";
+        if (externalRuntimeId != null) {
+            if (agentProfileId != null) {
+                throw new IllegalArgumentException("只能选择一个 Agent");
+            }
+            ExternalAgentProvider provider = externalAgentProvider.getIfAvailable();
+            if (provider == null || !provider.available() || !provider.isAvailable(workspaceId, externalRuntimeId)) {
+                throw new IllegalArgumentException("外部 Agent 不存在或未启用");
+            }
+            resolvedRuntimeId = externalRuntimeId;
+            agentKind = "EXTERNAL";
+        } else if (agentProfileId != null) {
             AgentProfileRow agent = agentProfileMapper.findById(agentProfileId, workspaceId)
                     .orElseThrow(() -> new NotFoundException("Agent 不存在"));
             if (agent.enabled != null && !agent.enabled) {
@@ -150,6 +170,8 @@ public class ChatService implements ChatApi {
         row.workspaceId = workspaceId;
         row.userId = userId;
         row.agentProfileId = resolvedAgentId;
+        row.agentKind = agentKind;
+        row.externalRuntimeId = resolvedRuntimeId;
         row.title = finalTitle;
         row.createdAt = now;
         row.updatedAt = now;
@@ -205,15 +227,18 @@ public class ChatService implements ChatApi {
             throw new IllegalArgumentException("消息内容不能为空");
         }
         SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
-        AgentProfileRow agentProfile = resolveAgentProfile(workspaceId, session);
-        String skillPrompt = buildSkillPrompt(workspaceId, agentProfile, skillKey);
+        boolean external = "EXTERNAL".equals(session.agentKind) && session.externalRuntimeId != null;
+        AgentProfileRow agentProfile = external ? null : resolveAgentProfile(workspaceId, session);
+        String skillPrompt = external ? null : buildSkillPrompt(workspaceId, agentProfile, skillKey);
         Instant now = Instant.now();
 
         RunRow run = new RunRow();
         run.sessionId = sessionId;
         run.agentProfileId = agentProfile == null ? null : agentProfile.id;
+        run.agentKind = external ? "EXTERNAL" : "NATIVE";
+        run.externalRuntimeId = external ? session.externalRuntimeId : null;
         run.status = "PENDING";
-        run.skillKey = skillKey == null || skillKey.isBlank() ? null : skillKey.trim();
+        run.skillKey = !external && skillKey != null && !skillKey.isBlank() ? skillKey.trim() : null;
         run.startedAt = now;
         runMapper.insert(run);
 
@@ -227,42 +252,12 @@ public class ChatService implements ChatApi {
         sessionMapper.touch(sessionId, now);
         runMapper.updateStatus(run.id, "RUNNING");
 
-        List<String> attachmentLines = attachFiles(workspaceId, sessionId, run.id, attachmentIds);
+        AttachedFiles attached = attachFiles(workspaceId, sessionId, run.id, attachmentIds);
+        List<String> attachmentLines = attached.lines();
         ActiveRun active = new ActiveRun();
         activeRuns.put(run.id, active);
 
-        ContextProvider contextProvider;
-        try {
-            contextProvider = slotRegistry.get(SlotType.CONTEXT, ContextProvider.class);
-        } catch (RuntimeException e) {
-            contextProvider = contextBuilder;
-        }
-        String basePrompt = agentProfile != null && agentProfile.systemPrompt != null
-                && !agentProfile.systemPrompt.isBlank()
-                ? agentProfile.systemPrompt
-                : contextProvider.systemPrompt();
-        String modelProfileId = agentProfile != null && agentProfile.modelProfileId != null
-                ? String.valueOf(agentProfile.modelProfileId)
-                : null;
-        String systemPrompt = contextProvider.buildSystemPrompt(basePrompt, skillPrompt, attachmentLines);
         List<ChatMessage> history = contextBuilder.toChatMessages(messageMapper.listBySession(sessionId));
-        List<ToolDescriptor> tools = toolRegistry.listDescriptors();
-
-        HarnessRequest request = new HarnessRequest(
-                String.valueOf(run.id),
-                String.valueOf(sessionId),
-                String.valueOf(session.workspaceId),
-                systemPrompt,
-                modelProfileId,
-                history,
-                tools,
-                modelGateway,
-                toolGateway);
-
-        Map<String, Object> requestPayload = new LinkedHashMap<>();
-        requestPayload.put("systemPrompt", systemPrompt);
-        requestPayload.put("messages", history);
-        requestPayload.put("tools", tools.stream().map(ToolDescriptor::name).toList());
         String traceId = TraceIds.traceId(run.id);
         active.workspaceId = workspaceId;
         active.sessionId = sessionId;
@@ -270,7 +265,48 @@ public class ChatService implements ChatApi {
         active.llmSeq = traceRecorder.nextSeq(run.id);
         active.llmSpanId = traceRecorder.newSpanId();
         active.llmStartedAt = now;
-        active.llmRequestJson = Json.stringifyOrFallback(requestPayload, "{}");
+
+        HarnessRequest nativeRequest = null;
+        if (!external) {
+            ContextProvider contextProvider;
+            try {
+                contextProvider = slotRegistry.get(SlotType.CONTEXT, ContextProvider.class);
+            } catch (RuntimeException e) {
+                contextProvider = contextBuilder;
+            }
+            String basePrompt = agentProfile != null && agentProfile.systemPrompt != null
+                    && !agentProfile.systemPrompt.isBlank()
+                    ? agentProfile.systemPrompt
+                    : contextProvider.systemPrompt();
+            String modelProfileId = agentProfile != null && agentProfile.modelProfileId != null
+                    ? String.valueOf(agentProfile.modelProfileId)
+                    : null;
+            String systemPrompt = contextProvider.buildSystemPrompt(basePrompt, skillPrompt, attachmentLines);
+            List<ToolDescriptor> tools = toolRegistry.listDescriptors();
+            nativeRequest = new HarnessRequest(
+                    String.valueOf(run.id),
+                    String.valueOf(sessionId),
+                    String.valueOf(session.workspaceId),
+                    systemPrompt,
+                    modelProfileId,
+                    history,
+                    tools,
+                    modelGateway,
+                    toolGateway);
+            Map<String, Object> requestPayload = new LinkedHashMap<>();
+            requestPayload.put("systemPrompt", systemPrompt);
+            requestPayload.put("messages", history);
+            requestPayload.put("tools", tools.stream().map(ToolDescriptor::name).toList());
+            active.llmRequestJson = Json.stringifyOrFallback(requestPayload, "{}");
+        } else {
+            Map<String, Object> requestPayload = new LinkedHashMap<>();
+            requestPayload.put("runtimeId", session.externalRuntimeId);
+            requestPayload.put("messages", history);
+            requestPayload.put("attachments", attached.attachments().stream()
+                    .map(ExternalRunRequest.Attachment::name).toList());
+            active.llmRequestJson = Json.stringifyOrFallback(requestPayload, "{}");
+        }
+
         traceRecorder.recordRun(new TraceRecorder.RunSummary(
                 workspaceId, run.id, sessionId, traceId, "RUNNING", null, null, null, null,
                 null, null, now, null, now, now));
@@ -283,28 +319,50 @@ public class ChatService implements ChatApi {
                 Map.of("runId", run.id, "sessionId", sessionId));
 
         HarnessEventSinkAdapter sink = new HarnessEventSinkAdapter(run.id, active);
-        try {
-            HarnessEngine engine = slotRegistry.get(SlotType.HARNESS, HarnessEngine.class);
-            HarnessRun handle = engine.start(request, sink::onEvent);
-            active.handle = handle;
-            if (active.cancelled.get()) {
-                handle.cancel();
+        if (external) {
+            ExternalAgentProvider provider = externalAgentProvider.getIfAvailable();
+            if (provider == null || !provider.available()
+                    || !provider.isAvailable(workspaceId, session.externalRuntimeId)) {
+                finishFailed(run.id, active, "EXTERNAL_AGENT_UNAVAILABLE", "外部 Agent 模块未启用或连接器已停用");
+            } else {
+                try {
+                    ExternalRunRequest externalRequest = new ExternalRunRequest(
+                            workspaceId, sessionId, run.id, session.externalRuntimeId, history, attached.attachments());
+                    HarnessRun handle = provider.start(externalRequest, sink::onEvent);
+                    active.handle = handle;
+                    if (active.cancelled.get()) {
+                        handle.cancel();
+                    }
+                } catch (RuntimeException e) {
+                    finishFailed(run.id, active, "EXTERNAL_START_FAILED", Errors.message(e));
+                }
             }
-        } catch (RuntimeException e) {
-            finishFailed(run.id, active, "HARNESS_START_FAILED", Errors.message(e));
+        } else {
+            try {
+                HarnessEngine engine = slotRegistry.get(SlotType.HARNESS, HarnessEngine.class);
+                HarnessRun handle = engine.start(nativeRequest, sink::onEvent);
+                active.handle = handle;
+                if (active.cancelled.get()) {
+                    handle.cancel();
+                }
+            } catch (RuntimeException e) {
+                finishFailed(run.id, active, "HARNESS_START_FAILED", Errors.message(e));
+            }
         }
 
         RunRow latest = runMapper.findById(run.id).orElse(run);
         return toView(latest);
     }
 
-    private List<String> attachFiles(long workspaceId, long sessionId, long runId, List<Long> attachmentIds) {
+    private record AttachedFiles(List<String> lines, List<ExternalRunRequest.Attachment> attachments) {}
+
+    private AttachedFiles attachFiles(long workspaceId, long sessionId, long runId, List<Long> attachmentIds) {
         if (attachmentIds == null || attachmentIds.isEmpty()) {
-            return List.of();
+            return new AttachedFiles(List.of(), List.of());
         }
         List<Long> ids = attachmentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return List.of();
+            return new AttachedFiles(List.of(), List.of());
         }
         List<FileRow> rows = fileMapper.findByIdsAndWorkspace(workspaceId, ids);
         if (rows.size() != ids.size()) {
@@ -317,6 +375,7 @@ public class ChatService implements ChatApi {
             storage = null;
         }
         List<String> lines = new ArrayList<>();
+        List<ExternalRunRequest.Attachment> attachments = new ArrayList<>();
         for (FileRow row : rows) {
             if (!"UPLOAD".equals(row.kind)) {
                 throw new IllegalArgumentException("只能附加已上传的文件");
@@ -329,8 +388,9 @@ public class ChatService implements ChatApi {
                 path = row.storageKey;
             }
             lines.add(row.name + " → " + path);
+            attachments.add(new ExternalRunRequest.Attachment(row.name, path));
         }
-        return lines;
+        return new AttachedFiles(lines, attachments);
     }
 
     @Override
@@ -411,10 +471,23 @@ public class ChatService implements ChatApi {
                         finishCompleted(runId, active, completed.finalText());
                 case HarnessEvent.RunFailed failed ->
                         finishFailed(runId, active, "HARNESS_ERROR", failed.errorMessage());
-                case HarnessEvent.ToolRequested ignored -> {
-                    // 工具事件由 ToolGateway 统一推送
+                case HarnessEvent.ToolRequested requested -> {
+                    int stepId = traceRecorder.nextSeq(runId);
+                    if (requested.toolCallId() != null) {
+                        active.toolStepIds.put(requested.toolCallId(), stepId);
+                    }
+                    runEventHub.publish(runId, "tool.started", Map.of(
+                            "stepId", stepId,
+                            "toolName", requested.toolName() == null ? "外部工具" : requested.toolName(),
+                            "argumentsJson", requested.argumentsJson() == null ? "{}" : requested.argumentsJson()));
                 }
-                case HarnessEvent.ToolFinished ignored -> {
+                case HarnessEvent.ToolFinished finished -> {
+                    Integer stepId = finished.toolCallId() == null
+                            ? null : active.toolStepIds.remove(finished.toolCallId());
+                    if (stepId != null) {
+                        runEventHub.publish(runId, "tool.finished", Map.of(
+                                "stepId", stepId, "error", finished.error()));
+                    }
                 }
             }
         }
@@ -602,7 +675,8 @@ public class ChatService implements ChatApi {
     }
 
     private SessionView toView(SessionRow row) {
-        return new SessionView(row.id, row.title, row.createdAt, row.updatedAt, row.agentProfileId);
+        return new SessionView(row.id, row.title, row.createdAt, row.updatedAt, row.agentProfileId,
+                row.agentKind == null ? "NATIVE" : row.agentKind, row.externalRuntimeId);
     }
 
     private RunView toView(RunRow row) {

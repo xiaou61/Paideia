@@ -13,6 +13,7 @@
 | [ADR-0007](ADR-0007-jwt-jti.md) | JWT 增加随机 jti | Accepted | 2026-12-19 |
 | [ADR-0008](ADR-0008-extension-config-env-injection.md) | 扩展配置加密存储与环境变量注入 | Accepted | 2026-12-19 |
 | [ADR-0009](ADR-0009-spec-meta-repo.md) | 建立 `spec/` 元仓库作为设计真源并强制同步 | Accepted | 2026-12-19 |
+| [ADR-0010](ADR-0010-external-agents-runtime-and-sandbox.md) | 外部 Agent 独立成可选模块（连接器 + 沙箱，不使用槽位） | Accepted | 2026-12-19 |
 
 ## 模板
 

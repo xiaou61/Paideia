@@ -19,6 +19,8 @@ export type Session = {
   createdAt: string;
   updatedAt: string;
   agentProfileId: number | null;
+  agentKind?: string;
+  externalRuntimeId?: number | null;
 };
 
 export type Message = {
@@ -42,6 +44,9 @@ export type Skill = {
 
 export type Agent = {
   id: number;
+  kind?: 'NATIVE' | 'EXTERNAL';
+  runtimeId?: number | null;
+  runtimeKey?: string | null;
   name: string;
   description: string;
   systemPrompt: string;
@@ -51,6 +56,9 @@ export type Agent = {
   icon: string;
   category: string;
   skillKeys: string[];
+  protocol?: string | null;
+  permissionMode?: string | null;
+  sandboxMode?: string | null;
 };
 
 export type AgentTemplate = {

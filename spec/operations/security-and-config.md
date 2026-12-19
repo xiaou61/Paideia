@@ -50,7 +50,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 
 - 算法：AES-256-GCM；密钥 = `SHA-256(PLUGENTO_SECRET_KEY)`；每条密文随机 12 字节 IV + 128-bit tag；存储格式 `enc:v1:<base64(iv||ciphertext||tag)>`。
 - 未配置 `PLUGENTO_SECRET_KEY` 时加解密抛错，**生产必须配置**；更换该密钥会导致既有密文不可解，需先迁移重加密。
-- 加密字段：`llm_profiles.api_key_enc`、`extension_configs.value_enc`（`is_secret=true` 的配置）。
+- 加密字段：`llm_profiles.api_key_enc`、`extension_configs.value_enc`（`is_secret=true` 的配置）、`agent_runtimes.secret_env_enc`（外部 Agent 连接器的密钥环境变量 JSON）。
 - 接口只回显 `hasApiKey`/`configuredSecrets`，不回显明文；审计与日志中同样不出现明文。
 
 ## 4. 输入与边界防护
@@ -62,6 +62,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 - **Artifacts**：插件只能写 `PLUGENTO_ARTIFACT_DIR`；核心校验声明的文件位于该目录内才登记并下发。
 - **OTLP**：生产必须设置 `PLUGENTO_TRACE_OTLP_API_KEY`；缺失时接口不鉴权（仅适合本地）；建议在网关层再加限流/仅内网。
 - **插件进程**：`McpToolProvider` 子进程当前继承宿主环境变量并追加 `PLUGENTO_ARTIFACT_DIR`、`PLUGENTO_CONFIG_*`；因此后端进程环境必须最小化（只放必要变量）、以低权限账号运行，并避免在插件代码中读取无关宿主变量。
+- **外部 Agent**：连接器配置仅管理员可读写；`secretEnv` 加密保存且不回显；子进程环境**不继承宿主变量**（LOCAL 仅 PATH/HOME/LANG + 连接器 env；DOCKER 仅以 `-e KEY` 注入连接器 env），工作区按 `ws-<workspaceId>/s-<sessionId>` 隔离并只复制上传附件；取消/超时杀进程树（Docker 同时 `docker rm -f`）。LOCAL 模式是受信任开发模式；生产推荐 DOCKER（`--rm`、只挂载工作区、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、网络可配置默认 `bridge`）。ACP `session/request_permission` 按 `permissionMode` 自动答复（READ_ONLY 仅读类、WORKSPACE_WRITE 允许读/改/删/移动、FULL_AUTO 全允许），沙箱负责兜底。
 - **SQL**：MyBatis 注解 Mapper 全部参数绑定，无字符串拼接；`TraceJdbc` 批量写入同样使用预编译参数。
 - **前端**：token 存 `localStorage`（同源部署）；插件 iframe 使用 `sandbox="allow-scripts"` 且不注入宿主 token；`plugin-ui/v1` 消息校验来源与版本。
 
@@ -115,13 +116,24 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_TRACE_SAMPLING_ENABLED` | `true` | 采样开关 |
 | `PLUGENTO_TRACE_SAMPLING_RATE` | `0.2` | 健康成功 span 采样率（0~1） |
 
-### 5.3 测试专用
+### 5.3 外部 Agent（可选模块，默认关闭）
+
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PLUGENTO_EXTERNAL_AGENTS_ENABLED` | `false` | 模块总开关；关闭时不注册连接器接口与管理端菜单 |
+| `PLUGENTO_EXTERNAL_WORKSPACES_DIR` | `data/external-workspaces` | 外部 Agent 会话工作区根目录 |
+| `PLUGENTO_EXTERNAL_DEFAULT_SANDBOX_MODE` | `LOCAL` | 模板/默认沙箱模式：`LOCAL` 或 `DOCKER`；生产建议为连接器显式配置 DOCKER |
+| `PLUGENTO_EXTERNAL_DOCKER_COMMAND` | `docker` | Docker CLI 路径 |
+| `PLUGENTO_EXTERNAL_DOCKER_NETWORK` | `bridge` | DOCKER 沙箱网络模式（外部 Agent 调用模型 API 需要网络；离线场景可设 `none`） |
+| `PLUGENTO_EXTERNAL_RUN_TIMEOUT_SECONDS` | `600` | 单次外部 Agent 运行超时秒数，超时终止进程/容器 |
+
+### 5.4 测试专用
 
 | 环境变量 | 说明 |
 | --- | --- |
 | `PLUGENTO_TEST_DB_URL` / `_USER` / `_PASSWORD` 🔒 | 测试库连接，仅 `scripts/test-db.sh` 从 `backend/config/test-db.local.env` 读取或由 CI 注入 |
 
-### 5.4 本地敏感配置示例文件
+### 5.5 本地敏感配置示例文件
 
 仓库只提交 `.env.example` 一类占位模板（键名 + 空值/说明）。真实值放被忽略文件，例如：
 

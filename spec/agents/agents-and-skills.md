@@ -88,8 +88,20 @@ Run ──► AgentProfile（会话绑定）+ 本次临时 skillKey
 - 管理端：`/api/v1/agent-profiles`（CRUD、`GET /templates`、`POST /templates/{key}/install`、`POST /icon`）、`/api/v1/agent-icons/{fileName}`、`/api/v1/admin/skills`（CRUD、`GET /templates`、`POST /templates/{key}/install`）。
 - 详细字段/状态码见 [api/api.md](../api/api.md) 与 [architecture/data-model.md](../architecture/data-model.md)。
 
-## 6. 约束与后续方向
+## 6. 外部 Agent（可选模块，默认关闭）
+
+自建 Agent 与外部 Agent 是**两类不同的执行体**：自建 Agent 走内核 `HarnessEngine` + 14 槽位 + 模型配置/技能/MCP 工具/工具确认；外部 Agent（Codex、Claude Code、Pi 等）自带执行循环、模型与工具，**不占用槽位**，由可选模块 `plugento-external-agent` 独立提供（`plugento.external-agents.enabled=false` 默认关闭；关闭时管理端无菜单、接口 404、工作台只显示自建 Agent）。
+
+- **连接器配置（`agent_runtimes`）**：`runtimeKey`、名称/图标/分类/简介、`protocol=ACP`、`command_json`（启动命令）、`sandboxMode(LOCAL/DOCKER)`、`sandboxImage`、`permissionMode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO)`、`env`（非密钥）、`secretEnv`（AES-256-GCM 加密，只返回 `secretKeys`）、`enabled`。
+- **模板**：`claude-code`（`npx -y @zed-industries/claude-code-acp`）、`codex`（`npx -y @agentclientprotocol/codex-acp`）、`pi`（`npx -y pi-acp`）。模板安装后默认未启用，管理员按本机 CLI/凭据/沙箱配置后启用；启用 DOCKER 时必须填写包含外部 Agent CLI 的镜像。
+- **运行**：会话可传 `externalRuntimeId` 绑定连接器（与 `agentProfileId` 互斥）；`runs`/`sessions` 记录 `agent_kind=EXTERNAL` 与 `external_runtime_id`。运行时 `ChatService` 通过可选 `ExternalAgentProvider` 启动连接器：每个 Run 建立独立会话工作区并复制上传附件，按历史消息拼装 prompt，经 ACP stdio 与外部 Agent 通信；`session/update` 文本映射为 `message.delta`/最终消息，`tool_call` 映射为 `tool.started`/`tool.finished` 卡片；`session/request_permission` 按权限档自动答复（`READ_ONLY` 仅读类，`WORKSPACE_WRITE` 允许读/改/删/移动，`FULL_AUTO` 全允许）。外部 Run 不使用工作台技能与工具确认卡，权限边界由权限档 + 沙箱兜底。
+- **沙箱**：LOCAL 为受信任本机进程（独立工作区、仅注入 PATH/HOME/LANG + 连接器 env、取消杀进程树）；DOCKER 为推荐生产方式（`--rm -i`、只挂载工作区到 `/workspace`、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入连接器 env、网络由 `PLUGENTO_EXTERNAL_DOCKER_NETWORK` 控制默认 `bridge`）。超时默认 600 秒。
+- **工作台**：`/api/v1/agents` 返回 `AgentCatalogItem`（`kind=NATIVE/EXTERNAL`）；外部 Agent 显示「外部」标签，顶栏展示权限档/沙箱，隐藏技能选择并提示由连接器独立执行；消息、工具卡片、SSE、Run 记录与追踪沿用统一外壳。
+- **管理端**：智能体分组下按开关显示「外部 Agent」页：连接器列表（名称、运行方式、权限档、命令/镜像、状态、编辑/删除）+ 模板市场卡片；审计动作 `external.install/create/update/delete`。
+
+## 7. 约束与后续方向
 
 - 不删除仍被会话/运行引用的 Agent 时，运行期回退默认 Agent，不阻断历史读取。
 - 模板为代码内置常量；后续“市场”扩展（远程仓库、安装来源签名、技能依赖工具校验）需另立 ADR。
+- 外部 Agent 暂不写回工作区生成的产物文件到工作台 Artifacts 列表，也不做多轮 ACP 会话恢复（每次 Run 基于会话历史重新建 ACP 会话）；后续可按连接器能力声明补齐。
 - 技能只影响提示词，不授予工具权限；工具权限仍由插件信任等级 + PolicyProvider 决定。

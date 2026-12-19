@@ -14,14 +14,14 @@
 
 > 运行追踪专题架构与业务流程图见 [operations/audit-and-tracing.md](../operations/audit-and-tracing.md) 与 `diagrams/agent-run-tracing-*.svg`。
 
-## 2. 后端 11 个 Maven 模块
+## 2. 后端 12 个 Maven 模块
 
 坐标 `groupId=io.github.xiaou61`，基础包 `io.github.xiaou61.plugento.<module>`，Java 25 + Spring Boot 4.1.1。
 
 | 模块 | 职责 | 依赖的内部模块 | 数据表归属 |
 | --- | --- | --- | --- |
 | `plugento-common` | `Json`、`Digests`、`Texts`、`Errors`、`Numbers`、`AuditChanges` 等零业务工具 | 无 | 无 |
-| `plugento-kernel-api` | 槽位契约、DTO、错误、分页、`TraceRecorder`、扩展 manifest 类型；不依赖 Spring/MyBatis | `plugento-common` | 无 |
+| `plugento-kernel-api` | 槽位契约、DTO、错误、分页、`TraceRecorder`、扩展 manifest 类型、外部 Agent 端口（`ExternalAgentProvider`/`ExternalAgentAdminApi`/`AgentCatalogItem`）与 `SecretCipher`；不依赖 Spring/MyBatis | `plugento-common` | 无 |
 | `plugento-kernel` | `SlotRegistry`、`ExtensionManager`、Run 编排与状态机、ToolGateway/Policy、ModelGateway、ContextBuilder、RunEventHub、ArtifactCollector、SecretBox、持久化、Trace 管线 | `common`、`kernel-api` | 18 张：14 业务/扩展/会话/运行 + `audit_logs` + 3 张 `trace_*` |
 | `plugento-account` | 用户、工作区、成员角色、JWT + refresh 哈希链认证、`LocalIdentityProvider` | `common`、`kernel-api` | 5 张：`users/workspaces/memberships/refresh_tokens/workspace_settings` |
 | `plugento-builtin-harness` | 默认 `HarnessEngine`（薄循环）、`AcpHarnessEngine` | `common`、`kernel-api` | 无 |
@@ -30,11 +30,12 @@
 | `plugento-builtin-files` | `LocalFileStorage` | `common`、`kernel-api` | 无 |
 | `plugento-web` | REST/SSE 控制器、`AuthFilter`、`AuditLogInterceptor`、CORS、OTLP HTTP/gRPC、`WebChannelAdapter` | `common`、`kernel-api`、`kernel`、`account` | 无 |
 | `plugento-extension-sdk-java` | Java 扩展 SDK：`ExtensionManifestBuilder`、`ConfigField`、`SlotRegistration`、`PlugentoExtension`、testkit | `common`、`kernel-api` | 无 |
+| `plugento-external-agent` | 可选外部 Agent 运行时模块（默认关闭）：连接器 CRUD/模板、ACP v1 客户端、LOCAL/DOCKER 沙箱、`ExternalAgentProvider`/`ExternalAgentAdminApi` 实现 | `common`、`kernel-api` | 1 张：`agent_runtimes` |
 | `plugento-app` | Spring Boot 启动、`BuiltinExtensionsConfiguration` 装配、Flyway 迁移、`ModularityTest`、种子数据 | 全部模块 | 迁移脚本 |
 
 ### 2.1 依赖规则（`ModularityTest` 构建期强制）
 
-- 允许方向：`app → 全部`；`web → kernel, account, kernel-api`；`account → kernel-api`；`kernel → kernel-api`；`builtin-* / extension-sdk-java → kernel-api`；所有模块可依赖 `common`。
+- 允许方向：`app → 全部`；`web → kernel, account, kernel-api`；`account → kernel-api`；`kernel → kernel-api`；`builtin-* / extension-sdk-java / external-agent → kernel-api`；所有模块可依赖 `common`。
 - 跨模块源码只能 import 对方的 `.api.` 包（`app` 仅装配豁免）。
 - 内核不得依赖任何 builtin 模块；依赖图不得有环。
 - 每张表单一归属，跨模块取数走端口，不跨模块直接查表。
@@ -62,6 +63,16 @@
 
 - `SlotRegistry.register` 登记并设为 active；`offer` 只登记不改 active；`bind` 切换 active 并写 `capability_bindings`。
 - 管理端「槽位绑定」按 4 组中文卡片展示，支持拖拽/点击切换。
+
+### 3.1 可选模块：外部 Agent 运行时（非槽位）
+
+Codex、Claude Code、Pi 等外部 Agent 自带完整执行循环、模型与工具，**不占用 14 个槽位**，由独立可选模块 `plugento-external-agent` 提供：
+
+- **开关**：`plugento.external-agents.enabled`（默认 `false`）；关闭时不注册该模块 Bean/Mapper，`/api/v1/admin/external-agents/**` 返回 404，管理端不显示「外部 Agent」菜单，工作台 `/api/v1/agents` 仅返回自建 Agent。
+- **端口**：`kernel-api` 定义 `ExternalAgentProvider`（工作台列表、可用性、启动运行）与 `ExternalAgentAdminApi`（管理端 CRUD/模板/状态）；`ChatService` 通过 `ObjectProvider` 可选注入，按会话 `agent_kind=EXTERNAL` 路由到外部执行路径；`AgentController` 把自建 Agent 与外部 Agent 聚合为 `AgentCatalogItem`（`kind=NATIVE/EXTERNAL`）。
+- **协议**：首选 ACP v1（JSON-RPC 2.0 over stdio）：`initialize` → `session/new` → `session/prompt`，`session/update` 归一化为 `HarnessEvent`（文本增量、工具调用、完成/失败），`session/request_permission` 按权限档自动答复，`session/cancel` 取消。模板：`claude-code`（`npx -y @zed-industries/claude-code-acp`）、`codex`（`npx -y @agentclientprotocol/codex-acp`）、`pi`（`npx -y pi-acp`）。
+- **沙箱**：`SandboxLauncher` 支持 `LOCAL`（受信任本机进程：独立会话工作区、清理宿主环境仅保留 PATH/HOME/LANG + 连接器 env、取消时杀进程树）与 `DOCKER`（`docker run --rm -i`：只挂载会话工作区、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、仅通过 `-e KEY` 注入连接器 env、可配置网络）。
+- **状态与追踪**：`sessions`/`runs` 增加 `agent_kind`、`external_runtime_id`；外部 Run 复用 `runs`/`messages`/SSE/RunEventHub/Trace 与审计，不写 `run_steps`。
 
 ## 4. 核心运行时链路
 

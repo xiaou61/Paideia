@@ -2,7 +2,7 @@
 
 > 状态：Active · 版本：`0.0.1-rc.1` · 更新：2026-12-19
 
-## 1. 数据表总览（23 张）
+## 1. 数据表总览（24 张）
 
 MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UTC。
 
@@ -29,9 +29,9 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 | `capability_bindings` | id, workspace_id, slot, extension_id, config_json, priority, enabled, created_at | 槽位绑定记录（当前运行时以 `SlotRegistry` 为准并同步落库） |
 | `agent_profiles` | id, workspace_id, name, icon(emoji 或上传 URL，VARCHAR 255), description, category(默认 '通用'), system_prompt, model_profile_id, skill_keys_json, is_default, enabled, created_at, updated_at | 多 Agent 配置；`skill_keys_json` 存技能组合 |
 | `skills` | id, workspace_id, skill_key, name, description, prompt_md, enabled, created_at；唯一键 `(workspace_id, skill_key)` | 工作区自定义技能；与插件技能合并展示 |
-| `sessions` | id, workspace_id, user_id, agent_profile_id, title, created_at, updated_at | 会话；绑定 Agent；按 `updated_at DESC, id DESC` 排序 |
+| `sessions` | id, workspace_id, user_id, agent_profile_id, agent_kind(NATIVE/EXTERNAL), external_runtime_id, title, created_at, updated_at | 会话；绑定自建 Agent 或外部连接器；按 `updated_at DESC, id DESC` 排序 |
 | `messages` | id, session_id, role(USER/ASSISTANT/SYSTEM), content, run_id, created_at | 对话消息 |
-| `runs` | id, session_id, agent_profile_id, status, skill_key, error_code, error_message, prompt_tokens, completion_tokens, started_at, finished_at | Run 状态机与汇总（业务库强一致） |
+| `runs` | id, session_id, agent_profile_id, agent_kind, external_runtime_id, status, skill_key, error_code, error_message, prompt_tokens, completion_tokens, started_at, finished_at | Run 状态机与汇总（业务库强一致）；`agent_kind=EXTERNAL` 时由外部 Agent 模块执行 |
 | `run_steps` | id, run_id, seq, type, tool_name, request_json, response_json, status, error_message, started_at, finished_at | 旧步骤表（兼容历史数据；新 Run 步骤写入 Trace 库，管理端无 Trace 数据时回退读取） |
 | `event_outbox` | id, event_type, payload_json, status, created_at, processed_at | 事件 outbox 预留表 |
 
@@ -47,13 +47,20 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 | `trace_spans` | id, workspace_id, run_id(可空，支持 OTLP), session_id, trace_id, span_id(唯一), parent_span_id, seq, type, name, status, model, tool_name, prompt_tokens, completion_tokens, started_at, finished_at, duration_ms, error_message, request_summary, response_summary, attributes_json, created_at；索引 `(run_id, seq)`、`(workspace_id, created_at)`、`(trace_id)` | 步骤/span；`request_summary/response_summary/attributes_json` 在 7 天后清空，行 30 天后删除 |
 | `trace_events` | id, event_id(唯一), workspace_id, run_id(可空), trace_id, span_id, seq, type, name, status, payload_json, created_at；索引 `(run_id, seq)`、`(workspace_id, created_at)` | 运行事件（run.started、confirmation.*、run.finished 等），7 天后删除 |
 
+### 1.5 外部 Agent（`plugento-external-agent`，1 张；模块默认关闭）
+
+| 表 | 关键列 | 说明 |
+| --- | --- | --- |
+| `agent_runtimes` | id, workspace_id, runtime_key(同工作区唯一), name, icon, category, description, protocol(ACP), command_json, env_json, secret_env_enc, sandbox_mode(LOCAL/DOCKER), sandbox_image, permission_mode(READ_ONLY/WORKSPACE_WRITE/FULL_AUTO), enabled, created_at, updated_at；唯一键 `(workspace_id, runtime_key)` | 外部 Agent 连接器配置；`secret_env_enc` 用 `SecretBox` 加密，接口只返回 `secretKeys` 名称 |
+
 ## 2. 实体关系
 
 ```
 workspaces 1 ── N memberships N ── 1 users
 users 1 ── N refresh_tokens (family_id 分组)
-workspaces 1 ── N llm_profiles / skills / agent_profiles / files / extension_installations / capability_bindings
+workspaces 1 ── N llm_profiles / skills / agent_profiles / files / extension_installations / capability_bindings / agent_runtimes
 agent_profiles 1 ── N sessions (agent_profile_id 可空→默认 Agent 回退)
+agent_runtimes 1 ── N sessions / runs (external_runtime_id，agent_kind=EXTERNAL)
 sessions 1 ── N messages
 sessions 1 ── N runs ── N run_steps (旧) / trace_spans / trace_events / usage_records
 extension_installations 1 ── N extension_install_versions / extension_configs
@@ -82,7 +89,11 @@ runs 1 ── 1 trace_runs；run_id 关联 audit_logs(target_type='run')
 
 登录/刷新生成新 token 记录并写入 `family_id`；刷新时 `revokeById` 原子撤销旧记录；若已撤销 token 再次出现 → `revokeFamily` 吊销整条链并返回 401。Access JWT 含随机 `jti` 确保同一秒刷新出的 token 也不同。
 
-### 3.5 保留与清理
+### 3.5 外部 Agent 运行
+
+`agent_kind=EXTERNAL` 的会话与 Run 复用相同状态机：`PENDING → RUNNING → COMPLETED | FAILED | CANCELLED`；`WAITING_CONFIRMATION` 不用于外部 Agent（ACP 权限请求按连接器 `permission_mode` 自动答复，边界由沙箱兜底）。取消/超时时终止外部进程树（Docker 模式同时 `docker rm -f` 容器）。
+
+### 3.6 保留与清理
 
 | 数据 | 策略 |
 | --- | --- |
@@ -104,5 +115,6 @@ runs 1 ── 1 trace_runs；run_id 关联 audit_logs(target_type='run')
   4. `V20261219160000__agent_icon.sql` — `agent_profiles.icon` 放宽到 VARCHAR(255)
   5. `V20261219180000__audit_details.sql` — `audit_logs.request_json/changes_json`
   6. `V20261219200000__trace_store.sql` — `trace_runs/trace_spans/trace_events`
+  7. `V20261219213000__external_agents.sql` — `agent_runtimes`；`sessions`/`runs` 增加 `agent_kind`、`external_runtime_id`
 - 测试 profile 加载 `db/devdata`（workspace 1 + admin 种子账号）；生产不加载 devdata，由部署脚本初始化管理员。
 - Trace 库 MVP 默认与业务库同实例、独立 Hikari 连接池；若配置独立 `PLUGENTO_TRACE_DB_URL`，需在目标库执行同等 trace 表迁移。

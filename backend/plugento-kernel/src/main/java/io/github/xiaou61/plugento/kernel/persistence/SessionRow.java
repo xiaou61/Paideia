@@ -8,6 +8,8 @@ public class SessionRow {
     public Long workspaceId;
     public Long userId;
     public Long agentProfileId;
+    public String agentKind;
+    public Long externalRuntimeId;
     public String title;
     public Instant createdAt;
     public Instant updatedAt;

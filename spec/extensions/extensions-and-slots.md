@@ -7,6 +7,7 @@
 - **内置扩展（builtin）**：随应用启动注册，16 个 manifest（14 个槽位默认实现中 EXECUTOR/POLICY 各多一个替代实现，见 [architecture/overview.md](../architecture/overview.md#3-14-个能力槽位)）。`ExtensionManager` 启动时登记，管理端列表标记 `builtin=true`。
 - **工具插件（tool-plugin）**：外部目录 `plugins/<id>/` 或管理端 zip 安装；实现 MCP（stdio 或 Streamable HTTP）并由 `McpToolProvider` 接入 `ToolRegistry`。
 - **外部 Harness（harness-acp）**：设置 `PLUGENTO_ACP_COMMAND` 后登记为 `HARNESS` 槽位可选实现，通过 Agent Client Protocol v1 驱动外部 Agent 进程。
+- **外部 Agent（可选模块）**：Codex / Claude Code / Pi 等完整运行时**不使用槽位**，由独立模块 `plugento-external-agent` 提供连接器 + 沙箱，详见 [agents/agents-and-skills.md](../agents/agents-and-skills.md) 与 [architecture/overview.md](../architecture/overview.md)。
 
 ## 2. 插件清单 `plugin.json`
 

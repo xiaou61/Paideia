@@ -13,7 +13,7 @@
 | `plugento-builtin-mcp` | `McpToolProviderTest` | MCP 工具发现、调用、错误处理 |
 | `plugento-extension-sdk-java` | `ExtensionManifestBuilderTest` | Java 扩展 SDK manifest 构建与校验 |
 
-### 1.2 后端应用集成测试（`plugento-app`，共 13 个，真实 MySQL + 真实插件进程）
+### 1.2 后端应用集成测试（`plugento-app`，共 14 个，真实 MySQL + 真实插件进程）
 
 | 测试类 | 用例数 | 覆盖 |
 | --- | --- | --- |
@@ -25,6 +25,7 @@
 | `ModularityTest` | 2 | 模块依赖规则、无环、跨模块仅 api 包 |
 | `TraceIntegrationTest` | 4 | OTLP JSON、OTLP Protobuf、采样（保留/丢弃）、retention 清理 |
 | `TraceGrpcIntegrationTest` | 1 | gRPC OTLP 鉴权与入库 |
+| `ExternalAgentIntegrationTest` | 1 | 外部 Agent 模块开关、模板、连接器 CRUD/密钥不回显、`/agents` 目录、外部会话、ACP 运行（文本/工具/权限请求）、SSE、审计、停用校验与清理 |
 
 ### 1.3 前端与 SDK 检查
 
@@ -38,6 +39,7 @@
 - 工作台：登录、切换 Agent、新建会话、发送消息、SSE 流式、工具确认卡、产物下载、会话分页。
 - 管理端：9 个页面、分页（10/20/50/跳页）、Agent 模板/图标上传、技能模板、槽位拖拽、扩展安装/配置/日志/回滚、运行详情三 Tabs、审计详情与互链。
 - 对外 OTLP：`POST /v1/traces`（JSON/Protobuf）正确/错误 key、采样行为；gRPC 4317 端口监听与鉴权（公网可达性取决于防火墙放行）。
+- 外部 Agent（模块开启时）：管理端「外部 Agent」模板安装/连接器新增编辑启用；工作台选择「外部」Agent → 新建会话 → 流式文本与工具卡片；运行记录/审计可见。
 - 自测时使用临时测试数据并在必要时清理；不得把真实管理员口令、key 写入仓库或截图文档。
 
 ## 2. 本地运行测试

@@ -6,6 +6,8 @@ public class RunRow {
     public Long id;
     public Long sessionId;
     public Long agentProfileId;
+    public String agentKind;
+    public Long externalRuntimeId;
     public Long harnessExtensionId;
     public String status;
     public String skillKey;
