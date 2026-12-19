@@ -22,7 +22,7 @@
 | 2026-12-19 | 运行追踪调研与决策记录 | `887f5444`、`c5d1c27f` | 专题拍板 |
 | 2026-12-19 | 运行追踪 MVP（异步管线/OTLP/保留） | `3f0a93fb` | 追踪落地 |
 | 2026-12-19 | OTLP Protobuf/gRPC + 采样 + Trace UI | `90589d9c` | 追踪增强 |
-| 2026-12-19 | `spec/` 元仓库建立 | `eb5f925a` | 规格真源 |
+| 2026-12-19 | `spec/` 元仓库建立 | `95897e91` | 规格真源 |
 
 ---
 
@@ -143,7 +143,7 @@
 
 ## 2026-12-19 · 建立 `spec/` 元仓库与同步规则
 
-- 提交：`eb5f925a`（`docs: establish spec meta-repo and design documentation`）
+- 提交：`95897e91`（`docs: establish spec meta-repo and design documentation`）
 - 需求：把设计、API、领域、前端、扩展、审计追踪、安全配置、测试交付、ADR、实现过程统一沉淀为元仓库，并规定以后每个需求都要同步更新。
 - 关键改动：新增 `spec/`（`MANIFEST.yaml`、`README.md`、`glossary.md`、`00`–`09`、`adr/` 9 份 ADR、`process/` 3 份、`diagrams/` 4 张 SVG）；新增根 `AGENTS.md` 长期规则；根 `README.md` 增加 `spec/` 入口并修正过期的追踪/运行详情描述。
 - 验证：文档内相对链接检查；表/接口/环境变量/测试清单与代码及迁移逐项核对；敏感信息扫描（无服务器地址、账号、口令、密钥、真实连接串）；纯文档变更不需要重跑测试与部署。
@@ -151,7 +151,7 @@
 
 ---
 
-## 截至当前的验证基线（`90589d9c` + `eb5f925a` 文档提交）
+## 截至当前的验证基线（`90589d9c` + `95897e91` 文档提交）
 
 - 后端 app 集成测试 13 个通过（`AdminApiIntegrationTest` 1、`ChatFlowIntegrationTest` 1、`CommunityPluginTrustTest` 1、`ExcelReconcilePocTest` 2、`MigrationVersionFormatTest` 1、`ModularityTest` 2、`TraceIntegrationTest` 4、`TraceGrpcIntegrationTest` 1）；其他模块测试（`AcpHarnessEngineTest`、`OpenAiCompatibleModelProviderTest`、`McpToolProviderTest`、`ExtensionManifestBuilderTest`）通过。
 - 前端 `pnpm -r build` 通过；TS 插件 SDK `node --test test/plugin.test.mjs` 通过；Python/Java SDK 检查纳入 CI。
