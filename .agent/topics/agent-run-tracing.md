@@ -1,7 +1,17 @@
 # 专题：Agent 运行追踪（Run Tracing）
 
-> 状态：调研完成，方案待拍板（2026-12-19）
+> 状态：已完成调研并拍板 MVP 方案（2026-12-19），待实施与压测；架构图、业务流程图与决策记录已补齐
 > 相关：管理员操作审计见 `audit_logs` / `.agent/notes/plugento-architecture.md`；本专题讨论 Agent 执行过程的可观测、可追踪、高并发与可回放。
+
+## 0. 结构图与业务流程图
+
+### 0.1 技术架构图（MVP：MySQL + Redis + OTLP）
+
+![Agent 运行追踪技术架构](agent-run-tracing-architecture.svg)
+
+### 0.2 业务流程图与数据流
+
+![Agent 运行追踪业务流程与数据流](agent-run-tracing-business-flow.svg)
 
 ## 1. 为什么单独立题
 
@@ -88,39 +98,43 @@ Harness 主循环只做内存操作：
 - 持有数据库事务/连接等待 LLM 或插件响应；
 - 把完整 messages 历史复制到每个 step 的 `request_json`（平方级存储放大）。
 
-### 4.2 存储分层目标
+### 4.2 存储分层（演进目标；MVP 先按第 7 节使用 MySQL）
 
 ```
-业务 MySQL（事务、状态机、配置、权限、审计）
+业务 MySQL（事务、状态机、配置、权限、审计、Run 摘要/Checkpoint）
         │
-        ├── 轻量 run summary / 状态 / token 聚合（100% 保留）
-        │
-        └── 异步 trace 管道（有界队列）
-                 ├── 热缓存：Redis / 本地内存 ring buffer（短保留、供 UI/SSE 续传）
-                 ├── 轨迹明细：ClickHouse（按时间分区、低基数分区键、TTL）
-                 └── 大字段 / 附件：S3 / MinIO / 本地文件（trace 只存引用）
+        └── 异步 trace 管道（有界队列 → Redis Streams）
+                 ├── 热缓存：Redis（短保留、队列 / 续传辅助）
+                 ├── 轨迹明细：MVP = MySQL 独立追踪库/数据源（后续可平滑替换 ClickHouse）
+                 └── 大字段 / 附件：摘要/截断为主；后续可选本地对象目录 / S3 / MinIO（trace 只存引用）
 ```
 
-- 业务 MySQL：只保留事务一致性和低频摘要。
-- ClickHouse / 专用 trace 存储：`spans/steps/events`，按天分区，低基数分区键，TTL 自动清理。
-- 对象存储：完整 prompt、模型/工具大响应、附件、截图；trace 行存 `object_key / hash / size / 摘要`。
-- 初期不引入 ClickHouse 时：先用 MySQL 独立数据源 + 异步批量写 + 严格截断/摘要，规模上来后按同一接口切 ClickHouse。
+- 业务 MySQL：只保留事务一致性和低频摘要（`runs`、`run_checkpoints`、`usage_records`、`audit_logs`）。
+- **MVP 追踪存储（已拍板）**：MySQL 独立数据源 / 独立库或 Schema 的 `trace_spans`、`trace_events`，异步批量写；保持 TraceStore 接口，规模上来后可平滑切 ClickHouse。
+- 大字段：默认摘要 + 截断；后续对象存储存完整 prompt / 工具大响应 / 附件，trace 行存 `object_key / hash / size / 摘要`。
 
-### 4.3 队列、批量与背压
+### 4.3 队列、批量与背压（已拍板 Redis Streams）
 
-- 有界队列：`ArrayBlockingQueue` / Disruptor（单机）→ Redis Streams / Kafka（多实例）。
-- 批量：按条数（100~500）或时间（100~500ms）任一触发 flush；MySQL 批量 INSERT 分片 ≤1000 条；ClickHouse async inserts + `wait_for_async_insert=1`。
+- 队列：进程内有界缓冲 → **Redis Streams + Consumer Group**（多实例共享，`XAUTOCLAIM` 接管 pending 消息，`maxlen` 近似裁剪）；Kafka 仅作为未来更大规模的可选替换。
+- 批量：按条数（100~500）或时间（100~500ms）任一触发 flush；MySQL 批量 INSERT 分片 ≤1000 条；ClickHouse 作为后续替换时使用 async inserts + `wait_for_async_insert=1`。
 - 过载背压优先级：
   1. Run 状态 / 错误 / 人工确认 / Token 汇总：绝不丢；
   2. 普通健康 Run 的大明细：可采样或丢弃，并记录丢弃计数与指标；
   3. 永不阻塞主流程或无限堆积内存。
 - 事件带 `event_id + run_id + seq`，写入幂等/可去重，重试安全。
 
-### 4.4 采样与分级保留
+### 4.4 采样与分级保留（已拍板 7 / 30 / 90 天）
 
-- 100% 保留：所有 Run 状态、起止时间、模型/token 汇总、错误、耗时、工具调用名称、人工确认结果。
-- 重点保留：失败 Run、超时、慢请求（p99 以上）、人工确认/拒绝、指定租户/Agent。
-- 健康流量明细：Head 按比例采样（高负载可降到 1%~10%）+ Tail 按错误/延迟筛选；按工作区/Agent 可配置。
+采样优先级（保留期内）：
+- 始终生成：Run 状态、起止时间、模型/token 汇总、错误、耗时、工具调用名称、人工确认结果；
+- 重点保留明细：失败 Run、超时、慢请求（p99 以上）、人工确认/拒绝、指定租户/Agent；
+- 健康流量明细：Head 按比例采样（高负载可降到 1%~10%）+ Tail 按错误/延迟筛选；按工作区/Agent 可配置（默认采样率待压测后确定）。
+
+保留周期（已拍板默认）：
+- 原始明细 / 原始事件（payload）：**7 天**；
+- 步骤摘要 / span：**30 天**；
+- Run 汇总 / 聚合统计（追踪库内）：**90 天**；
+- 目前没有“必须无限期 100% 保留”的 trace 对象；`audit_logs` 审计保留策略另行定义，不在本专题内。
 
 ### 4.5 Java 并发与 SSE
 
@@ -136,23 +150,25 @@ Harness 主循环只做内存操作：
 - trace 高频、可采样、可降级、可归档清理；
 - 两套存储/队列/写入器，通过 `run_id / session_id` 关联互链但不共享写入管线。
 
-## 5. 针对 Plugento 的分阶段演进路线（待实施）
+## 5. 针对 Plugento 的分阶段演进路线（按已拍板方案）
 
-### 阶段 1：给现有记录减负 + 异步化
-- 热路径只写内存 + 有界队列，后台异步批量落库；
-- `run_steps` 大 JSON 改摘要 + 大字段引用/截断；Token 聚合只在 Run 结束写一次；
-- 引入 `trace_id / span_id / parent_span_id`、`seq`、耗时、步骤类型扩展；
-- trace 写入独立连接池/数据源；增加写入指标（队列长度、flush 耗时、丢弃数、滞后）；
-- 兼容现有管理端时间线与接口。
+### 阶段 1（MVP）：MySQL 减负 + Redis Streams 异步化 + OTLP
+- 热路径只写内存 `RunState` + `RunEventHub` + 有界队列，后台异步批量落库；
+- `Run 状态/Checkpoint/usage 汇总/审计` 走业务 MySQL（同步强一致）；`轨迹步骤/事件` 拆成独立模型走 MySQL 追踪库（异步批量，独立数据源/连接池）；
+- `run_steps` 大 JSON 改摘要 + 大字段截断/引用；Token 聚合只在 Run 结束写一次；
+- 引入 `trace_id / span_id / parent_span_id / seq`、耗时、扩展步骤类型；
+- 保留清理调度：原始明细 7 天 → 步骤摘要 30 天 → Run 汇总 90 天；
+- 暴露 OTLP 端点（`/v1/traces` HTTP，可选 gRPC），对外兼容并可导出 Langfuse/Phoenix/Jaeger/Tempo；
+- 增加写入指标（队列长度、flush 耗时、丢弃数、写入滞后）并兼容现有管理端时间线。
 
-### 阶段 2：存储拆分
-- 业务库只留 `runs` 摘要/状态与配置；
-- 轨迹明细迁 ClickHouse（按天分区 + TTL），大字段对象存储；
-- Redis/Valkey 或本地持久队列做缓冲；多实例用 Redis Streams/Kafka；
-- 对外提供 OTLP 导出（可选对接 Langfuse/Phoenix/Opik/Jaeger），内部 UI 读自有 trace store。
+### 阶段 2（规模上来后）：存储替换与增强
+- 把 trace 存储从 MySQL 追踪库按 TraceStore 接口平滑替换为 ClickHouse（按天分区 + TTL），业务不改；
+- 大字段切对象存储（本地目录 / S3 / MinIO）；
+- 多实例继续用 Redis Streams Consumer Group（必要时再评估 Kafka）；
+- OTLP 导出/Collector 按需开启，内部 UI 仍读自有 trace store。
 
 ### 阶段 3：采样、成本与体验
-- 全量摘要 + 分级采样明细；保留清理任务；
+- 全量摘要 + 分级采样明细（默认采样率压测后调优）；保留清理任务；
 - 步骤树/瀑布图、失败重放、Token/成本拆分、按 Agent/工具聚合；
 - 审计与追踪互链（Run ↔ 操作日志）。
 
@@ -173,21 +189,32 @@ Harness 主循环只做内存操作：
 - trace 写入不打满业务连接池，不拖慢登录/会话接口；
 - 重启/多实例下 SSE 按 `seq` 断线续传，不重不漏。
 
-## 7. 倾向方案（供拍板）
+## 7. 已拍板决策（2026-12-19）
 
-- **语义标准**：采用 OpenTelemetry GenAI 语义约定作为内部 span 模型基础，自定义属性只做扩展，保留 OTLP 导出能力。
-- **架构**：Plugento 自研轻量 trace 存储 + 可选 OTLP 导出；业务状态留 MySQL；高并发路径走有界队列 + 异步批量写；大字段对象存储；需要时接 ClickHouse。
-- **不直接内嵌 Langfuse/Opik 全栈**：借鉴其架构思想（入站 staging、队列、OLAP、SDK 批量、采样），自身通过 `TelemetryExporter` / trace 接口保持可插拔。
-- **审计与追踪边界**：`audit_logs` 强一致不丢；运行追踪可采样降级归档，通过 `run_id/session_id` 关联。
+| # | 议题 | 拍板结论 |
+|---|---|---|
+| 1 | MVP 存储选型 | **暂时只用 MySQL**：业务库与追踪库拆独立数据源/库或 Schema，异步批量写；不引入 ClickHouse，保留 TraceStore 接口以便后续平滑替换 |
+| 2 | 保留周期与必须保留对象 | **默认 7 / 30 / 90 天分级保留**：原始明细 7 天 → 步骤摘要 30 天 → Run 汇总 90 天；**目前没有必须长期 100% 保留的 trace 对象**；默认采样率待压测后调优（接口可配置） |
+| 3 | OTLP 端点 | **对外提供 OTLP 端点**：优先 OTLP/HTTP `/v1/traces`（可选 OTLP/gRPC），使用 OpenTelemetry GenAI 语义约定；可用于外部 Agent 上报，也可按需导出 Langfuse / Phoenix / Jaeger / Tempo |
+| 4 | 多实例队列 | **选 Redis**：Redis Streams + Consumer Group（`XAUTOCLAIM` 处理 pending、`maxlen` 裁剪）；Kafka 仅未来可选 |
+| 5 | Checkpoint 与 Trace 关系 | **拆成两条模型 / 两条写入路径**：`runs` / `run_checkpoints` / `usage_records` / `audit_logs` 走业务 MySQL 同步强一致；`trace_spans` / `trace_events` 走追踪库异步批量写 |
+| 6 | 压测基线与 SLO | **暂不设定**：压测场景、并发目标和 SLO 数值后续在压测专题/实施前单独拍板 |
 
-### 待拍板问题
+### 7.1 MVP 落地规格（依据以上决策）
 
-1. MVP 阶段先做「MySQL 独立数据源 + 异步批量」还是直接引入 ClickHouse + 对象存储？
-2. trace 明细默认采样率与保留周期（例如 7/30/90 天）？哪些对象必须 100% 保留？
-3. 是否同时对外提供 OTLP 端点（便于接 Langfuse/Phoenix/Jaeger），还是只做内部存储后加导出？
-4. 多实例部署时队列选 Redis Streams 还是 Kafka？
-5. 是否需要把 LangGraph 式 checkpoint（恢复执行）和 trace（观测）拆成两张模型/两条写入路径？
-6. 压测的基线场景、并发目标与 SLO 数值由谁拍板？
+- **热路径**：`RunState` 内存状态 + `RunEventHub` SSE 广播 + 有界内存缓冲；每步事件只入队，不等待落库。
+- **队列**：Redis Streams `XADD`；Trace Writer Worker 以 Consumer Group 消费，批量 100~500 条或 100~500ms flush，MySQL 批量 INSERT 分片 ≤1000 条，`event_id + run_id + seq` 幂等去重。
+- **MySQL 业务库**：`runs`（状态/模型/Token 汇总）、`run_checkpoints`（恢复用状态快照）、`usage_records`、`audit_logs`；低频状态切换同步写，事务短，独立连接池。
+- **MySQL 追踪库（独立数据源/库或 Schema）**：`trace_spans`、`trace_events`（`trace_id / span_id / parent_span_id / seq / type / status / duration_ms / attributes 摘要 / object_key`）；索引：`(run_id, seq)`、`(created_at)`、`(span_id)`；定时清理 7/30/90 天分层。
+- **大字段**：MVP 以摘要/截断为主，预留 `object_key` 引用；后续需要时再启用本地对象目录 / S3 / MinIO。
+- **OTLP 端点**：对外暴露 OTLP/HTTP `/v1/traces`（可选 gRPC 4317），鉴权 + 限流，转换到内部 Trace 模型；可选 OTel Collector 导出到外部平台。
+- **审计边界**：`audit_logs` 保持同步、强一致、不采样；与 trace 通过 `run_id / session_id` 关联互链。
+- **不直接内嵌 Langfuse/Opik 全栈**：借鉴其架构思想（入站缓冲、队列、批量、摘要/引用、采样），自身通过 `TelemetryExporter` / TraceStore 接口保持可插拔。
+
+### 7.2 待后续确定
+
+- 默认采样率（压测后确定，先全量摘要 + 可配置采样）；
+- 压测基线场景、并发目标与 SLO 数值（后续压测前单独拍板）。
 
 ## 8. 当前代码入口（实施时参考）
 

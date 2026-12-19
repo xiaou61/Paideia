@@ -1,0 +1,206 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1140" viewBox="0 0 1600 1140" role="img" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',system-ui,sans-serif">
+<title>Plugento Agent 运行追踪架构（MVP：MySQL + Redis + OTLP）</title>
+<desc>热路径内存状态与有界队列，经 Redis Streams 异步批量写入独立 MySQL 追踪库，同时提供 OTLP 端点与外部分析平台对接。</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#5B6B82"/>
+  </marker>
+  <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/>
+  </marker>
+  <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#15803D"/>
+  </marker>
+</defs>
+<style>
+  .title{font-size:26px;font-weight:700;fill:#0F172A}
+  .subtitle{font-size:14px;fill:#64748B}
+  .band-title{font-size:15px;font-weight:700;fill:#1E293B}
+  .band-note{font-size:12px;fill:#64748B}
+  .box-title{font-size:15px;font-weight:700;fill:#0F172A}
+  .box-title-blue{font-size:15px;font-weight:700;fill:#1E40AF}
+  .box-title-green{font-size:15px;font-weight:700;fill:#166534}
+  .item{font-size:12.5px;fill:#334155}
+  .item-muted{font-size:12px;fill:#64748B}
+  .conn-text{font-size:11.5px;fill:#475569}
+  .legend{font-size:12px;fill:#475569}
+  .note{font-size:12px;fill:#475569}
+</style>
+
+<rect width="1600" height="1140" fill="#FFFFFF"/>
+
+<text class="title" x="44" y="48">Agent 运行追踪架构（MVP：MySQL + Redis + OTLP）</text>
+<text class="subtitle" x="44" y="76">2026-12-19 · 热路径只做内存操作 → Redis Streams → 异步批量写独立 MySQL 追踪库 · 保留 7/30/90 天</text>
+
+<!-- Legend -->
+<rect x="1288" y="34" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1"/>
+<text class="legend" x="1310" y="46">热路径（同步/内存）</text>
+<rect x="1450" y="34" width="14" height="14" rx="3" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1"/>
+<text class="legend" x="1472" y="46">异步管道/存储</text>
+
+<!-- ===================== Band 1: Hot path ===================== -->
+<rect x="40" y="100" width="1520" height="300" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text class="band-title" x="62" y="128">① 热路径 · Agent 执行与实时事件（仅内存 + 有界队列）</text>
+<text class="band-note" x="1538" y="128" text-anchor="end">主流程不等待任何 trace 落库；低频 Run 状态/汇总仍同步写业务库</text>
+
+<!-- A: SPA -->
+<rect x="62" y="150" width="300" height="218" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="82" y="178">工作台 / 管理端 SPA</text>
+<text class="item" x="82" y="206">· 会话流 SSE（工具卡 / 确认卡）</text>
+<text class="item" x="82" y="230">· Agent 选择、技能组合</text>
+<text class="item" x="82" y="254">· 管理端运行记录 / 详情</text>
+<text class="item" x="82" y="278">· 断线后按 seq 续传</text>
+<text class="item-muted" x="82" y="316">REST + SSE（/api/v1/**）</text>
+<text class="item-muted" x="82" y="338">大内容只推摘要，详情按需拉取</text>
+
+<!-- B: API/SSE -->
+<rect x="392" y="150" width="310" height="218" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="412" y="178">API / SSE Gateway</text>
+<text class="item" x="412" y="206">· 统一鉴权 / 审计注解</text>
+<text class="item" x="412" y="230">· RunEventHub 按 runId 分区</text>
+<text class="item" x="412" y="254">· 订阅者独立有界缓冲</text>
+<text class="item" x="412" y="278">· 慢消费者断开，不阻塞发布</text>
+<text class="item-muted" x="412" y="316">SSE 事件：run.started / delta /</text>
+<text class="item-muted" x="412" y="338">tool.* / confirmation.* / run.finished</text>
+
+<!-- C: Agent Kernel -->
+<rect x="732" y="150" width="400" height="218" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.4"/>
+<text class="box-title-blue" x="752" y="178">Agent Kernel（Hot Path）</text>
+<text class="item" x="752" y="206">· ChatService · HarnessEngine（单写者/run）</text>
+<text class="item" x="752" y="230">· RunState：状态 / seq / Token（内存）</text>
+<text class="item" x="752" y="254">· ToolGateway · ConfirmationGate</text>
+<text class="item" x="752" y="278">· 步骤事件只写内存队列（不阻塞）</text>
+<text class="item" x="752" y="302">· 模型/工具阻塞 I/O 用虚拟线程 + 有界信号量</text>
+<text class="item-muted" x="752" y="338">Run 状态切换 / 结束汇总 → 业务 MySQL（低频同步）</text>
+
+<!-- D: Bounded queue -->
+<rect x="1162" y="150" width="370" height="218" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="1182" y="178">有界内存队列（Bounded Queue）</text>
+<text class="item" x="1182" y="206">· ArrayBlockingQueue / Disruptor</text>
+<text class="item" x="1182" y="230">· 批量：100~500 条 或 100~500ms</text>
+<text class="item" x="1182" y="254">· 队列满：优先保状态/错误/确认/汇总，</text>
+<text class="item" x="1182" y="276">  可采样丢弃普通健康明细并计数</text>
+<text class="item" x="1182" y="300">· 绝不无限堆积 / 绝不阻塞主流程</text>
+<text class="item-muted" x="1182" y="338">事件带 event_id + run_id + seq，幂等</text>
+
+<!-- Hot path arrows -->
+<line x1="364" y1="244" x2="388" y2="244" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrow-blue)" marker-start="url(#arrow-blue)"/>
+<text class="conn-text" x="376" y="232" text-anchor="middle">REST</text>
+<line x1="364" y1="286" x2="388" y2="286" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+<text class="conn-text" x="376" y="306" text-anchor="middle">SSE</text>
+<line x1="704" y1="246" x2="728" y2="246" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrow-blue)" marker-start="url(#arrow-blue)"/>
+<text class="conn-text" x="716" y="234" text-anchor="middle">调用</text>
+<text class="conn-text" x="716" y="270" text-anchor="middle">事件</text>
+<line x1="1134" y1="246" x2="1158" y2="246" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+<text class="conn-text" x="1146" y="234" text-anchor="middle">入队</text>
+
+<!-- ===================== Band 2: Async pipeline ===================== -->
+<rect x="40" y="424" width="1520" height="270" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text class="band-title" x="62" y="452">② 异步缓冲与采集管道 · 解耦 + 批量 + 幂等 + 可多实例</text>
+<text class="band-note" x="1538" y="452" text-anchor="end">Redis Streams 选型；OTLP 端点对外接收标准 trace</text>
+
+<!-- E: Redis -->
+<rect x="62" y="478" width="350" height="190" rx="12" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.4"/>
+<text class="box-title-green" x="82" y="506">Redis（缓存 + 队列）</text>
+<text class="item" x="82" y="534">· Redis Streams + Consumer Group</text>
+<text class="item" x="82" y="558">· XAUTOCLAIM 接管 pending 消息</text>
+<text class="item" x="82" y="582">· API Key / Agent / 配置缓存</text>
+<text class="item" x="82" y="606">· Stream maxlen 近似裁剪</text>
+<text class="item-muted" x="82" y="642">主流程只做 XADD；消费失败可重试</text>
+
+<!-- F: Trace writer -->
+<rect x="448" y="478" width="430" height="190" rx="12" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.4"/>
+<text class="box-title-green" x="468" y="506">Trace Writer Worker（可水平扩展）</text>
+<text class="item" x="468" y="534">· 批量消费 → 批量写 MySQL（分片 ≤1000 条）</text>
+<text class="item" x="468" y="558">· event_id + run_id + seq 幂等去重</text>
+<text class="item" x="468" y="582">· 摘要聚合 / 大字段截断 / 引用化</text>
+<text class="item" x="468" y="606">· 保留清理调度：7 / 30 / 90 天</text>
+<text class="item-muted" x="468" y="642">独立连接池/数据源，不抢占业务库连接</text>
+
+<!-- G: OTLP endpoint -->
+<rect x="914" y="478" width="300" height="190" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.4"/>
+<text class="box-title-blue" x="934" y="506">OTLP 接入端点（对外）</text>
+<text class="item" x="934" y="534">· /v1/traces（OTLP/HTTP）</text>
+<text class="item" x="934" y="558">· 可选 OTLP/gRPC 4317</text>
+<text class="item" x="934" y="582">· OpenTelemetry GenAI 语义</text>
+<text class="item" x="934" y="606">· API Key 鉴权 + 限流</text>
+<text class="item-muted" x="934" y="642">外部 Agent / SDK 可直接上报</text>
+
+<!-- H: Optional collector/export -->
+<rect x="1250" y="478" width="282" height="190" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text class="box-title" x="1270" y="506">可选 OTel Collector / 导出</text>
+<text class="item" x="1270" y="534">· 转发到外部平台：</text>
+<text class="item" x="1270" y="558">  Langfuse / Phoenix /</text>
+<text class="item" x="1270" y="582">  Jaeger / Tempo</text>
+<text class="item" x="1270" y="606">· 按需开启，不影响内部链路</text>
+
+<!-- Async arrows -->
+<line x1="1347" y1="368" x2="1347" y2="408" stroke="#15803D" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+<path d="M 1347 408 L 240 408 L 240 474" fill="none" stroke="#15803D" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+<text class="conn-text" x="760" y="400" text-anchor="middle">批量入队（XADD / 内存缓冲刷写）</text>
+
+<line x1="416" y1="572" x2="444" y2="572" stroke="#15803D" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+<text class="conn-text" x="430" y="560" text-anchor="middle">消费组</text>
+<line x1="916" y1="572" x2="882" y2="572" stroke="#15803D" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+<text class="conn-text" x="898" y="560" text-anchor="middle">写入</text>
+<line x1="1218" y1="540" x2="1246" y2="540" stroke="#5B6B82" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text class="conn-text" x="1232" y="528" text-anchor="middle">导出</text>
+
+<!-- ===================== Band 3: Storage & query ===================== -->
+<rect x="40" y="726" width="1520" height="320" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<text class="band-title" x="62" y="754">③ 存储与查询 · MVP 使用 MySQL（追踪独立数据源/库）· 7/30/90 天分级保留</text>
+<text class="band-note" x="1538" y="754" text-anchor="end">后续可平滑切 ClickHouse（保持同一 Trace 接口）</text>
+
+<!-- I: Business MySQL -->
+<rect x="62" y="780" width="420" height="232" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="82" y="808">MySQL 业务库（强一致）</text>
+<text class="item" x="82" y="836">· runs：状态 / 模型 / Token 汇总</text>
+<text class="item" x="82" y="860">· run_checkpoints：状态快照（可选）</text>
+<text class="item" x="82" y="884">· usage_records / audit_logs</text>
+<text class="item" x="82" y="908">· 审计：同步写入、不采样、不可丢</text>
+<text class="item-muted" x="82" y="944">Run 状态切换同步写，低频、事务短</text>
+<text class="item-muted" x="82" y="966">不与高写入 trace 明细共用连接池</text>
+
+<!-- J: Trace MySQL -->
+<rect x="506" y="780" width="490" height="232" rx="12" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.4"/>
+<text class="box-title-green" x="526" y="808">MySQL 追踪库（独立数据源 / Schema）</text>
+<text class="item" x="526" y="836">· trace_spans / trace_events</text>
+<text class="item" x="526" y="860">· trace_id / span_id / parent_span_id / seq</text>
+<text class="item" x="526" y="884">· 索引：run_id + seq、created_at、span_id</text>
+<text class="item" x="526" y="908">· 大字段只存摘要 / 截断 / object_key</text>
+<text class="item" x="526" y="932">· 批量 INSERT（分片 ≤1000）+ 幂等唯一键</text>
+<text class="item-muted" x="526" y="966">保留：原始明细 7 天 → 步骤摘要 30 天 → Run 汇总 90 天</text>
+<text class="item-muted" x="526" y="988">默认无强制 100% 保留对象；采样率可配置</text>
+
+<!-- K: Object storage -->
+<rect x="1020" y="780" width="270" height="232" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text class="box-title" x="1040" y="808">大字段对象存储（可选）</text>
+<text class="item" x="1040" y="836">· 本地文件 / S3 / MinIO</text>
+<text class="item" x="1040" y="860">· 完整 prompt / 大工具响应</text>
+<text class="item" x="1040" y="884">· trace 行只存 object_key</text>
+<text class="item" x="1040" y="908">· MVP 可先截断摘要</text>
+<text class="item-muted" x="1040" y="944">后续大字段膨胀再启用</text>
+
+<!-- L: Admin query -->
+<rect x="1314" y="780" width="218" height="232" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="1334" y="808">管理端查询</text>
+<text class="item" x="1334" y="836">· 运行记录列表</text>
+<text class="item" x="1334" y="860">· 详情时间线 / 步骤树</text>
+<text class="item" x="1334" y="884">· 耗时 / Token / 错误</text>
+<text class="item" x="1334" y="908">· 按 run_id 跳审计</text>
+<text class="item-muted" x="1334" y="944">只读追踪库，不阻塞写</text>
+
+<!-- Storage arrows -->
+<path d="M 600 668 L 600 740 L 270 740 L 270 776" fill="none" stroke="#15803D" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+<text class="conn-text" x="430" y="732" text-anchor="middle">Run 汇总 / usage / 审计（业务库）</text>
+<path d="M 700 668 L 700 776" fill="none" stroke="#15803D" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+<text class="conn-text" x="738" y="730" text-anchor="middle">批量写 trace 明细</text>
+<line x1="898" y1="896" x2="1016" y2="896" stroke="#5B6B82" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text class="conn-text" x="956" y="884" text-anchor="middle">引用 object_key</text>
+<path d="M 1423 1012 L 1423 1032 L 751 1032 L 751 1016" fill="none" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+<text class="conn-text" x="1080" y="1026" text-anchor="middle">管理端查询 trace / 详情（只读追踪库）</text>
+
+<!-- Decision footer -->
+<rect x="40" y="1064" width="1520" height="54" rx="12" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+<text class="note" x="60" y="1096">已拍板：MVP 存储 MySQL（独立追踪数据源/库） · 队列 Redis Streams · 对外提供 OTLP 端点 · Checkpoint/状态与 Trace 拆成两条模型/写入路径 · 保留 7/30/90 天（暂无强制全留对象） · 压测基线待后续确定</text>
+</svg>
