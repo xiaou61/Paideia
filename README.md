@@ -2,8 +2,9 @@
 
 **插件化的企业 Agent 工作台底座**：把企业已有系统接成插件，业务人员用一句人话把活干完。
 
-- 当前版本：`0.0.1-rc.1`（Step 0–4：微内核 / 登录 / 流式会话、Excel 对账 POC、扩展与槽位管理、最小前端与管理端、插件 SDK 模板与 ACP Harness 适配）
-- 架构、业务架构图、模块划分、实现计划、参考项目笔记都在 [`.agent/notes/`](.agent/notes/)（建议先从 [plugento-implementation-plan.md](.agent/notes/plugento-implementation-plan.md) 看起）；专题讨论记录放 [`.agent/topics/`](.agent/topics/)，其中 [Agent 运行追踪](.agent/topics/agent-run-tracing.md) 已完成开源调研并拍板 MVP 方案（MySQL + Redis Streams + OTLP、7/30/90 天保留），附技术架构图与业务流程图，待实施与压测
+- 当前版本：`0.0.1-rc.1`（微内核 + 14 槽位、登录与流式会话、Excel 对账 POC、多 Agent 与技能市场、扩展生命周期与配置注入、统一分页与管理员审计、白蓝简约企业 UI、Agent 运行追踪与 OTLP/采样）
+- **设计与规范真源（元仓库）在 [`spec/`](spec/README.md)**：产品、架构、领域数据模型、API、前端 UX、多 Agent/技能、扩展/SDK、审计与追踪、安全配置、测试交付、ADR 决策记录与实现过程日志都在这里；每个新需求必须同步更新，规则见 [`AGENTS.md`](AGENTS.md) 与 [`spec/README.md`](spec/README.md)
+- 过程笔记与专题调研保留在 [`.agent/notes/`](.agent/notes/) 与 [`.agent/topics/`](.agent/topics/)（[Agent 运行追踪](.agent/topics/agent-run-tracing.md) 已调研并落地 MVP 与增强，待压测）
 
 ## 目录
 
@@ -27,6 +28,7 @@ sdk/channel-sdk/          渠道 SDK（Webhook 签名 / 消息结构）
 sdk/ui-sdk/               插件 UI 协议（plugin-ui/v1）说明
 sdk/harness-acp/          ACP Harness 适配说明
 docs/                     插件开发指南等产品文档
+spec/                     设计与规范元仓库（00–09 规格、adr/、process/、diagrams/，每个需求同步更新）
 .agent/notes/             架构与规划笔记（含 SVG 图）
 scripts/                  本地测试辅助脚本
 ```
@@ -43,7 +45,7 @@ scripts/                  本地测试辅助脚本
 - **14 个槽位全部有契约与默认实现**：HARNESS、MCP_HOST、TOOL_PROVIDER、MODEL_PROVIDER、FILE_STORAGE、CONTEXT、CHANNEL、TRIGGER、EXECUTOR、POLICY、IDENTITY、EXTENSION_SOURCE、TELEMETRY、UI；管理端「槽位绑定」页以中文卡片 + 拖拽切换实现（POLICY / EXECUTOR 等提供多套内置实现）。
 - **多 Agent 与市场**：工作区可维护多个 Agent，每个 Agent 可组合多个技能并绑定到会话，支持上传自定义图标（PNG / JPG / WebP / GIF，emoji 回退且支持 `@plugento/ui` 的 `AgentIcon` 组件）；管理端「Agent 市场」支持模板安装/编辑/设为默认，「技能市场」支持插件技能、自定义技能与模板安装；工作台新建会话可选择 Agent。
 - **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显，并以 `PLUGENTO_CONFIG_<key>` 注入插件进程）、插件 stderr 环形日志与健康查询。
-- **管理端**：分组导航、统一分页、操作日志、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情（Steps 时间线）；工作台会话列表同样统一分页。
+- **管理端**：分组导航（4 组 9 页）、统一分页、操作日志详情（请求参数与变更差异）、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情 820px 抽屉三 Tabs（步骤瀑布图与时间线、事件、关联审计日志互链）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
 - **Agent 运行追踪（MVP）**：独立 Trace 表（`trace_runs` / `trace_spans` / `trace_events`）+ 独立 MySQL 连接池；热路径只入队（Redis Streams，未配置时内存队列），后台批量写入；Run 状态/usage/审计留在业务 MySQL；OTLP/HTTP JSON + Protobuf 入口 `POST /v1/traces` 与 gRPC 4317；分级采样（默认 0.2，错误/Run 摘要/确认事件始终保留）；7/30/90 天分级保留清理；管理端运行详情抽屉提供步骤瀑布图、事件时间线与关联审计日志互链。
 - **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、前端构建、TS SDK 测试、Python/Java SDK 检查。

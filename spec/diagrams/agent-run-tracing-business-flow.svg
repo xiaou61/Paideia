@@ -1,0 +1,198 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1180" viewBox="0 0 1600 1180" role="img" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',system-ui,sans-serif">
+<title>Plugento Agent 运行追踪业务流程与数据流</title>
+<desc>一次 Agent Run 从用户发起、上下文构建、模型调用、工具调用与人工确认，到异步追踪落库和管理端查询的端到端流程。</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#5B6B82"/>
+  </marker>
+  <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/>
+  </marker>
+  <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#15803D"/>
+  </marker>
+  <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#B45309"/>
+  </marker>
+</defs>
+<style>
+  .title{font-size:26px;font-weight:700;fill:#0F172A}
+  .subtitle{font-size:14px;fill:#64748B}
+  .lane-title{font-size:14px;font-weight:700;fill:#334155}
+  .box-title{font-size:14px;font-weight:700;fill:#0F172A}
+  .box-title-blue{font-size:14px;font-weight:700;fill:#1E40AF}
+  .box-title-green{font-size:14px;font-weight:700;fill:#166534}
+  .box-title-amber{font-size:14px;font-weight:700;fill:#92400E}
+  .item{font-size:12px;fill:#334155}
+  .item-muted{font-size:11.5px;fill:#64748B}
+  .conn-text{font-size:11px;fill:#475569}
+  .step-badge{font-size:11px;font-weight:700;fill:#FFFFFF}
+  .note{font-size:12px;fill:#475569}
+</style>
+
+<rect width="1600" height="1180" fill="#FFFFFF"/>
+
+<text class="title" x="44" y="48">Agent 运行追踪业务流程与数据流</text>
+<text class="subtitle" x="44" y="76">一次 Run 的生命周期：热路径实时事件 → Redis Streams → 异步批量写 MySQL 追踪库 → 管理端可观测（审计独立强一致）</text>
+
+<!-- Lane backgrounds -->
+<rect x="40" y="100" width="310" height="960" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<rect x="370" y="100" width="590" height="960" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<rect x="980" y="100" width="330" height="960" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+<rect x="1330" y="100" width="230" height="960" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+
+<text class="lane-title" x="60" y="130">用户 / 工作台</text>
+<text class="lane-title" x="390" y="130">Agent Kernel（热路径 · 同步状态机）</text>
+<text class="lane-title" x="1000" y="130">追踪旁路（异步 · 不阻塞）</text>
+<text class="lane-title" x="1350" y="130">查询 / 审计</text>
+
+<!-- Step 0: user send -->
+<rect x="60" y="152" width="270" height="92" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.3"/>
+<text class="box-title-blue" x="78" y="180">发送消息 / 发起任务</text>
+<text class="item" x="78" y="204">选择 Agent + 技能组合</text>
+<text class="item" x="78" y="224">上传附件 · 输入任务描述</text>
+
+<rect x="390" y="152" width="550" height="92" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<circle cx="414" cy="176" r="11" fill="#2563EB"/><text class="step-badge" x="414" y="180" text-anchor="middle">0</text>
+<text class="box-title" x="436" y="181">API 创建 Run（PENDING → RUNNING）</text>
+<text class="item" x="410" y="205">会话归属校验 · 绑定 AgentProfile / 技能组合 · 附件关联 · 记录 trace_id</text>
+<text class="item-muted" x="410" y="227">同步：runs 摘要 / 状态写入业务 MySQL；审计记录 run.start（不采样）</text>
+
+<line x1="334" y1="198" x2="386" y2="198" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+<text class="conn-text" x="360" y="186" text-anchor="middle">POST /runs</text>
+
+<!-- Step 1: context -->
+<rect x="390" y="268" width="550" height="96" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+<circle cx="414" cy="294" r="11" fill="#2563EB"/><text class="step-badge" x="414" y="298" text-anchor="middle">1</text>
+<text class="box-title-blue" x="436" y="295">CONTEXT_BUILD · 组装运行上下文</text>
+<text class="item" x="410" y="319">系统提示词 + Agent 技能组合 + 会话历史 + 附件路径 + 工具清单</text>
+<text class="item-muted" x="410" y="343">事件：上下文摘要 / 技能命中 / 模型配置（不重复存全量历史）</text>
+
+<line x1="665" y1="248" x2="665" y2="264" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<!-- Step 2: LLM -->
+<rect x="390" y="388" width="550" height="96" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+<circle cx="414" cy="414" r="11" fill="#2563EB"/><text class="step-badge" x="414" y="418" text-anchor="middle">2</text>
+<text class="box-title-blue" x="436" y="415">LLM_CALL · 模型调用</text>
+<text class="item" x="410" y="439">模型 / provider · 请求消息摘要 · 流式 Token · 耗时 / usage</text>
+<text class="item-muted" x="410" y="463">事件：LLM_CALL span（大 prompt/response 截断或存 object_key）</text>
+<line x1="665" y1="348" x2="665" y2="384" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<!-- Step 3: tool + confirmation -->
+<rect x="390" y="508" width="550" height="120" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+<circle cx="414" cy="534" r="11" fill="#2563EB"/><text class="step-badge" x="414" y="538" text-anchor="middle">3</text>
+<text class="box-title-blue" x="436" y="535">TOOL_CALL · 工具调用与确认策略</text>
+<text class="item" x="410" y="559">工具名 / 参数摘要 → PolicyProvider 判断是否需要人工确认</text>
+<text class="item" x="410" y="581">只读且可信 → 直接执行；否则 → WAITING_CONFIRMATION</text>
+<text class="item-muted" x="410" y="605">事件：tool.requested / confirmation.required / confirmation.decided</text>
+<line x1="665" y1="484" x2="665" y2="504" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<!-- User confirmation lane box -->
+<rect x="60" y="522" width="270" height="108" rx="12" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.3"/>
+<text class="box-title-amber" x="78" y="550">确认卡（SSE）</text>
+<text class="item" x="78" y="574">收到 confirmation.required</text>
+<text class="item" x="78" y="594">同意执行 / 拒绝</text>
+<text class="item-muted" x="78" y="614">POST /runs/{id}/confirm</text>
+
+<line x1="386" y1="560" x2="334" y2="560" stroke="#B45309" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+<text class="conn-text" x="360" y="548" text-anchor="middle">需确认</text>
+<line x1="334" y1="590" x2="386" y2="590" stroke="#B45309" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+<text class="conn-text" x="360" y="608" text-anchor="middle">决定</text>
+
+<!-- Step 4: execute + artifact -->
+<rect x="390" y="660" width="550" height="100" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+<circle cx="414" cy="686" r="11" fill="#2563EB"/><text class="step-badge" x="414" y="690" text-anchor="middle">4</text>
+<text class="box-title-blue" x="436" y="687">工具执行 / ARTIFACT_CREATED</text>
+<text class="item" x="410" y="711">MCP / 插件工具调用（记录耗时、状态、错误、重试）</text>
+<text class="item" x="410" y="733">产物登记为文件引用（file_id / object_key，不进 trace 行存大内容）</text>
+<line x1="665" y1="628" x2="665" y2="656" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<!-- Step 5: finish -->
+<rect x="390" y="792" width="550" height="100" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.3"/>
+<circle cx="414" cy="818" r="11" fill="#2563EB"/><text class="step-badge" x="414" y="822" text-anchor="middle">5</text>
+<text class="box-title-blue" x="436" y="819">循环 / 结束 · Run 终态</text>
+<text class="item" x="410" y="843">COMPLETED / FAILED / CANCELLED；写 usage_records 与 Run 汇总</text>
+<text class="item-muted" x="410" y="867">SSE：message.done / run.finished；审计：run.start / run.confirm / run.cancel</text>
+<line x1="665" y1="760" x2="665" y2="788" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<!-- Async lane: per-step event funnel -->
+<rect x="1000" y="152" width="290" height="740" rx="14" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.4"/>
+<text class="box-title-green" x="1020" y="182">事件旁路（每个步骤）</text>
+<text class="item" x="1020" y="210">事件进入有界内存队列：</text>
+<text class="item" x="1020" y="234">event_id · trace_id · span_id</text>
+<text class="item" x="1020" y="258">parent_span_id · run_id · seq</text>
+<text class="item" x="1020" y="282">type · status · duration_ms</text>
+<text class="item" x="1020" y="306">attributes 摘要（脱敏 / 截断）</text>
+
+<rect x="1020" y="336" width="250" height="140" rx="10" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.2"/>
+<text class="box-title" x="1038" y="362">Redis Streams</text>
+<text class="item" x="1038" y="386">· 主流程只 XADD，不等待</text>
+<text class="item" x="1038" y="408">· Consumer Group 消费</text>
+<text class="item" x="1038" y="430">· pending 消息 XAUTOCLAIM</text>
+<text class="item" x="1038" y="452">· 满队列：采样降级并计数</text>
+
+<rect x="1020" y="506" width="250" height="166" rx="10" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.2"/>
+<text class="box-title" x="1038" y="532">Trace Writer（异步批量）</text>
+<text class="item" x="1038" y="556">· 批量 100~500 条 / 100~500ms</text>
+<text class="item" x="1038" y="578">· 批量写 MySQL 分片 ≤1000</text>
+<text class="item" x="1038" y="600">· event_id + seq 幂等去重</text>
+<text class="item" x="1038" y="622">· 聚合摘要 / 截断大字段</text>
+<text class="item" x="1038" y="644">· 独立连接池；失败重试不回压主流程</text>
+
+<rect x="1020" y="702" width="250" height="166" rx="10" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.2"/>
+<text class="box-title" x="1038" y="728">MySQL 追踪库（独立数据源）</text>
+<text class="item" x="1038" y="752">· trace_spans / trace_events</text>
+<text class="item" x="1038" y="774">· 索引：run_id+seq / created_at</text>
+<text class="item" x="1038" y="796">· 保留：明细 7d → 步骤 30d</text>
+<text class="item" x="1038" y="818">  → Run 汇总 90d（TTL 清理）</text>
+<text class="item" x="1038" y="840">· 采样率 / 清理周期可配置</text>
+
+<line x1="1145" y1="310" x2="1145" y2="332" stroke="#15803D" stroke-width="1.6" marker-end="url(#arrow-green)"/>
+<line x1="1145" y1="480" x2="1145" y2="502" stroke="#15803D" stroke-width="1.6" marker-end="url(#arrow-green)"/>
+<line x1="1145" y1="676" x2="1145" y2="698" stroke="#15803D" stroke-width="1.6" marker-end="url(#arrow-green)"/>
+
+<!-- Dashed async event bus from kernel steps to async lane -->
+<line x1="940" y1="316" x2="966" y2="316" stroke="#15803D" stroke-width="1.4" stroke-dasharray="4 3"/>
+<line x1="940" y1="436" x2="966" y2="436" stroke="#15803D" stroke-width="1.4" stroke-dasharray="4 3"/>
+<line x1="940" y1="568" x2="966" y2="568" stroke="#15803D" stroke-width="1.4" stroke-dasharray="4 3"/>
+<line x1="940" y1="710" x2="966" y2="710" stroke="#15803D" stroke-width="1.4" stroke-dasharray="4 3"/>
+<line x1="940" y1="842" x2="966" y2="842" stroke="#15803D" stroke-width="1.4" stroke-dasharray="4 3"/>
+<line x1="966" y1="316" x2="966" y2="842" stroke="#15803D" stroke-width="1.4" stroke-dasharray="4 3"/>
+<path d="M 966 316 L 966 240 L 996 240" fill="none" stroke="#15803D" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-green)"/>
+<text class="conn-text" x="972" y="226" text-anchor="middle">异步事件</text>
+
+<!-- Right lane: query & audit -->
+<rect x="1350" y="152" width="190" height="160" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="1368" y="180">审计（独立强一致）</text>
+<text class="item" x="1368" y="206">audit_logs</text>
+<text class="item" x="1368" y="230">登录 / 写操作 / 确认</text>
+<text class="item" x="1368" y="254">同步写入、不采样</text>
+<text class="item-muted" x="1368" y="282">与 trace 按 run_id 关联</text>
+
+<rect x="1350" y="360" width="190" height="240" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text class="box-title" x="1368" y="388">管理端（只读）</text>
+<text class="item" x="1368" y="414">运行记录列表</text>
+<text class="item" x="1368" y="438">详情时间线 / 步骤树</text>
+<text class="item" x="1368" y="462">耗时 / Token / 错误</text>
+<text class="item" x="1368" y="486">确认记录 / 产物引用</text>
+<text class="item" x="1368" y="510">按 run_id 跳操作日志</text>
+<text class="item-muted" x="1368" y="544">查询追踪库，不阻塞写</text>
+
+<rect x="1350" y="650" width="190" height="242" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text class="box-title-blue" x="1368" y="678">OTLP 端点（对外）</text>
+<text class="item" x="1368" y="704">/v1/traces（HTTP）</text>
+<text class="item" x="1368" y="728">可选 gRPC 4317</text>
+<text class="item" x="1368" y="752">GenAI 语义约定</text>
+<text class="item" x="1368" y="776">可导出：Langfuse /</text>
+<text class="item" x="1368" y="798">Phoenix / Jaeger / Tempo</text>
+<text class="item-muted" x="1368" y="832">鉴权 + 限流 + 按需开启</text>
+<text class="item-muted" x="1368" y="860">不影响内部链路</text>
+
+<line x1="1274" y1="784" x2="1346" y2="460" stroke="#2563EB" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+<text class="conn-text" x="1298" y="640" text-anchor="middle" transform="rotate(-72 1298 640)">查询 trace</text>
+
+<!-- Footer notes -->
+<rect x="40" y="1080" width="1520" height="68" rx="12" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+<text class="note" x="60" y="1108">关键边界：每个 Run 的「状态机 / Checkpoint / usage 汇总 / 审计」走业务 MySQL 同步强一致；「步骤轨迹 / 大字段明细」走 Redis Streams 异步旁路进入追踪库。</text>
+<text class="note" x="60" y="1132">默认保留 7 / 30 / 90 天（暂无强制 100% 保留对象）；采样率与压测基线待后续根据压测结果确定；OTLP 端点用于外部兼容与导出。</text>
+</svg>

@@ -1,0 +1,119 @@
+# 04 · 前端与用户体验
+
+> 状态：Active · 版本：`0.0.1-rc.1` · 更新：2026-12-19
+
+## 1. 设计方向
+
+- **简约白蓝企业风**：纯白卡片 + `#f5f7fb` 浅灰蓝画布 + 细边框（`#e2e8f0`）+ 克制的轻阴影，主色 `#2563eb`；不使用毛玻璃/渐变叠层。
+- **少自研、多复用开源**：业务页面只用 `@plugento/ui` 导出的组件，底层为 Ant Design 6、Ant Design X 2（对话类）、ProComponents 3（ProTable/ProForm/ProLayout 等）；自研仅在通用库缺口处（`PagedTable`、`AgentIcon`、主题 token）。
+- **组件库即产品资产**：`@plugento/ui` 是团队自己维护的组件库入口，所有应用禁止直接依赖 antd/ant-design-x/pro-components，统一由它二次导出。
+- **中文优先**：管理端分组、槽位、审计动作、错误提示均为中文；AntD/X locale 统一 zh_CN。
+
+## 2. `@plugento/ui` 设计令牌
+
+令牌集中在 `frontend/packages/ui/src/theme.tsx`（`plugentoTheme` + `PlugentoProvider`），全局样式变量在 `frontend/packages/ui/styles/base.css`。
+
+| 类别 | 令牌 |
+| --- | --- |
+| 主色/状态 | primary `#2563eb`、success `#16a34a`、warning `#d97706`、error `#dc2626` |
+| 背景 | base/container `#ffffff`、layout `#f5f7fb`、fillAlter `#f8fafc`、fillSecondary `#f1f5f9` |
+| 文字 | 主 `#0f172a`、次 `#475569`、辅助 `#64748b` |
+| 边框 | `#e2e8f0`、次级/分割线 `#eef2f7` |
+| 圆角 | 基础 10、大 14、小 8 |
+| 阴影 | `0 1px 2px rgba(16,24,40,.04), 0 4px 12px rgba(16,24,40,.04)` |
+| 字体 | `'Inter','PingFang SC','Microsoft YaHei','Segoe UI',system-ui,...`，14px |
+| 控件高度 | 36；顶栏 64 |
+| 导航 | 悬浮 `#f5f8ff`/`#1d4ed8`；选中 `#eef4ff`/`#1d4ed8`；分组标题 12px `#94a3b8` |
+
+组件级调整（Layout/Menu/Table/Card/Modal/Drawer/Button/Input/Select/Tabs/Pagination/Message）同文件维护；修改主题只改这里，不在业务页面写样式覆盖。
+
+### 2.1 通用组件
+
+- **`PagedTable`**：基于 `ProTable`，默认每页 10、可选 10/20/50、显示总数（`共 N 条`）、快速跳页；所有管理端列表页必须使用。导出 `DEFAULT_PAGE_SIZE`、`PAGE_SIZE_OPTIONS`。
+- **`AgentIcon`**：`icon` 为 `/...`、`http(s)://...` 时渲染图片（`<img>` 裁剪圆角），否则按 emoji/文本渲染，空值回退 `🤖`；尺寸通过 `size` 控制。
+- **`PlugentoProvider`**：包裹 `XProvider(theme, locale)` 与 AntD `App`。
+- 其他从开源库二次导出：`Layout/Menu/Table/Form/Modal/Drawer/Tabs/Timeline/Upload/...`、`Bubble/Conversations/Sender/Welcome/ThoughtChain/Attachments/Prompts`、`ProTable/ModalForm/ProForm*/ProCard/PageContainer/QueryFilter/ProLayout`、全部 `@ant-design/icons`。
+- 图标上传后端接口：`POST /api/v1/agent-profiles/icon`，返回 `/api/v1/agent-icons/<uuid>.<ext>` 公开 URL。
+
+## 3. 包结构
+
+```
+frontend/
+  pnpm-workspace.yaml
+  package.json
+  apps/web      → @plugento/web     工作台（Vite）
+  apps/admin    → @plugento/admin   管理端（Vite）
+  packages/core → @plugento/core    apiRequest / apiLogin / uploadForm / streamSse / 类型 / token 存取
+  packages/ui   → @plugento/ui      组件库与主题
+  packages/plugin-ui → @plugento/plugin-ui iframe 插件 UI 宿主
+```
+
+- 构建/校验：`cd frontend && pnpm -r build`（各包 `tsc` + Vite build）。
+- 开发代理：Vite dev server 将 `/api` 代理到后端（默认本地 `http://localhost:8080`，可用环境变量覆盖）；生产由 nginx 同源反代，无需配置 API 基地址。
+- Token：`localStorage` 存 access/refresh token；`apiRequest` 自动带 Bearer；401 时可刷新一次，失败跳转登录。
+
+## 4. 工作台（`apps/web`）
+
+单页三栏/两区结构（`App.tsx`）：
+
+1. **左侧栏 264px**：品牌、退出、当前用户（姓名 · 角色）、“新建会话使用的 Agent” 选择（带 `AgentIcon`）、新会话按钮、分页会话列表（`Conversations`，每页 10/20/50 + 翻页 + 总数底部栏）。
+2. **顶栏**：当前会话标题；当前 Agent 的图标/名称/分类/绑定技能；右侧运行状态徽标（运行中/就绪）。
+3. **聊天主区**：空状态 `Welcome`；消息 `Bubble`、流式增量；工具卡片 `ThoughtChain`（工具名、执行中/完成/失败、参数 JSON 折叠）；确认卡（工具名/参数/同意或拒绝按钮，调用 `POST /runs/{id}/confirm`）；输入区 `Sender` + 技能可勾选标签（选中一个，可取消）+ 附件上传列表 + 发送/取消运行。
+4. **产物/文件区**：上传附件、Agent 生成的 Artifacts，可下载（`GET /files/{id}/content`）。
+
+交互流程：登录 → 加载 `/agents`、`/skills`、会话分页 → 新建或打开会话 → 输入/选技能/传附件 → `POST /sessions/{id}/runs` → 订阅 `GET /runs/{id}/events` SSE，按事件类型更新消息、工具卡片、确认卡、产物 → `run.finished` 结束并刷新会话列表。确认卡使用严格策略时必现，未确认前 Run 停留 `WAITING_CONFIRMATION`。
+
+## 5. 管理端（`apps/admin`）
+
+### 5.1 布局与导航
+
+自建侧栏 + 顶栏布局（`Layout.Sider` 白底、`Layout.Header` 64px）；侧栏菜单**按业务域分组**（`MENU_ITEMS`）：
+
+| 分组 | 页面 key | 中文名 |
+| --- | --- | --- |
+| 智能体 | `agents` | Agent 市场 |
+| 智能体 | `skills` | 技能市场 |
+| 能力接入 | `models` | 模型配置 |
+| 能力接入 | `slots` | 槽位绑定 |
+| 能力接入 | `extensions` | 扩展管理 |
+| 运行治理 | `runs` | 运行记录 |
+| 运行治理 | `usage` | 用量统计 |
+| 运行治理 | `logs` | 操作日志 |
+| 组织管理 | `members` | 成员管理 |
+
+顶部展示当前页面标题/说明、管理员身份与退出；未登录展示登录卡片。
+
+### 5.2 页面清单
+
+| 页面 | 核心内容 | 组件要点 |
+| --- | --- | --- |
+| Agent 市场 | 分页 Agent 卡片/表格；5 个官方模板安装；新建/编辑（名称、图标 emoji 或上传图片、分类、描述、系统提示词、模型 Profile、绑定技能多选、默认/启用）；删除 | `AgentIcon`、`ModalForm`、Upload 图标（≤1MB，magic 校验） |
+| 技能市场 | 插件内置技能 + 自定义技能分页；5 个技能模板卡片（已安装状态）；自定义技能 CRUD（key/name/description/promptMarkdown/enabled） | `PagedTable`、ModalForm |
+| 模型配置 | Profile 分页、新增/编辑/删除、默认开关、`hasApiKey` 标识（密钥不回显） | `PagedTable`、ModalForm |
+| 槽位绑定 | 14 个槽位按 4 组中文卡片展示（执行内核 / 模型与工具 / 存储与身份 / 策略与观测），当前实现高亮，可**拖拽**候选项到槽位卡片或点击切换；中文说明 | 原生 HTML5 拖拽 + Card |
+| 扩展管理 | 扩展分页（启用开关、运行状态、信任等级、内置标记）；zip 安装（≤20MB）；配置抽屉（按 manifest config schema 动态字段，secret 不回显留空保持）；日志/健康抽屉（stderr 环形日志、lastError、连接状态）；版本历史与回滚 | `PagedTable`、Drawer、动态 Form |
+| 运行记录 | 运行分页（状态、Token、耗时、时间、错误）；详情 820px 抽屉三 Tabs：**步骤**（瀑布图 + 时间线，含耗时/状态/摘要）、**事件**、**审计日志**；可从审计再跳到运行追踪 | Drawer、Tabs、Timeline、瀑布条 |
+| 用量统计 | 顶部 `Statistic` 汇总（请求数、Prompt/Completion Token、平均耗时）；明细分页 | `PagedTable` |
+| 操作日志 | 统一审计分页：动作中文筛选、关键字、成功/失败；列含时间/操作人/动作/目标/路径/状态/IP；**查看**详情抽屉（请求 JSON 脱敏、变更前后 diff、错误、UA）；审计详情中可“查看运行追踪”互链 | `PagedTable`、Drawer、Descriptions、<pre> |
+| 成员管理 | 成员分页、新增（用户名/密码≥8/显示名/角色）、移除 | `PagedTable`、ModalForm |
+
+### 5.3 列表分页统一要求
+
+- 所有列表接口返回 `PageResult{items,total,page,size}`；所有列表页使用 `PagedTable` 或分页器，禁止一次性加载全量。
+- 默认 `page=1,size=10`，`size` 上限 100；前端 `PAGE_SIZE_OPTIONS=[10,20,50]`。
+- 搜索/筛选变化回到第 1 页；删除最后一页最后一条后回退页码。
+
+## 6. `plugin-ui` 宿主
+
+`frontend/packages/plugin-ui` 提供 `PluginFrame`：以沙箱 iframe 加载插件 UI（`sandbox="allow-scripts"`），通过 `postMessage` 实现 `plugin-ui/v1` 握手、主题变量下发与事件订阅；校验消息 `source`、`origin` 与协议版本，不向 iframe 暴露宿主 token。
+
+## 7. 可访问性与细节约定
+
+- 所有图片（`AgentIcon`）带空 `alt` 作装饰；按钮均有中文文本或 Tooltip；表单错误就地提示。
+- 确认卡、运行中状态、错误提示必须有清晰文本，不仅依赖颜色。
+- 长内容（工具参数、审计 JSON、事件 payload）使用等宽字体并单行省略/滚动，抽屉可滚动。
+- 空状态使用 `Empty`/`Welcome`；加载态使用 `Spin`/`Skeleton`；危险操作使用 `Popconfirm`。
+
+## 8. 历史
+
+- 曾实现“玻璃拟态”主题（提交 `f9195788`），实际评审后被否；在 `08bf4117` 整体替换为当前白蓝企业风。[ADR-0003](adr/ADR-0003-clean-white-blue-enterprise-ui.md)

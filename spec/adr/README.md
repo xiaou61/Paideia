@@ -1,0 +1,31 @@
+# ADR 索引（架构决策记录）
+
+> 规则：任何影响架构、数据模型、接口契约、安全边界、UI 体系、部署/交付方式的取舍，都要在 `spec/adr/` 新增 ADR，并在 `spec/MANIFEST.yaml` 登记。已被取代的 ADR 不改正文中的决策，改为追加“被 ADR-XXXX 取代”的状态说明。
+
+| 编号 | 标题 | 状态 | 日期 |
+| --- | --- | --- | --- |
+| [ADR-0001](ADR-0001-microkernel-slots-and-sdks.md) | 微内核 + 14 槽位 + 多语言 SDK | Accepted | 2026-12-18 |
+| [ADR-0002](ADR-0002-multi-agent-and-marketplace.md) | 多 Agent、技能组合与市场 | Accepted | 2026-12-19 |
+| [ADR-0003](ADR-0003-clean-white-blue-enterprise-ui.md) | 简约白蓝企业 UI 与自维护组件库（取代玻璃主题） | Accepted | 2026-12-19 |
+| [ADR-0004](ADR-0004-pagination-and-audit-center.md) | 统一分页与管理员操作审计中心 | Accepted | 2026-12-19 |
+| [ADR-0005](ADR-0005-agent-run-tracing-mvp.md) | Agent 运行追踪 MVP（MySQL + Redis Streams + OTLP） | Accepted | 2026-12-19 |
+| [ADR-0006](ADR-0006-otlp-protobuf-grpc-sampling-trace-ui.md) | OTLP Protobuf/gRPC、采样与 Trace 详情 UI | Accepted | 2026-12-19 |
+| [ADR-0007](ADR-0007-jwt-jti.md) | JWT 增加随机 jti | Accepted | 2026-12-19 |
+| [ADR-0008](ADR-0008-extension-config-env-injection.md) | 扩展配置加密存储与环境变量注入 | Accepted | 2026-12-19 |
+| [ADR-0009](ADR-0009-spec-meta-repo.md) | 建立 `spec/` 元仓库作为设计真源并强制同步 | Accepted | 2026-12-19 |
+
+## 模板
+
+```markdown
+# ADR-XXXX · 标题
+
+- 状态：Proposed | Accepted | Superseded by ADR-XXXX | Deprecated
+- 日期：YYYY-MM-DD
+- 相关：[对应规格](../00-product-overview.md)（按实际主题替换为对应的 0X 文档链接）
+
+## 背景
+## 决策
+## 后果（正面 / 代价 / 约束）
+## 备选方案与否决原因
+## 参考
+```

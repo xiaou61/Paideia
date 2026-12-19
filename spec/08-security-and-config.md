@@ -1,0 +1,145 @@
+# 08 · 安全与配置
+
+> 状态：Active · 版本：`0.0.1-rc.1` · 更新：2026-12-19
+
+## 1. 公开仓库红线（最高优先级）
+
+Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置、文档、`spec/`、`.agent/` 工件、提交信息、Issue/PR 正文）都不得包含：
+
+- 真实服务器 IP/域名/端口、SSH 账号、密码、管理员口令；
+- 数据库连接串或账号密码、Redis 地址或密码；
+- API Key、Token、JWT secret、加密密钥、私钥/证书、OTLP key；
+- 任何真实环境的 `.env` 内容。
+
+允许写入的只有**环境变量名**、**占位符/示例值**（如 `example.invalid`）以及测试专用的假密钥（位于 `application-test.yml`，明确标注不可复用）。
+
+### 1.1 本地敏感配置位置（全部被 `.gitignore` 忽略，禁止提交）
+
+| 文件/目录 | 用途 |
+| --- | --- |
+| `.env`、`.env.*`（`.env.example` 除外）、`*.local`、`*.local.*` | 本地环境变量 |
+| `application-local.yml` / `application-secret.yml` 等 | 本地 Spring profile |
+| `.secrets/`、`secrets/`、`*.pem`、`*.key`、`*.p12`、`*.jks` | 密钥材料 |
+| `backend/config/test-db.local.env` | 测试数据库连接（`PLUGENTO_TEST_DB_*`） |
+| `.openidea/`、`.openviking/`、`.codegraph/`、`.tmp-*` | 本地工具/临时目录 |
+
+服务器上的生产配置（如 systemd `EnvironmentFile`）只存在服务器本机并设 `600` 权限，不入库、不写进文档。
+
+### 1.2 提交前自检
+
+- `git status` 确认未误加忽略文件；`git diff --cached` 人工过一遍新增文本。
+- 搜索疑似敏感内容（不要把真实值写进搜索表达式）：IP 字面量、`password=`、`secret=`、`jdbc:mysql://` 非 localhost、`Authorization: Bearer` 后跟真实 token、私钥头等。
+- 文档中引用密钥一律写环境变量名（如 `PLUGENTO_TRACE_OTLP_API_KEY`）。
+
+## 2. 认证与授权
+
+| 项 | 实现 |
+| --- | --- |
+| 密码 | BCrypt 哈希存储（`users.password_hash`），接口永不返回 |
+| Access Token | HS256 JWT，`plugento.auth.issuer=plugento`，TTL `15m`（`token-ttl`），含随机 `jti`（同秒签发也不同，见 [ADR-0007](adr/ADR-0007-jwt-jti.md)），密钥 `PLUGENTO_AUTH_SECRET`（生产必须配置强随机值） |
+| Refresh Token | 不透明随机串，仅存 SHA-256 哈希（`refresh_tokens.token_hash`），TTL `14d`；每次刷新轮换并撤销旧记录；已撤销 token 重放 → 吊销整个 `family_id` |
+| 角色 | `ADMIN` / `MEMBER`；`AuthFilter` 对管理员路径（`/api/v1/extensions/**`、`/slots/**`、`/llm-profiles/**`、`/agent-profiles/**`、`/members/**`、`/admin/**`）校验 `ADMIN`，否则 403 |
+| 公开端点 | `POST /api/v1/auth/login`、`/refresh`、`/logout`；`GET /api/v1/agent-icons/{fileName}`；非 `/api/v1/` 路径（如 OTLP `/v1/traces` 由自身 key 校验）不经 `AuthFilter` |
+| 会话归属 | 会话/Run/文件接口校验当前用户为所有者；跨工作区不可见 |
+| CORS | `plugento.web.allowed-origins`（默认仅 `http://localhost:5173`、`http://localhost:5174` 开发端口）；生产同源经 nginx，不放开 `*` |
+| 管理端点 | 仅暴露 `health,info`，`health` 不显示细节 |
+
+## 3. 加密存储
+
+`SecretBox`（`plugento-kernel`）：
+
+- 算法：AES-256-GCM；密钥 = `SHA-256(PLUGENTO_SECRET_KEY)`；每条密文随机 12 字节 IV + 128-bit tag；存储格式 `enc:v1:<base64(iv||ciphertext||tag)>`。
+- 未配置 `PLUGENTO_SECRET_KEY` 时加解密抛错，**生产必须配置**；更换该密钥会导致既有密文不可解，需先迁移重加密。
+- 加密字段：`llm_profiles.api_key_enc`、`extension_configs.value_enc`（`is_secret=true` 的配置）。
+- 接口只回显 `hasApiKey`/`configuredSecrets`，不回显明文；审计与日志中同样不出现明文。
+
+## 4. 输入与边界防护
+
+- **审计脱敏**：`WebAuditSupport` 对敏感键递归替换 `******`，并截断长字符串/JSON（见 [07-audit-and-tracing.md](07-audit-and-tracing.md)）。
+- **文件上传**：工作台附件经 `files` 表登记并由 `FileStorage` 落盘；下载按 id 鉴权，不暴露任意路径。
+- **Agent 图标**：≤1MB，magic number 校验 PNG/JPG/WebP/GIF；文件名 UUID 生成；读取仅允许安全文件名并返回 `X-Content-Type-Options: nosniff` 与长缓存；图标上传仅管理员。
+- **扩展包**：zip ≤20MB；解压前校验条目路径（拒绝绝对路径、`..`、符号链接/越界）；manifest `id` 与目录/安装目标匹配；技能 `file` 不得逃出插件目录；版本归档与回滚同样校验。
+- **Artifacts**：插件只能写 `PLUGENTO_ARTIFACT_DIR`；核心校验声明的文件位于该目录内才登记并下发。
+- **OTLP**：生产必须设置 `PLUGENTO_TRACE_OTLP_API_KEY`；缺失时接口不鉴权（仅适合本地）；建议在网关层再加限流/仅内网。
+- **插件进程**：`McpToolProvider` 子进程当前继承宿主环境变量并追加 `PLUGENTO_ARTIFACT_DIR`、`PLUGENTO_CONFIG_*`；因此后端进程环境必须最小化（只放必要变量）、以低权限账号运行，并避免在插件代码中读取无关宿主变量。
+- **SQL**：MyBatis 注解 Mapper 全部参数绑定，无字符串拼接；`TraceJdbc` 批量写入同样使用预编译参数。
+- **前端**：token 存 `localStorage`（同源部署）；插件 iframe 使用 `sandbox="allow-scripts"` 且不注入宿主 token；`plugin-ui/v1` 消息校验来源与版本。
+
+## 5. 配置项（环境变量）
+
+主配置 `backend/plugento-app/src/main/resources/application.yml`；默认值仅适合本地开发，生产用环境变量/服务器 EnvironmentFile 覆盖。标记 🔒 的为敏感项，禁止入库。
+
+### 5.1 服务与数据源
+
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PLUGENTO_PORT` | `8080` | HTTP 端口 |
+| `PLUGENTO_DB_URL` | 本机 MySQL `plugento` 库 JDBC URL | 业务库（UTC 时区参数） |
+| `PLUGENTO_DB_USER` | `plugento` | 业务库用户 |
+| `PLUGENTO_DB_PASSWORD` 🔒 | 空 | 业务库密码 |
+| `PLUGENTO_AUTH_SECRET` 🔒 | 空 | JWT HS256 密钥（生产必须） |
+| `PLUGENTO_SECRET_KEY` 🔒 | 空 | `SecretBox` 主密钥（生产必须） |
+| `PLUGENTO_FILES_DIR` | `data/files` | 上传/图标文件目录 |
+| `PLUGENTO_ARTIFACTS_DIR` | `data/artifacts` | 插件产出目录 |
+| `PLUGENTO_EXTENSIONS_DIR` | `plugins` | 本地插件目录 |
+| `PLUGENTO_EXTENSIONS_INSTALL_DIR` | `data/extensions` | zip 安装目录（含 `.versions`） |
+| `PLUGENTO_ACP_COMMAND` | 空 | 设置后登记 `harness-acp` 可选实现 |
+| `PLUGENTO_LLM_BASE_URL` | 空 | 默认模型 Profile 引导值（OpenAI 兼容） |
+| `PLUGENTO_LLM_MODEL` | 空 | 默认模型名 |
+| `PLUGENTO_LLM_API_KEY` 🔒 | 空 | 默认模型 API Key |
+
+其他 Spring 配置：`plugento.auth.issuer=plugento`、`token-ttl=15m`、`refresh-ttl=14d`、`plugento.web.allowed-origins`（默认本机 5173/5174）。测试/本地 profile 额外加载 `db/devdata` 种子数据（`application-dev.yml`、`application-test.yml`），生产不加载。
+
+### 5.2 运行追踪
+
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PLUGENTO_TRACE_ENABLED` | `true` | 总开关 |
+| `PLUGENTO_TRACE_DB_URL` / `_USER` / `_PASSWORD` 🔒 | 回退业务库 | 独立 Trace 库（需先执行 trace 表迁移） |
+| `PLUGENTO_TRACE_POOL_SIZE` | `5` | Trace 独立 Hikari 连接池大小 |
+| `PLUGENTO_TRACE_REDIS_URL` 🔒 | 空 | 非空启用 Redis Streams；空则内存队列 |
+| `PLUGENTO_TRACE_STREAM_KEY` | `plugento:trace:events` | Stream key |
+| `PLUGENTO_TRACE_CONSUMER_GROUP` | `plugento-trace-writers` | 消费组 |
+| `PLUGENTO_TRACE_CONSUMER_NAME` | `writer-1` | 消费者名（多实例需唯一） |
+| `PLUGENTO_TRACE_QUEUE_CAPACITY` | `10000` | 有界队列容量 |
+| `PLUGENTO_TRACE_BATCH_SIZE` | `200` | 每批写入条数（≤1000） |
+| `PLUGENTO_TRACE_FLUSH_INTERVAL_MS` | `200` | flush 间隔 |
+| `PLUGENTO_TRACE_POLL_TIMEOUT_MS` | `200` | Stream 拉取阻塞超时 |
+| `PLUGENTO_TRACE_RAW_RETENTION_DAYS` | `7` | 原始摘要/事件保留天数 |
+| `PLUGENTO_TRACE_SPAN_RETENTION_DAYS` | `30` | span 行保留天数 |
+| `PLUGENTO_TRACE_RUN_RETENTION_DAYS` | `90` | run 摘要保留天数 |
+| `PLUGENTO_TRACE_CLEANUP_INTERVAL_MINUTES` | `30` | 清理调度间隔 |
+| `PLUGENTO_TRACE_OTLP_API_KEY` 🔒 | 空 | OTLP 鉴权 key（生产必须） |
+| `PLUGENTO_TRACE_OTLP_WORKSPACE_ID` | `1` | OTLP 未带 workspace 属性时的归属 |
+| `PLUGENTO_TRACE_OTLP_GRPC_PORT` | `4317` | gRPC 监听端口；`0` 关闭 |
+| `PLUGENTO_TRACE_SAMPLING_ENABLED` | `true` | 采样开关 |
+| `PLUGENTO_TRACE_SAMPLING_RATE` | `0.2` | 健康成功 span 采样率（0~1） |
+
+### 5.3 测试专用
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `PLUGENTO_TEST_DB_URL` / `_USER` / `_PASSWORD` 🔒 | 测试库连接，仅 `scripts/test-db.sh` 从 `backend/config/test-db.local.env` 读取或由 CI 注入 |
+
+### 5.4 本地敏感配置示例文件
+
+仓库只提交 `.env.example` 一类占位模板（键名 + 空值/说明）。真实值放被忽略文件，例如：
+
+```dotenv
+# 仅本地/服务器使用，禁止提交
+PLUGENTO_DB_URL=jdbc:mysql://<host>:3306/<db>?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8
+PLUGENTO_DB_USER=<user>
+PLUGENTO_DB_PASSWORD=<password>
+PLUGENTO_AUTH_SECRET=<random-long-secret>
+PLUGENTO_SECRET_KEY=<random-long-secret>
+PLUGENTO_TRACE_REDIS_URL=redis://<host>:6379/<db>
+PLUGENTO_TRACE_OTLP_API_KEY=<random-key>
+```
+
+## 6. 变更安全相关代码时的检查清单
+
+- 新增对外端点：明确是否公开、是否需要 ADMIN、是否写审计、是否限制大小/频率。
+- 新增敏感字段：是否需 `SecretBox` 加密、是否在接口/审计/日志/异常信息中脱敏。
+- 新增文件读写/解压：路径规范化与目录约束、大小上限、扩展名与内容校验。
+- 新增环境变量：同步更新本文件与 `.env.example`（只写名称与占位），并检查 `application.yml` 默认值不含真实值。
+- 修改认证/权限：补充或更新 `AdminApiIntegrationTest` 等集成测试，并更新 [03-api-spec.md](03-api-spec.md) 与 ADR（如属架构决策）。
