@@ -29,20 +29,232 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 0 2px 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.plugento-conversations .ant-conversations {
-  background: transparent;
+.plugento-new-session-btn {
+  height: 40px !important;
+  border-radius: 10px !important;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18) !important;
 }
 
-.plugento-conversations .ant-conversations-item {
+.plugento-agents-heading {
+  padding: 4px 4px 0;
+}
+
+.plugento-agents-title {
+  font-size: 12px !important;
+  font-weight: 600;
+  color: var(--pl-ink-soft) !important;
+}
+
+.plugento-agent-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.plugento-agent-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--pl-border);
+  background: #f8fafc;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.plugento-agent-card:hover {
+  background: #f1f5ff;
+  border-color: #dbe6f7;
+}
+
+.plugento-agent-card.is-active {
+  border-color: #1d4ed8;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 55%, #1e40af 100%);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.24);
+}
+
+.plugento-agent-card.is-active:hover {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 55%, #1e40af 100%);
+}
+
+.plugento-agent-card.is-static {
+  cursor: default;
+}
+
+.plugento-agent-card.is-static:hover {
+  background: #f8fafc;
+  border-color: var(--pl-border);
+}
+
+.plugento-agent-card .plugento-agent-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.plugento-agent-card.is-active .plugento-agent-icon {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: transparent;
+}
+
+.plugento-agent-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plugento-agent-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pl-ink);
+}
+
+.plugento-agent-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugento-agent-card.is-active .plugento-agent-name {
+  color: #ffffff;
+}
+
+.plugento-agent-count {
+  font-size: 12px;
+  color: var(--pl-ink-soft);
+}
+
+.plugento-agent-card.is-active .plugento-agent-count {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.plugento-agent-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.plugento-agent-card.is-active .plugento-agent-badge {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.plugento-agent-card .plugento-agent-action {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
   border-radius: 8px;
-  transition: background 0.16s ease;
+  color: var(--pl-ink-soft);
 }
 
-.plugento-conversations .ant-conversations-item:hover {
+.plugento-agent-card .plugento-agent-action:hover {
+  background: rgba(37, 99, 235, 0.08) !important;
+  color: var(--pl-primary) !important;
+}
+
+.plugento-agent-card.is-active .plugento-agent-action {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.plugento-agent-card.is-active .plugento-agent-action:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.plugento-agent-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 2px 2px 8px;
+}
+
+.plugento-session-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pl-ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.plugento-session-item:hover {
   background: #f5f8ff;
+}
+
+.plugento-session-item.is-active {
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.plugento-session-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.plugento-session-item.is-active .plugento-session-dot {
+  background: #2563eb;
+}
+
+.plugento-session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugento-session-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: #94a3b8;
+}
+
+.plugento-session-item.is-active .plugento-session-time {
+  color: #60a5fa;
+}
+
+.plugento-session-empty {
+  padding: 4px 10px 6px 24px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.plugento-conversations .ant-empty {
+  margin: 24px 0;
 }
 
 .plugento-web-body {

@@ -56,14 +56,14 @@ frontend/
 
 单页三栏/两区结构（`App.tsx`）：
 
-1. **左侧栏 264px**：品牌、退出、当前用户（姓名 · 角色）、“新建会话使用的 Agent” 选择（带 `AgentIcon`）、新会话按钮、分页会话列表（`Conversations`，每页 10/20/50 + 翻页 + 总数底部栏）。
+1. **左侧栏 264px（Hermes 风格按 Agent 分组）**：顶部品牌 + 退出、全宽「新会话」按钮（使用当前选中的 Agent）；下方 `Agents` 列表按 Agent 分组：每个 Agent 是一张卡片（`AgentIcon`、名称、外部标签、`N 个对话`、该 Agent 下新建会话的 `+` 按钮、展开/收起箭头），当前 Agent 卡片蓝底高亮；卡片下方缩进展示该 Agent 的会话行（小圆点、标题单行省略、相对时间 `刚刚 / N分钟前 / N小时前 / N天前 / MM-DD`），当前会话浅蓝高亮；点击 Agent 卡片切换新会话目标 Agent；底部为用户信息卡（姓名 · 角色）。会话一次请求 `page=1&size=100` 后按 `agentProfileId` 分组，侧栏不再分页；没有 Agent 归属的会话归入「其他对话」组。
 2. **顶栏**：当前会话标题；当前 Agent 的图标/名称/分类/绑定技能；右侧运行状态徽标（运行中/就绪）。
 3. **聊天主区**：空状态 `Welcome`；消息 `Bubble`、流式增量；工具卡片 `ThoughtChain`（工具名、执行中/完成/失败、参数 JSON 折叠）；确认卡（工具名/参数/同意或拒绝按钮，调用 `POST /runs/{id}/confirm`）；输入区 `Sender` + 技能可勾选标签（选中一个，可取消）+ 附件上传列表 + 发送/取消运行。
 4. **产物/文件区**：上传附件、Agent 生成的 Artifacts，可下载（`GET /files/{id}/content`）。
 
-交互流程：登录 → 加载 `/agents`、`/skills`、会话分页 → 新建或打开会话 → 输入/选技能/传附件 → `POST /sessions/{id}/runs` → 订阅 `GET /runs/{id}/events` SSE，按事件类型更新消息、工具卡片、确认卡、产物 → `run.finished` 结束并刷新会话列表。确认卡使用严格策略时必现，未确认前 Run 停留 `WAITING_CONFIRMATION`。
+交互流程：登录 → 加载 `/agents`、`/skills`、最近 100 条会话并按 Agent 分组 → 新建或打开会话 → 输入/选技能/传附件 → `POST /sessions/{id}/runs` → 订阅 `GET /runs/{id}/events` SSE，按事件类型更新消息、工具卡片、确认卡、产物 → `run.finished` 结束并刷新会话列表。确认卡使用严格策略时必现，未确认前 Run 停留 `WAITING_CONFIRMATION`。
 
-运行底座：Agent 选择器对 `runtimeKind !== 'NATIVE'` 的 Agent 显示「外部」标签；新建会话始终发送 `agentProfileId`；顶栏展示 `外部 Agent · 底座：<runtimeKind>`，隐藏技能标签并提示由 Docker 云端沙箱独立执行；流式回复与 ACP 工具卡片复用同一消息流/执行过程组件。
+运行底座：Agent 卡片对 `runtimeKind !== 'NATIVE'` 的 Agent 显示「外部」标签；新建会话始终发送 `agentProfileId`（顶部「新会话」用当前 Agent，卡片上的 `+` 直接在该 Agent 下创建）；顶栏展示 `外部 Agent · 底座：<runtimeKind>`，隐藏技能标签并提示由 Docker 云端沙箱独立执行；流式回复与 ACP 工具卡片复用同一消息流/执行过程组件。
 
 ## 5. 管理端（`apps/admin`）
 

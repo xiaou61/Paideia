@@ -18,8 +18,7 @@ import {
   Button,
   Card,
   CheckOutlined,
-  Conversations,
-  DEFAULT_PAGE_SIZE,
+  DownOutlined,
   DownloadOutlined,
   Empty,
   ExclamationCircleOutlined,
@@ -30,13 +29,10 @@ import {
   List,
   LockOutlined,
   LogoutOutlined,
-  MessageOutlined,
-  PAGE_SIZE_OPTIONS,
-  Pagination,
   PaperClipOutlined,
   PlusOutlined,
+  RightOutlined,
   RobotOutlined,
-  Select,
   Sender,
   Space,
   Tag,
@@ -83,6 +79,25 @@ function formatSize(size?: number): string {
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
+function formatRelativeTime(value?: string | null): string {
+  if (!value) return '';
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) return '';
+  const minutes = Math.floor(Math.max(0, Date.now() - time) / 60000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes}分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}天前`;
+  const date = new Date(time);
+  return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function sortByUpdatedDesc(list: Session[]): Session[] {
+  return [...list].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+}
+
 export default function App() {
   const { token: antdToken } = theme.useToken();
   const [token, setToken] = useState<string | null>(() => readToken());
@@ -90,11 +105,9 @@ export default function App() {
   const [checking, setChecking] = useState(Boolean(token));
   const [loggingIn, setLoggingIn] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [sessionPage, setSessionPage] = useState(1);
-  const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [sessionTotal, setSessionTotal] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
+  const [collapsedAgents, setCollapsedAgents] = useState<Record<number, boolean>>({});
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -138,15 +151,9 @@ export default function App() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, streamingText, toolCards, pendingConfirmation]);
 
-  async function loadSessions(activeToken: string, page = sessionPage, size = sessionPageSize) {
-    const result = await apiRequest<PageResult<Session>>(
-      `/api/v1/sessions?page=${page}&size=${size}`,
-      activeToken,
-    );
+  async function loadSessions(activeToken: string) {
+    const result = await apiRequest<PageResult<Session>>('/api/v1/sessions?page=1&size=100', activeToken);
     setSessions(result.items);
-    setSessionPage(result.page);
-    setSessionPageSize(result.size);
-    setSessionTotal(result.total);
     return result;
   }
 
@@ -195,7 +202,7 @@ export default function App() {
       setToken(result.accessToken);
       setUser(result.user);
       const [page, , agentList] = await Promise.all([
-        loadSessions(result.accessToken, 1, sessionPageSize),
+        loadSessions(result.accessToken),
         loadSkills(result.accessToken),
         loadAgents(result.accessToken),
       ]);
@@ -210,14 +217,18 @@ export default function App() {
     }
   }
 
-  async function createSession() {
+  async function createSession(agentId: number | null = selectedAgentId) {
     if (!token) return;
     try {
       const created = await apiRequest<Session>('/api/v1/sessions', token, {
         method: 'POST',
-        body: JSON.stringify({ title: '新会话', agentProfileId: selectedAgentId }),
+        body: JSON.stringify({ title: '新会话', agentProfileId: agentId }),
       });
-      await loadSessions(token, 1, sessionPageSize);
+      if (agentId != null) {
+        setSelectedAgentId(agentId);
+        setCollapsedAgents((prev) => ({ ...prev, [agentId]: false }));
+      }
+      await loadSessions(token);
       await openSession(created.id, token);
     } catch (e) {
       setError(e instanceof Error ? e.message : '创建会话失败');
@@ -322,7 +333,7 @@ export default function App() {
         const detail = await apiRequest<SessionDetail>(`/api/v1/sessions/${currentSessionId}`, token);
         setMessages(detail.messages);
         setStreamingText('');
-        await loadSessions(token, 1, sessionPageSize);
+        await loadSessions(token);
       } catch {
         // 保留当前界面，错误已在上面展示
       }
@@ -384,10 +395,30 @@ export default function App() {
   }
 
   const currentSession = sessions.find((session) => session.id === currentSessionId);
-  const activeAgentId = currentSession?.agentProfileId ?? selectedAgentId;
-  const currentAgent = agents.find((agent) => agent.id === activeAgentId);
+  const activeAgentId = selectedAgentId;
+  const selectedAgent = agents.find((agent) => agent.id === selectedAgentId);
+  const currentAgent = agents.find((agent) => agent.id === (currentSession?.agentProfileId ?? selectedAgentId));
   const currentAgentIsExternal = isExternalAgent(currentAgent);
   const skillName = (key: string) => skills.find((skill) => skill.key === key)?.name ?? key;
+  const sessionsByAgent = new Map<number, Session[]>();
+  for (const session of sessions) {
+    if (session.agentProfileId != null) {
+      sessionsByAgent.set(session.agentProfileId, [
+        ...(sessionsByAgent.get(session.agentProfileId) ?? []),
+        session,
+      ]);
+    }
+  }
+  const agentGroups = agents.map((agent) => ({
+    agent,
+    sessions: sortByUpdatedDesc(sessionsByAgent.get(agent.id) ?? []),
+  }));
+  const knownAgentIds = new Set(agents.map((agent) => agent.id));
+  const orphanSessions = sortByUpdatedDesc(
+    sessions.filter((session) => session.agentProfileId == null || !knownAgentIds.has(session.agentProfileId)),
+  );
+  const toggleAgentCollapsed = (agentId: number) =>
+    setCollapsedAgents((prev) => ({ ...prev, [agentId]: !prev[agentId] }));
 
   if (checking) {
     return (
@@ -453,10 +484,23 @@ export default function App() {
     content: card.argumentsJson ? <pre className="plugento-tool-args">{card.argumentsJson}</pre> : undefined,
   }));
 
+  const renderSessionRow = (session: Session) => (
+    <button
+      key={session.id}
+      type="button"
+      className={`plugento-session-item${currentSessionId === session.id ? ' is-active' : ''}`}
+      onClick={() => void openSession(session.id)}
+    >
+      <span className="plugento-session-dot" />
+      <span className="plugento-session-title">{session.title || '新会话'}</span>
+      <span className="plugento-session-time">{formatRelativeTime(session.updatedAt)}</span>
+    </button>
+  );
+
   return (
     <Layout className="plugento-web-shell" style={{ height: '100vh' }}>
       <Layout.Sider className="plugento-web-sider" width={264} theme="light">
-        <Flex vertical gap={12} style={{ height: '100%', padding: '16px 12px' }}>
+        <Flex vertical gap={10} style={{ height: '100%', padding: '14px 12px' }}>
           <Flex align="center" justify="space-between" style={{ padding: '0 4px' }}>
             <Flex align="center" gap={10}>
               <Avatar shape="square" size={32} style={{ background: 'linear-gradient(135deg, #3b82f6, #1d4ed8)' }}>
@@ -470,86 +514,124 @@ export default function App() {
               退出
             </Button>
           </Flex>
+          <Button
+            type="primary"
+            size="large"
+            block
+            className="plugento-new-session-btn"
+            icon={<PlusOutlined />}
+            disabled={agents.length === 0}
+            title={selectedAgent ? `使用 ${selectedAgent.name} 新建会话` : '新建会话'}
+            onClick={() => void createSession()}
+          >
+            新会话
+          </Button>
+          <Flex align="center" justify="space-between" className="plugento-agents-heading">
+            <Typography.Text className="plugento-agents-title">Agents</Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {agents.length} 个
+            </Typography.Text>
+          </Flex>
+          <div className="plugento-conversations">
+            {agentGroups.length === 0 && orphanSessions.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有可用的 Agent" />
+            ) : (
+              <>
+                {agentGroups.map(({ agent, sessions: agentSessions }) => {
+                  const isActiveAgent = activeAgentId === agent.id;
+                  const collapsed = Boolean(collapsedAgents[agent.id]);
+                  return (
+                    <div
+                      key={agent.id}
+                      className={`plugento-agent-group${isActiveAgent ? ' is-active' : ''}`}
+                    >
+                      <div
+                        className={`plugento-agent-card${isActiveAgent ? ' is-active' : ''}`}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSelectedAgentId(agent.id);
+                          if (collapsed) {
+                            setCollapsedAgents((prev) => ({ ...prev, [agent.id]: false }));
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setSelectedAgentId(agent.id);
+                            if (collapsed) {
+                              setCollapsedAgents((prev) => ({ ...prev, [agent.id]: false }));
+                            }
+                          }
+                        }}
+                      >
+                        <AgentIcon icon={agent.icon} size={34} />
+                        <div className="plugento-agent-meta">
+                          <span className="plugento-agent-name">
+                            <span className="plugento-agent-name-text">{agent.name}</span>
+                            {isExternalAgent(agent) && <span className="plugento-agent-badge">外部</span>}
+                          </span>
+                          <span className="plugento-agent-count">{agentSessions.length} 个对话</span>
+                        </div>
+                        <Tooltip title="在该 Agent 下新建会话">
+                          <Button
+                            type="text"
+                            size="small"
+                            className="plugento-agent-action"
+                            icon={<PlusOutlined />}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void createSession(agent.id);
+                            }}
+                          />
+                        </Tooltip>
+                        <Button
+                          type="text"
+                          size="small"
+                          className="plugento-agent-action"
+                          aria-label={collapsed ? '展开对话' : '收起对话'}
+                          icon={collapsed ? <RightOutlined /> : <DownOutlined />}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleAgentCollapsed(agent.id);
+                          }}
+                        />
+                      </div>
+                      {!collapsed && (
+                        <div className="plugento-agent-sessions">
+                          {agentSessions.length > 0 ? (
+                            agentSessions.map(renderSessionRow)
+                          ) : (
+                            <div className="plugento-session-empty">还没有对话，点右上角 + 开始</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {orphanSessions.length > 0 && (
+                  <div className="plugento-agent-group">
+                    <div className="plugento-agent-card is-static">
+                      <AgentIcon icon="🤖" size={34} />
+                      <div className="plugento-agent-meta">
+                        <span className="plugento-agent-name">
+                          <span className="plugento-agent-name-text">其他对话</span>
+                        </span>
+                        <span className="plugento-agent-count">{orphanSessions.length} 个对话</span>
+                      </div>
+                    </div>
+                    <div className="plugento-agent-sessions">{orphanSessions.map(renderSessionRow)}</div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           <Flex align="center" gap={8} className="plugento-web-user-card" style={{ padding: '8px 10px' }}>
             <Avatar size={24} icon={<UserOutlined />} />
             <Typography.Text ellipsis style={{ fontSize: 12 }}>
               {user.displayName} · {user.role}
             </Typography.Text>
           </Flex>
-          <Flex vertical gap={4} style={{ padding: '0 2px' }}>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              新建会话使用的 Agent
-            </Typography.Text>
-            <Select
-              value={selectedAgentId ?? undefined}
-              placeholder={agents.length > 0 ? '选择 Agent' : '暂无可用 Agent'}
-              disabled={agents.length === 0}
-              options={agents.map((agent) => ({
-                value: agent.id,
-                label: (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <AgentIcon icon={agent.icon} size={20} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{agent.name}</span>
-                    {isExternalAgent(agent) && (
-                      <Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '18px' }}>
-                        外部
-                      </Tag>
-                    )}
-                  </span>
-                ),
-              }))}
-              onChange={(value: number) => setSelectedAgentId(value)}
-              style={{ width: '100%' }}
-            />
-          </Flex>
-          <Button type="primary" block icon={<PlusOutlined />} onClick={() => void createSession()}>
-            新会话
-          </Button>
-          <div className="plugento-conversations">
-            {sessions.length > 0 ? (
-              <Conversations
-                items={sessions.map((session) => ({
-                  key: String(session.id),
-                  label: session.title,
-                  icon: <MessageOutlined />,
-                }))}
-                activeKey={currentSessionId ? String(currentSessionId) : undefined}
-                onActiveChange={(key) => void openSession(Number(key))}
-              />
-            ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有会话" />
-            )}
-          </div>
-          {sessionTotal > 0 && (
-            <Flex
-              vertical
-              gap={6}
-              style={{ borderTop: `1px solid ${antdToken.colorBorder}`, paddingTop: 8 }}
-            >
-              <Flex align="center" justify="space-between">
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  共 {sessionTotal} 个会话
-                </Typography.Text>
-                <Select
-                  size="small"
-                  value={sessionPageSize}
-                  options={PAGE_SIZE_OPTIONS.map((option) => ({ value: option, label: `${option} 条/页` }))}
-                  onChange={(size) => void loadSessions(token, 1, size)}
-                  style={{ width: 96 }}
-                />
-              </Flex>
-              <Flex justify="center">
-                <Pagination
-                  size="small"
-                  current={sessionPage}
-                  pageSize={sessionPageSize}
-                  total={sessionTotal}
-                  showSizeChanger={false}
-                  onChange={(page) => void loadSessions(token, page)}
-                />
-              </Flex>
-            </Flex>
-          )}
         </Flex>
       </Layout.Sider>
 
