@@ -7,6 +7,7 @@ import io.github.xiaou61.plugento.kernel.api.chat.SessionDetail;
 import io.github.xiaou61.plugento.kernel.api.chat.SessionView;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,10 +67,13 @@ public class SessionController {
     @PostMapping("/{sessionId}/runs")
     public RunView startRun(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @PathVariable long sessionId,
-            @RequestBody StartRunRequest request) {
-        return chatApi.startRun(user.workspaceId(), user.userId(), sessionId,
+            @RequestBody StartRunRequest request,
+            HttpServletRequest http) {
+        RunView run = chatApi.startRun(user.workspaceId(), user.userId(), sessionId,
                 request == null ? null : request.content(),
                 request == null ? null : request.attachmentIds(),
                 request == null ? null : request.skillKey());
+        http.setAttribute(WebAuditSupport.TARGET_ID_ATTRIBUTE, String.valueOf(run.id()));
+        return run;
     }
 }

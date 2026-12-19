@@ -68,4 +68,18 @@ public interface AuditLogMapper {
             @Param("success") Boolean success,
             @Param("limit") int limit,
             @Param("offset") long offset);
+
+    @Select("""
+            SELECT id, workspace_id, actor_id, actor_username, actor_display_name, actor_role,
+                   action, description, http_method, path, request_json, changes_json,
+                   target_type, target_id, status_code, success, error_message, ip, user_agent, created_at
+            FROM audit_logs
+            WHERE (workspace_id = #{workspaceId} OR workspace_id = 0)
+              AND ((target_type = 'run' AND target_id = #{runId})
+                   OR (action = 'run.start' AND path = CONCAT('/api/v1/sessions/', #{sessionId}, '/runs')))
+            ORDER BY id DESC LIMIT 50
+            """)
+    List<AuditLogRow> listForRun(@Param("workspaceId") long workspaceId,
+            @Param("sessionId") long sessionId,
+            @Param("runId") long runId);
 }

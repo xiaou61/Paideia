@@ -36,6 +36,8 @@
     <java.version>25</java.version>
     <!-- Boot BOM 给的是 12.x；与 Paideia 一致抬到 13.10.0 -->
     <flyway.version>13.10.0</flyway.version>
+    <protobuf-java.version>4.36.2</protobuf-java.version>
+    <grpc.version>1.86.0</grpc.version>
   </properties>
 
   <dependencyManagement>

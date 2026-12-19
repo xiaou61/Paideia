@@ -37,4 +37,11 @@ public class AdminRunController {
             @PathVariable long runId) {
         return runAdminApi.steps(user.workspaceId(), runId);
     }
+
+    @GetMapping("/{runId}/trace")
+    public RunAdminApi.RunTraceView trace(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable long runId) {
+        return runAdminApi.trace(user.workspaceId(), runId);
+    }
 }

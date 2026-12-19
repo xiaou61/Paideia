@@ -32,6 +32,9 @@ plugento:
     cleanup-interval-minutes: 600
     otlp-api-key: test-otlp-key
     otlp-default-workspace-id: 1
+    otlp-grpc-port: 0
+    sampling-enabled: true
+    sampling-rate: 1.0
   extensions:
     dir: ../../plugins
     install-dir: ${java.io.tmpdir}/plugento-test/extensions

@@ -27,6 +27,9 @@ public class TraceProperties {
     private int cleanupIntervalMinutes = 30;
     private String otlpApiKey = "";
     private long otlpDefaultWorkspaceId = 1L;
+    private boolean samplingEnabled = true;
+    private double samplingRate = 1.0;
+    private int otlpGrpcPort = 4317;
 
     public boolean isEnabled() {
         return enabled;
@@ -178,5 +181,29 @@ public class TraceProperties {
 
     public void setOtlpDefaultWorkspaceId(long otlpDefaultWorkspaceId) {
         this.otlpDefaultWorkspaceId = otlpDefaultWorkspaceId;
+    }
+
+    public boolean isSamplingEnabled() {
+        return samplingEnabled;
+    }
+
+    public void setSamplingEnabled(boolean samplingEnabled) {
+        this.samplingEnabled = samplingEnabled;
+    }
+
+    public double getSamplingRate() {
+        return samplingRate;
+    }
+
+    public void setSamplingRate(double samplingRate) {
+        this.samplingRate = Math.max(0.0, Math.min(1.0, samplingRate));
+    }
+
+    public int getOtlpGrpcPort() {
+        return otlpGrpcPort;
+    }
+
+    public void setOtlpGrpcPort(int otlpGrpcPort) {
+        this.otlpGrpcPort = otlpGrpcPort;
     }
 }

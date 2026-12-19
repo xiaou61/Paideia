@@ -266,6 +266,53 @@
   cursor: default;
 }
 
+.plugento-waterfall {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--pl-border);
+  border-radius: 10px;
+  background: #fafcff;
+}
+
+.plugento-waterfall-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) 1fr 64px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.plugento-waterfall-label {
+  color: #334155;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plugento-waterfall-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: #edf2f7;
+  overflow: hidden;
+}
+
+.plugento-waterfall-bar {
+  position: absolute;
+  top: 0;
+  height: 10px;
+  min-width: 2px;
+  border-radius: 999px;
+}
+
+.plugento-waterfall-ms {
+  color: #64748b;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .plugento-log-view {
   margin: 0;
   padding: 12px;

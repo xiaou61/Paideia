@@ -11,6 +11,10 @@
   <artifactId>plugento-web</artifactId>
   <name>plugento-web</name>
   <description>REST / SSE 接口、统一鉴权、Web 渠道、静态托管</description>
+  <properties>
+    <otlp-proto.version>1.12.0-alpha</otlp-proto.version>
+    <grpc.version>1.86.0</grpc.version>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>io.github.xiaou61</groupId>
@@ -49,6 +53,31 @@
     <dependency>
       <groupId>io.github.xiaou61</groupId>
       <artifactId>plugento-common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry.proto</groupId>
+      <artifactId>opentelemetry-proto</artifactId>
+      <version>${otlp-proto.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId>
+      <version>4.36.2</version>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty-shaded</artifactId>
+      <version>${grpc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-stub</artifactId>
+      <version>${grpc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-protobuf</artifactId>
+      <version>${grpc.version}</version>
     </dependency>
   </dependencies>
 </project>

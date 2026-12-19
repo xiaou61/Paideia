@@ -23,6 +23,7 @@ public class TraceRecorderImpl implements TraceRecorder {
     private final Map<Long, AtomicInteger> seqByRun = new ConcurrentHashMap<>();
     private final AtomicLong enqueued = new AtomicLong();
     private final AtomicLong dropped = new AtomicLong();
+    private final AtomicLong sampledOut = new AtomicLong();
 
     public TraceRecorderImpl(TraceTransport transport, TraceProperties properties) {
         this.transport = transport;
@@ -122,6 +123,10 @@ public class TraceRecorderImpl implements TraceRecorder {
         if (!properties.isEnabled()) {
             return;
         }
+        if (!shouldKeep(kind, data)) {
+            sampledOut.incrementAndGet();
+            return;
+        }
         try {
             Map<String, Object> envelope = new LinkedHashMap<>();
             envelope.put("kind", kind);
@@ -143,6 +148,51 @@ public class TraceRecorderImpl implements TraceRecorder {
 
     public long droppedCount() {
         return dropped.get();
+    }
+
+    public long sampledOutCount() {
+        return sampledOut.get();
+    }
+
+    /**
+     * 分级采样：Run 摘要、关键事件（run/confirmation/error）与非成功 span 永远保留；
+     * 健康流量明细按 trace_id 哈希做确定性 Head 采样，保证同一 trace 的采样结果一致。
+     */
+    private boolean shouldKeep(String kind, Map<String, Object> data) {
+        if (!properties.isSamplingEnabled() || properties.getSamplingRate() >= 1.0) {
+            return true;
+        }
+        if ("run".equals(kind)) {
+            return true;
+        }
+        if ("event".equals(kind)) {
+            String type = String.valueOf(data.getOrDefault("type", ""));
+            if (type.startsWith("run.") || type.startsWith("confirmation.") || "error".equals(type)) {
+                return true;
+            }
+            return traceSampled(data);
+        }
+        if ("span".equals(kind)) {
+            String status = String.valueOf(data.getOrDefault("status", ""));
+            if (!"SUCCESS".equals(status)) {
+                return true;
+            }
+            return traceSampled(data);
+        }
+        return true;
+    }
+
+    private boolean traceSampled(Map<String, Object> data) {
+        double rate = properties.getSamplingRate();
+        if (rate <= 0.0) {
+            return false;
+        }
+        Object traceId = data.get("traceId");
+        if (traceId == null) {
+            return false;
+        }
+        int bucket = Math.floorMod(traceId.toString().hashCode(), 10_000);
+        return bucket < (int) Math.round(rate * 10_000);
     }
 
     private static Long millis(Instant instant) {

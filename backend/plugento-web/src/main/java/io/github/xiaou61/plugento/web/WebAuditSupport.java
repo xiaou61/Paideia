@@ -15,6 +15,8 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
 /** 从 HTTP 请求提取审计日志所需的非敏感上下文信息（敏感字段一律脱敏，不记录密码/令牌/密钥）。 */
 final class WebAuditSupport {
 
+    static final String TARGET_ID_ATTRIBUTE = "plugento.audit.targetId";
+
     private static final int MAX_STRING_LENGTH = 400;
     private static final int MAX_JSON_LENGTH = 4000;
     private static final int MAX_LIST_ITEMS = 50;
@@ -46,6 +48,10 @@ final class WebAuditSupport {
     }
 
     static String targetId(HttpServletRequest request) {
+        Object override = request.getAttribute(TARGET_ID_ATTRIBUTE);
+        if (override != null && !String.valueOf(override).isBlank()) {
+            return truncate(String.valueOf(override), 128);
+        }
         Object attribute = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
         if (!(attribute instanceof Map<?, ?> variables) || variables.isEmpty()) {
             return null;

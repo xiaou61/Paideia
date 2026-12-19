@@ -182,6 +182,16 @@ class ChatFlowIntegrationTest {
         assertThat(steps.size()).isGreaterThanOrEqualTo(1);
         assertThat(steps.toString()).contains("LLM_CALL").contains("SUCCESS");
 
+        // 9.2 运行追踪聚合接口：trace_id / 步骤 / 事件 / 关联操作日志（审计互链）
+        HttpResponse<String> traceResp = get("/api/v1/admin/runs/" + runId + "/trace", access);
+        assertThat(traceResp.statusCode()).isEqualTo(200);
+        JsonNode traceJson = JSON.readTree(traceResp.body());
+        assertThat(traceJson.path("traceId").asText()).isNotBlank();
+        assertThat(traceJson.path("steps").size()).isGreaterThanOrEqualTo(1);
+        assertThat(traceJson.path("events").toString())
+                .contains("run.started").contains("run.finished");
+        assertThat(traceJson.path("auditLogs").toString()).contains("run.start");
+
         // 10. refresh 轮换 + 旧 refresh 重用检测
         HttpResponse<String> refreshed = postJson("/api/v1/auth/refresh",
                 Map.of("refreshToken", refresh), null);

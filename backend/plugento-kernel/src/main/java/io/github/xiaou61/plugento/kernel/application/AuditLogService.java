@@ -58,28 +58,39 @@ public class AuditLogService implements AuditLogApi {
         }
         List<AuditLogView> items = mapper.listPage(workspaceId, kw, act, success,
                         query.size(), query.offset()).stream()
-                .map(row -> new AuditLogView(
-                        row.id == null ? 0 : row.id,
-                        row.actorId,
-                        row.actorUsername,
-                        row.actorDisplayName,
-                        row.actorRole,
-                        row.action,
-                        row.description,
-                        row.httpMethod,
-                        row.path,
-                        row.targetType,
-                        row.targetId,
-                        row.statusCode,
-                        Boolean.TRUE.equals(row.success),
-                        row.errorMessage,
-                        row.requestJson,
-                        row.changesJson,
-                        row.ip,
-                        row.userAgent,
-                        row.createdAt))
+                .map(AuditLogService::toView)
                 .toList();
         return PageResult.of(items, total, query);
+    }
+
+    @Override
+    public List<AuditLogView> listForRun(long workspaceId, long sessionId, long runId) {
+        return mapper.listForRun(workspaceId, sessionId, runId).stream()
+                .map(AuditLogService::toView)
+                .toList();
+    }
+
+    private static AuditLogView toView(AuditLogRow row) {
+        return new AuditLogView(
+                row.id == null ? 0 : row.id,
+                row.actorId,
+                row.actorUsername,
+                row.actorDisplayName,
+                row.actorRole,
+                row.action,
+                row.description,
+                row.httpMethod,
+                row.path,
+                row.targetType,
+                row.targetId,
+                row.statusCode,
+                Boolean.TRUE.equals(row.success),
+                row.errorMessage,
+                row.requestJson,
+                row.changesJson,
+                row.ip,
+                row.userAgent,
+                row.createdAt);
     }
 
     private static boolean isBlank(String value) {

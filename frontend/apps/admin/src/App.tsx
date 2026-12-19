@@ -62,6 +62,7 @@ import {
   Spin,
   StarOutlined,
   Statistic,
+  Tabs,
   Tag,
   TeamOutlined,
   ThunderboltOutlined,
@@ -214,6 +215,28 @@ type RunStepView = {
   finishedAt: string | null;
 };
 
+type TraceEventView = {
+  id: number;
+  eventId: string;
+  runId: number | null;
+  traceId: string;
+  spanId: string | null;
+  seq: number | null;
+  type: string;
+  name: string | null;
+  status: string | null;
+  payloadJson: string | null;
+  createdAt: string;
+};
+
+type RunTraceView = {
+  traceId: string;
+  run: RunAdminView;
+  steps: RunStepView[];
+  events: TraceEventView[];
+  auditLogs: AuditLogView[];
+};
+
 type Tab = 'extensions' | 'slots' | 'models' | 'agents' | 'skills' | 'members' | 'runs' | 'usage' | 'logs';
 type LoginValues = { username: string; password: string };
 type LlmForm = { name: string; baseUrl: string; model: string; apiKey?: string; isDefault?: boolean };
@@ -345,6 +368,36 @@ function prettyJson(value?: string | null): string {
   }
 }
 
+function diffMs(start?: string | null, end?: string | null): number {
+  if (!start || !end) return 0;
+  const a = new Date(start).getTime();
+  const b = new Date(end).getTime();
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.max(0, b - a);
+}
+
+function computeWaterfall(run: RunAdminView, steps: RunStepView[]) {
+  const starts = steps
+    .map((step) => (step.startedAt ? new Date(step.startedAt).getTime() : NaN))
+    .filter((value) => Number.isFinite(value));
+  const ends = steps
+    .map((step) => (step.finishedAt ? new Date(step.finishedAt).getTime() : NaN))
+    .filter((value) => Number.isFinite(value));
+  const rawStart = run.startedAt ? new Date(run.startedAt).getTime() : NaN;
+  const rawEnd = run.finishedAt ? new Date(run.finishedAt).getTime() : NaN;
+  const start = Number.isFinite(rawStart)
+    ? rawStart
+    : starts.length > 0
+      ? Math.min(...starts)
+      : Date.now();
+  const end = Number.isFinite(rawEnd)
+    ? rawEnd
+    : ends.length > 0
+      ? Math.max(...ends)
+      : start + 1;
+  return { start, total: Math.max(1, end - start) };
+}
+
 function AgentIconUpload({
   value,
   onChange,
@@ -446,8 +499,9 @@ export default function App() {
   const [usageSummary, setUsageSummary] = useState<UsageSummary | null>(null);
   const [runDetailOpen, setRunDetailOpen] = useState(false);
   const [runDetailLoading, setRunDetailLoading] = useState(false);
+  const [runDetailId, setRunDetailId] = useState<number | null>(null);
   const [runDetailRun, setRunDetailRun] = useState<RunAdminView | null>(null);
-  const [runSteps, setRunSteps] = useState<RunStepView[]>([]);
+  const [runTrace, setRunTrace] = useState<RunTraceView | null>(null);
   const [auditDetail, setAuditDetail] = useState<AuditLogView | null>(null);
 
   const reloadParams = useMemo(() => ({ reload: reloadKey }), [reloadKey]);
@@ -766,20 +820,34 @@ export default function App() {
     }
   }
 
-  async function openRunDetail(run: RunAdminView) {
+  async function loadRunTrace(runId: number, initialRun?: RunAdminView | null) {
     if (!token) return;
-    setRunDetailRun(run);
-    setRunSteps([]);
+    setRunDetailId(runId);
+    if (initialRun) {
+      setRunDetailRun(initialRun);
+    } else {
+      setRunDetailRun((prev) => (prev?.id === runId ? prev : null));
+    }
+    setRunTrace(null);
     setRunDetailOpen(true);
     setRunDetailLoading(true);
     try {
-      const steps = await apiRequest<RunStepView[]>(`/api/v1/admin/runs/${run.id}/steps`, token);
-      setRunSteps(steps);
+      const trace = await apiRequest<RunTraceView>(`/api/v1/admin/runs/${runId}/trace`, token);
+      setRunTrace(trace);
+      setRunDetailRun(trace.run);
     } catch (e) {
-      message.error(e instanceof Error ? e.message : '加载运行步骤失败');
+      message.error(e instanceof Error ? e.message : '加载运行追踪失败');
     } finally {
       setRunDetailLoading(false);
     }
+  }
+
+  async function openRunDetail(run: RunAdminView) {
+    await loadRunTrace(run.id, run);
+  }
+
+  async function openRunDetailById(runId: number) {
+    await loadRunTrace(runId);
   }
 
   async function createLlm(values: LlmForm) {
@@ -1244,6 +1312,7 @@ export default function App() {
 
   const skillName = (key: string) =>
     agentSkills.find((skill) => skill.key === key)?.name ?? key;
+  const waterfall = runTrace ? computeWaterfall(runTrace.run, runTrace.steps) : null;
 
   return (
     <Layout className="plugento-admin-shell">
@@ -2186,66 +2255,189 @@ export default function App() {
 
         <Drawer
           open={runDetailOpen}
-          title={`运行详情：Run #${runDetailRun?.id ?? ''}`}
-          width={760}
+          title={`运行详情：Run #${runDetailId ?? ''}`}
+          width={820}
           onClose={() => setRunDetailOpen(false)}
         >
-          {runDetailRun && (
+          {runDetailLoading ? (
+            <Flex justify="center" style={{ padding: 32 }}>
+              <Spin />
+            </Flex>
+          ) : runTrace ? (
             <Flex vertical gap={16}>
               <Descriptions column={2} size="small" bordered>
                 <Descriptions.Item label="状态">
-                  <Tag color={runDetailRun.status === 'COMPLETED' ? 'green' : runDetailRun.status === 'FAILED' ? 'red' : 'blue'}>
-                    {runDetailRun.status}
+                  <Tag color={runTrace.run.status === 'COMPLETED' ? 'green' : runTrace.run.status === 'FAILED' ? 'red' : 'blue'}>
+                    {runTrace.run.status}
                   </Tag>
                 </Descriptions.Item>
-                <Descriptions.Item label="会话">#{runDetailRun.sessionId}</Descriptions.Item>
-                <Descriptions.Item label="Prompt tokens">{runDetailRun.promptTokens ?? '—'}</Descriptions.Item>
-                <Descriptions.Item label="Completion tokens">{runDetailRun.completionTokens ?? '—'}</Descriptions.Item>
-                <Descriptions.Item label="开始时间">{formatTime(runDetailRun.startedAt)}</Descriptions.Item>
-                <Descriptions.Item label="结束时间">{formatTime(runDetailRun.finishedAt)}</Descriptions.Item>
-                {runDetailRun.errorMessage && (
+                <Descriptions.Item label="会话">#{runTrace.run.sessionId}</Descriptions.Item>
+                <Descriptions.Item label="Prompt tokens">{runTrace.run.promptTokens ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label="Completion tokens">{runTrace.run.completionTokens ?? '—'}</Descriptions.Item>
+                <Descriptions.Item label="开始时间">{formatTime(runTrace.run.startedAt)}</Descriptions.Item>
+                <Descriptions.Item label="结束时间">{formatTime(runTrace.run.finishedAt)}</Descriptions.Item>
+                <Descriptions.Item label="Trace ID" span={2}>
+                  <Typography.Text code style={{ fontSize: 12 }}>
+                    {runTrace.traceId}
+                  </Typography.Text>
+                </Descriptions.Item>
+                {runTrace.run.errorMessage && (
                   <Descriptions.Item label="错误" span={2}>
-                    <Typography.Text type="danger">{runDetailRun.errorMessage}</Typography.Text>
+                    <Typography.Text type="danger">{runTrace.run.errorMessage}</Typography.Text>
                   </Descriptions.Item>
                 )}
               </Descriptions>
-              {runDetailLoading ? (
-                <Flex justify="center" style={{ padding: 24 }}>
-                  <Spin />
-                </Flex>
-              ) : runSteps.length === 0 ? (
-                <Empty description="该运行暂无步骤记录" />
-              ) : (
-                <Timeline
-                  items={runSteps.map((step) => ({
-                    color: step.status === 'SUCCESS' ? 'green' : step.status === 'FAILED' ? 'red' : 'blue',
-                    children: (
-                      <Flex vertical gap={4}>
-                        <Space wrap>
-                          <Typography.Text strong>
-                            #{step.seq} {step.type}
-                          </Typography.Text>
-                          {step.toolName && <Typography.Text code>{step.toolName}</Typography.Text>}
-                          <Tag color={step.status === 'SUCCESS' ? 'green' : step.status === 'FAILED' ? 'red' : 'default'}>
-                            {step.status}
-                          </Tag>
-                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            {formatTime(step.startedAt)} → {formatTime(step.finishedAt)}
-                          </Typography.Text>
-                        </Space>
-                        {step.errorMessage && <Typography.Text type="danger">{step.errorMessage}</Typography.Text>}
-                        {step.requestJson && (
-                          <pre className="plugento-log-view" style={{ maxHeight: 140 }}>{step.requestJson}</pre>
-                        )}
-                        {step.responseJson && (
-                          <pre className="plugento-log-view" style={{ maxHeight: 140 }}>{step.responseJson}</pre>
-                        )}
-                      </Flex>
-                    ),
-                  }))}
-                />
-              )}
+              <Tabs
+                items={[
+                  {
+                    key: 'steps',
+                    label: `步骤 (${runTrace.steps.length})`,
+                    children:
+                      runTrace.steps.length === 0 ? (
+                        <Empty description="暂无步骤明细（可能被采样或为历史数据）" />
+                      ) : (
+                        <Flex vertical gap={16}>
+                          <div className="plugento-waterfall">
+                            {runTrace.steps.map((step) => {
+                              const startMs = step.startedAt ? new Date(step.startedAt).getTime() : NaN;
+                              const offset = waterfall && Number.isFinite(startMs)
+                                ? Math.max(0, Math.min(waterfall.total, startMs - waterfall.start))
+                                : 0;
+                              const leftPct = waterfall ? Math.min(98, (offset / waterfall.total) * 100) : 0;
+                              const durationMs = diffMs(step.startedAt, step.finishedAt);
+                              const rawWidth = waterfall ? (durationMs / waterfall.total) * 100 : 2;
+                              const widthPct = Math.max(2, Math.min(rawWidth, 100 - leftPct));
+                              const color = step.status === 'SUCCESS' ? '#2563eb' : step.status === 'FAILED' ? '#dc2626' : '#d97706';
+                              return (
+                                <div key={step.id} className="plugento-waterfall-row">
+                                  <div className="plugento-waterfall-label">
+                                    #{step.seq} {step.type}
+                                    {step.toolName ? ` · ${step.toolName}` : ''}
+                                  </div>
+                                  <div className="plugento-waterfall-track">
+                                    <div
+                                      className="plugento-waterfall-bar"
+                                      style={{ left: `${leftPct}%`, width: `${widthPct}%`, background: color }}
+                                    />
+                                  </div>
+                                  <div className="plugento-waterfall-ms">{durationMs} ms</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <Timeline
+                            items={runTrace.steps.map((step) => ({
+                              color: step.status === 'SUCCESS' ? 'green' : step.status === 'FAILED' ? 'red' : 'blue',
+                              children: (
+                                <Flex vertical gap={4}>
+                                  <Space wrap>
+                                    <Typography.Text strong>
+                                      #{step.seq} {step.type}
+                                    </Typography.Text>
+                                    {step.toolName && <Typography.Text code>{step.toolName}</Typography.Text>}
+                                    <Tag color={step.status === 'SUCCESS' ? 'green' : step.status === 'FAILED' ? 'red' : 'default'}>
+                                      {step.status}
+                                    </Tag>
+                                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                      {formatTime(step.startedAt)} → {formatTime(step.finishedAt)}
+                                    </Typography.Text>
+                                  </Space>
+                                  {step.errorMessage && <Typography.Text type="danger">{step.errorMessage}</Typography.Text>}
+                                  {step.requestJson && (
+                                    <pre className="plugento-log-view" style={{ maxHeight: 160 }}>{prettyJson(step.requestJson)}</pre>
+                                  )}
+                                  {step.responseJson && (
+                                    <pre className="plugento-log-view" style={{ maxHeight: 160 }}>{prettyJson(step.responseJson)}</pre>
+                                  )}
+                                </Flex>
+                              ),
+                            }))}
+                          />
+                        </Flex>
+                      ),
+                  },
+                  {
+                    key: 'events',
+                    label: `事件 (${runTrace.events.length})`,
+                    children:
+                      runTrace.events.length === 0 ? (
+                        <Empty description="暂无追踪事件" />
+                      ) : (
+                        <Timeline
+                          items={runTrace.events.map((event) => ({
+                            color: event.status === 'FAILED' ? 'red' : event.status === 'COMPLETED' ? 'green' : 'blue',
+                            children: (
+                              <Flex vertical gap={4}>
+                                <Space wrap>
+                                  <Tag color="blue">{event.type}</Tag>
+                                  {event.status && <Tag>{event.status}</Tag>}
+                                  {event.name && <Typography.Text strong>{event.name}</Typography.Text>}
+                                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                    {formatTime(event.createdAt)}
+                                  </Typography.Text>
+                                </Space>
+                                {event.payloadJson && (
+                                  <pre className="plugento-log-view" style={{ maxHeight: 140 }}>
+                                    {prettyJson(event.payloadJson)}
+                                  </pre>
+                                )}
+                              </Flex>
+                            ),
+                          }))}
+                        />
+                      ),
+                  },
+                  {
+                    key: 'audit',
+                    label: `审计日志 (${runTrace.auditLogs.length})`,
+                    children:
+                      runTrace.auditLogs.length === 0 ? (
+                        <Empty description="暂无关联操作日志" />
+                      ) : (
+                        <List
+                          dataSource={runTrace.auditLogs}
+                          renderItem={(log) => (
+                            <List.Item
+                              actions={[
+                                <Button
+                                  key="audit-detail"
+                                  size="small"
+                                  type="link"
+                                  onClick={() => {
+                                    setRunDetailOpen(false);
+                                    setAuditDetail(log);
+                                  }}
+                                >
+                                  操作详情
+                                </Button>,
+                              ]}
+                            >
+                              <List.Item.Meta
+                                title={
+                                  <Space wrap>
+                                    <Tag color={log.success ? 'green' : 'red'}>{log.success ? '成功' : '失败'}</Tag>
+                                    <Typography.Text>{log.description}</Typography.Text>
+                                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                      {formatTime(log.createdAt)}
+                                    </Typography.Text>
+                                  </Space>
+                                }
+                                description={
+                                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                    {log.action} · {log.httpMethod} {log.path} · {log.actorDisplayName || log.actorUsername || '—'}
+                                  </Typography.Text>
+                                }
+                              />
+                            </List.Item>
+                          )}
+                        />
+                      ),
+                  },
+                ]}
+              />
             </Flex>
+          ) : (
+            <Empty description="暂无运行追踪数据" />
           )}
         </Drawer>
 
@@ -2311,6 +2503,20 @@ export default function App() {
                   <Typography.Text type="secondary">该操作未记录字段级变更</Typography.Text>
                 )}
               </div>
+              {auditDetail.targetType === 'run' && auditDetail.targetId && /^\d+$/.test(auditDetail.targetId) && (
+                <Flex justify="flex-end">
+                  <Button
+                    type="primary"
+                    onClick={() => {
+                      const runId = Number(auditDetail.targetId);
+                      setAuditDetail(null);
+                      void openRunDetailById(runId);
+                    }}
+                  >
+                    查看运行追踪
+                  </Button>
+                </Flex>
+              )}
             </Flex>
           )}
         </Drawer>

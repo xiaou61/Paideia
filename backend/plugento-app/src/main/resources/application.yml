@@ -42,6 +42,9 @@ plugento:
     cleanup-interval-minutes: ${PLUGENTO_TRACE_CLEANUP_INTERVAL_MINUTES:30}
     otlp-api-key: ${PLUGENTO_TRACE_OTLP_API_KEY:}
     otlp-default-workspace-id: ${PLUGENTO_TRACE_OTLP_WORKSPACE_ID:1}
+    otlp-grpc-port: ${PLUGENTO_TRACE_OTLP_GRPC_PORT:4317}
+    sampling-enabled: ${PLUGENTO_TRACE_SAMPLING_ENABLED:true}
+    sampling-rate: ${PLUGENTO_TRACE_SAMPLING_RATE:0.2}
   extensions:
     dir: ${PLUGENTO_EXTENSIONS_DIR:plugins}
     install-dir: ${PLUGENTO_EXTENSIONS_INSTALL_DIR:data/extensions}

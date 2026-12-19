@@ -1,6 +1,6 @@
 # 专题：Agent 运行追踪（Run Tracing）
 
-> 状态：调研、方案拍板与 MVP 实现已落地（2026-12-19），后续进入压测与采样/UI 深化；架构图、业务流程图与决策记录已补齐
+> 状态：调研、方案拍板与 MVP 实现已落地（2026-12-19），并已补齐 OTLP Protobuf/gRPC、采样与 Trace UI/审计互链；后续进入压测与成本/树形展示深化
 > 相关：管理员操作审计见 `audit_logs` / `.agent/notes/plugento-architecture.md`；本专题讨论 Agent 执行过程的可观测、可追踪、高并发与可回放。
 
 ## 0. 结构图与业务流程图
@@ -238,12 +238,17 @@ Harness 主循环只做内存操作：
 - **状态与 Trace 拆分**：`runs` / `usage_records` / `audit_logs` 留在业务 MySQL 同步强一致；Run 状态/Token 汇总写 `trace_runs`，步骤明细写 `trace_spans` / `trace_events`。
 - **查询兼容**：管理端 `/api/v1/admin/runs/{runId}/steps` 优先读取 `trace_spans`（按 seq 排序），无 Trace 数据时回退历史 `run_steps`。
 - **保留清理**：`TraceRetentionService` + `TraceRetentionScheduler` 默认每 30 分钟执行：7 天清空 span 原始摘要与 `trace_events`，30 天删除 `trace_spans`，90 天删除 `trace_runs`。
-- **OTLP 端点**：`POST /v1/traces`（OTLP/HTTP JSON）支持 `Authorization: Bearer <key>` 或 `x-api-key`（`PLUGENTO_TRACE_OTLP_API_KEY`），将 `resourceSpans/scopeSpans/spans` 映射为 `OTLP_SPAN`（支持 `gen_ai.*` 工具/模型/token 属性与 `plugento.workspace_id` / `plugento.run_id` 等关联属性）；当前 MVP 仅实现 OTLP/HTTP JSON，Protobuf/gRPC 作为后续增强。
-- **生产验证**：已部署 quick-server 并接入本机 Valkey/Redis（DB 1），`plugento:trace:events` Stream + 消费组工作正常；OTLP 上报与内部真实 Run 均已写入 `trace_runs` / `trace_spans` / `trace_events`，管理端运行详情正常读取。
+- **OTLP 端点（JSON + Protobuf + gRPC）**：`POST /v1/traces` 同时支持 `application/json` 与 `application/x-protobuf`（OTLP/HTTP），并通过 nginx 对外暴露；gRPC `TraceService` 监听 `PLUGENTO_TRACE_OTLP_GRPC_PORT`（默认 4317，0 关闭），支持 `Authorization: Bearer <key>` 或 `x-api-key`（`PLUGENTO_TRACE_OTLP_API_KEY`）；映射 `gen_ai.*` 工具/模型/token 属性与 `plugento.workspace_id` / `plugento.run_id` 等关联属性。
+- **采样（已启用）**：`plugento.trace.sampling-enabled=true`，`sampling-rate` 默认 0.2（可用 `PLUGENTO_TRACE_SAMPLING_RATE` 调整）；Run 摘要、关键事件（run.* / confirmation.* / error）与非 SUCCESS span 始终保留，健康成功 span 按 `trace_id` 哈希确定性 Head 采样；每次采样丢弃计数可在 `TraceRecorderImpl.sampledOutCount()` 查看。
+- **Trace 深度查询与 UI**：新增 `GET /api/v1/admin/runs/{runId}/trace` 返回 `traceId / run / steps / events / auditLogs`；管理端运行详情升级为 820px 抽屉 + Tabs：
+  - 步骤：相对耗时瀑布图 + 原时间线（步骤 input/output 格式化 JSON）
+  - 事件：`trace_events` 时间线（run.started / confirmation.* / run.finished 等）
+  - 审计日志：按 Run 关联的 `run.start / run.confirm / run.cancel` 操作日志，可跳到审计详情；审计详情抽屉也可「查看运行追踪」互链（`run.start` 通过请求属性补齐 runId）
+- **生产验证**：已部署 quick-server 并接入本机 Valkey/Redis（DB 1），`plugento:trace:events` Stream + 消费组工作正常；OTLP JSON / Protobuf / gRPC(4317) 上报、采样（0.2 下健康 span 被丢弃、错误 span 保留）、真实 Run 追踪与管理端运行详情（瀑布/事件/审计 Tabs）均已验证。
 
 ### 当前限制 / 后续
-- 采样未启用，当前 span 全量入队；默认采样率待压测后按配置添加。
-- OTLP 仅支持 HTTP JSON；如需 Protobuf/gRPC 客户端兼容，下一步补 protobuf 解码或 gRPC 端点。
-- Trace 查询 UI 仍是原运行详情时间线；步骤树/瀑布图、trace_events 展示与审计互链留待阶段 3。
+- 默认采样率 0.2 目前仅由环境变量配置，未在管理端提供可视化配置；压测后可按结果调优。
+- Trace UI 采用步骤序列 + 瀑布图，尚未做多层嵌套 span 树；OTLP 外部多 span 的父子关系已入库（`parent_span_id`），后续可做树形展示。
 - Redis Stream 的 pending 接管目前只在 Worker 启动时执行一次，后续可加周期 reaper；Redis 不可用时入队失败计入丢弃计数（不阻塞主流程）。
+- gRPC 端口 4317 需在服务器防火墙/云安全组放行后才能从公网直连；HTTP `/v1/traces` 已通过 8041 nginx 对外提供。
 - 压测脚本、基线与 SLO 尚未设定。

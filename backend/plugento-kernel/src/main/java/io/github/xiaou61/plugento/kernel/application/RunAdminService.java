@@ -1,10 +1,12 @@
 package io.github.xiaou61.plugento.kernel.application;
 
+import io.github.xiaou61.plugento.kernel.api.admin.AuditLogApi;
 import io.github.xiaou61.plugento.kernel.api.admin.RunAdminApi;
 import io.github.xiaou61.plugento.kernel.api.chat.NotFoundException;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
 import io.github.xiaou61.plugento.kernel.persistence.RunMapper;
+import io.github.xiaou61.plugento.kernel.persistence.RunRow;
 import io.github.xiaou61.plugento.kernel.persistence.RunStepMapper;
 import io.github.xiaou61.plugento.kernel.trace.TraceQueryService;
 import java.util.List;
@@ -16,11 +18,14 @@ public class RunAdminService implements RunAdminApi {
     private final RunMapper runMapper;
     private final RunStepMapper runStepMapper;
     private final TraceQueryService traceQueryService;
+    private final AuditLogApi auditLogApi;
 
-    public RunAdminService(RunMapper runMapper, RunStepMapper runStepMapper, TraceQueryService traceQueryService) {
+    public RunAdminService(RunMapper runMapper, RunStepMapper runStepMapper,
+            TraceQueryService traceQueryService, AuditLogApi auditLogApi) {
         this.runMapper = runMapper;
         this.runStepMapper = runStepMapper;
         this.traceQueryService = traceQueryService;
+        this.auditLogApi = auditLogApi;
     }
 
     @Override
@@ -28,8 +33,7 @@ public class RunAdminService implements RunAdminApi {
         long total = runMapper.countByWorkspace(workspaceId, status, sessionId);
         List<RunAdminView> items = runMapper.listPageByWorkspace(workspaceId, status, sessionId,
                         query.size(), query.offset()).stream()
-                .map(row -> new RunAdminView(row.id, row.sessionId, row.status, row.promptTokens,
-                        row.completionTokens, row.errorCode, row.errorMessage, row.startedAt, row.finishedAt))
+                .map(this::toView)
                 .toList();
         return PageResult.of(items, total, query);
     }
@@ -38,6 +42,22 @@ public class RunAdminService implements RunAdminApi {
     public List<RunStepView> steps(long workspaceId, long runId) {
         runMapper.findByIdAndWorkspace(runId, workspaceId)
                 .orElseThrow(() -> new NotFoundException("运行记录不存在"));
+        return stepsForRun(runId);
+    }
+
+    @Override
+    public RunTraceView trace(long workspaceId, long runId) {
+        RunRow run = runMapper.findByIdAndWorkspace(runId, workspaceId)
+                .orElseThrow(() -> new NotFoundException("运行记录不存在"));
+        return new RunTraceView(
+                traceQueryService.findTraceId(runId),
+                toView(run),
+                stepsForRun(runId),
+                traceQueryService.listEvents(runId),
+                auditLogApi.listForRun(workspaceId, run.sessionId, runId));
+    }
+
+    private List<RunStepView> stepsForRun(long runId) {
         List<RunStepView> spans = traceQueryService.listSpans(runId);
         if (!spans.isEmpty()) {
             return spans;
@@ -56,5 +76,10 @@ public class RunAdminService implements RunAdminApi {
                         row.startedAt,
                         row.finishedAt))
                 .toList();
+    }
+
+    private RunAdminView toView(RunRow row) {
+        return new RunAdminView(row.id, row.sessionId, row.status, row.promptTokens,
+                row.completionTokens, row.errorCode, row.errorMessage, row.startedAt, row.finishedAt);
     }
 }
