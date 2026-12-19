@@ -48,6 +48,7 @@ import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -120,15 +121,28 @@ public class ChatService implements ChatApi {
     }
 
     @Override
-    public SessionView createSession(long workspaceId, long userId, String title) {
+    public SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId) {
         String finalTitle = title == null || title.isBlank() ? "新会话" : title.trim();
         if (finalTitle.length() > 200) {
             finalTitle = finalTitle.substring(0, 200);
+        }
+        Long resolvedAgentId = null;
+        if (agentProfileId != null) {
+            AgentProfileRow agent = agentProfileMapper.findById(agentProfileId, workspaceId)
+                    .orElseThrow(() -> new NotFoundException("Agent 不存在"));
+            if (agent.enabled != null && !agent.enabled) {
+                throw new IllegalArgumentException("Agent 已停用");
+            }
+            resolvedAgentId = agent.id;
+        } else {
+            resolvedAgentId = agentProfileMapper.findDefaultByWorkspace(workspaceId)
+                    .map(agent -> agent.id).orElse(null);
         }
         Instant now = Instant.now();
         SessionRow row = new SessionRow();
         row.workspaceId = workspaceId;
         row.userId = userId;
+        row.agentProfileId = resolvedAgentId;
         row.title = finalTitle;
         row.createdAt = now;
         row.updatedAt = now;
@@ -184,23 +198,15 @@ public class ChatService implements ChatApi {
             throw new IllegalArgumentException("消息内容不能为空");
         }
         SessionRow session = requireOwnedSession(workspaceId, userId, sessionId);
-        String skillPrompt = null;
-        if (skillKey != null && !skillKey.isBlank()) {
-            ExtensionManager.PluginSkill pluginSkill = extensionManager.findSkill(skillKey).orElse(null);
-            if (pluginSkill != null) {
-                skillPrompt = pluginSkill.prompt();
-            } else {
-                SkillRow row = skillMapper.findByKey(workspaceId, skillKey)
-                        .filter(item -> item.enabled == null || item.enabled)
-                        .orElseThrow(() -> new IllegalArgumentException("未知技能：" + skillKey));
-                skillPrompt = row.promptMd;
-            }
-        }
+        AgentProfileRow agentProfile = resolveAgentProfile(workspaceId, session);
+        String skillPrompt = buildSkillPrompt(workspaceId, agentProfile, skillKey);
         Instant now = Instant.now();
 
         RunRow run = new RunRow();
         run.sessionId = sessionId;
+        run.agentProfileId = agentProfile == null ? null : agentProfile.id;
         run.status = "PENDING";
+        run.skillKey = skillKey == null || skillKey.isBlank() ? null : skillKey.trim();
         run.startedAt = now;
         runMapper.insert(run);
 
@@ -218,7 +224,6 @@ public class ChatService implements ChatApi {
         ActiveRun active = new ActiveRun();
         activeRuns.put(run.id, active);
 
-        AgentProfileRow agentProfile = agentProfileMapper.findDefaultByWorkspace(workspaceId).orElse(null);
         ContextProvider contextProvider;
         try {
             contextProvider = slotRegistry.get(SlotType.CONTEXT, ContextProvider.class);
@@ -494,6 +499,52 @@ public class ChatService implements ChatApi {
                 .orElseThrow(() -> new NotFoundException("会话不存在"));
     }
 
+    private AgentProfileRow resolveAgentProfile(long workspaceId, SessionRow session) {
+        AgentProfileRow agent = session.agentProfileId == null ? null
+                : agentProfileMapper.findById(session.agentProfileId, workspaceId).orElse(null);
+        if (agent != null && (agent.enabled == null || agent.enabled)) {
+            return agent;
+        }
+        return agentProfileMapper.findDefaultByWorkspace(workspaceId).orElse(null);
+    }
+
+    /** Agent 绑定的技能组合 + 本次对话临时选择的技能，合并为系统提示词中的技能段。 */
+    private String buildSkillPrompt(long workspaceId, AgentProfileRow agentProfile, String requestedSkillKey) {
+        List<String> parts = new ArrayList<>();
+        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        if (agentProfile != null) {
+            for (String key : AgentProfileService.parseSkillKeys(agentProfile.skillKeysJson)) {
+                appendSkillPrompt(workspaceId, key, false, seen, parts);
+            }
+        }
+        if (requestedSkillKey != null && !requestedSkillKey.isBlank()) {
+            appendSkillPrompt(workspaceId, requestedSkillKey.trim(), true, seen, parts);
+        }
+        return parts.isEmpty() ? null : String.join("\n\n", parts);
+    }
+
+    private void appendSkillPrompt(long workspaceId, String key, boolean strict,
+            LinkedHashSet<String> seen, List<String> parts) {
+        if (key == null || key.isBlank() || !seen.add(key)) {
+            return;
+        }
+        ExtensionManager.PluginSkill pluginSkill = extensionManager.findSkill(key).orElse(null);
+        if (pluginSkill != null) {
+            parts.add("### 技能：" + pluginSkill.name() + "\n" + pluginSkill.prompt().strip());
+            return;
+        }
+        SkillRow row = skillMapper.findByKey(workspaceId, key)
+                .filter(item -> item.enabled == null || item.enabled)
+                .orElse(null);
+        if (row != null) {
+            parts.add("### 技能：" + row.name + "\n" + row.promptMd.strip());
+            return;
+        }
+        if (strict) {
+            throw new IllegalArgumentException("未知技能：" + key);
+        }
+    }
+
     private RunRow requireOwnedRun(long workspaceId, long userId, long runId) {
         RunRow run = runMapper.findById(runId).orElseThrow(() -> new NotFoundException("Run 不存在"));
         sessionMapper.findOwned(run.sessionId, workspaceId, userId)
@@ -506,7 +557,7 @@ public class ChatService implements ChatApi {
     }
 
     private SessionView toView(SessionRow row) {
-        return new SessionView(row.id, row.title, row.createdAt, row.updatedAt);
+        return new SessionView(row.id, row.title, row.createdAt, row.updatedAt, row.agentProfileId);
     }
 
     private RunView toView(RunRow row) {

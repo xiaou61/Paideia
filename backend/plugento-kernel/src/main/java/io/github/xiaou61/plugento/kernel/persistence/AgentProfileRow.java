@@ -6,9 +6,12 @@ public class AgentProfileRow {
     public Long id;
     public Long workspaceId;
     public String name;
+    public String icon;
     public String description;
+    public String category;
     public String systemPrompt;
     public Long modelProfileId;
+    public String skillKeysJson;
     public Boolean isDefault;
     public Boolean enabled;
     public Instant createdAt;

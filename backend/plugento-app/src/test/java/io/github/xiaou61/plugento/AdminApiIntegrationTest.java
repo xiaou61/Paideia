@@ -146,7 +146,7 @@ class AdminApiIntegrationTest {
         assertThat(slotList.toString()).contains("MODEL_PROVIDER").contains("builtin-llm-openai").contains("TOOL_PROVIDER")
                 .contains("CONTEXT").contains("CHANNEL").contains("TRIGGER").contains("EXECUTOR")
                 .contains("POLICY").contains("IDENTITY").contains("EXTENSION_SOURCE")
-                .contains("TELEMETRY").contains("UI");
+                .contains("TELEMETRY").contains("UI").contains("Harness 执行引擎");
         HttpResponse<String> bound = send("PUT", "/api/v1/slots/MODEL_PROVIDER/binding",
                 Map.of("extensionId", "alt-model"), adminToken);
         assertThat(bound.statusCode()).isEqualTo(200);
@@ -155,24 +155,52 @@ class AdminApiIntegrationTest {
                 Map.of("extensionId", "builtin-llm-openai"), adminToken);
         assertThat(restored.statusCode()).isEqualTo(200);
 
-        // 3. 助手 CRUD
+        // 3. Agent CRUD + 技能组合 + Agent 模板市场
         Map<String, Object> profile = new LinkedHashMap<>();
         profile.put("name", "测试助手");
         profile.put("description", "集成测试助手");
         profile.put("systemPrompt", "你是测试助手");
+        profile.put("icon", "🧪");
+        profile.put("category", "财务");
+        profile.put("skillKeys", List.of("excel-reconcile"));
         profile.put("isDefault", true);
         HttpResponse<String> createdProfile = send("POST", "/api/v1/agent-profiles", profile, adminToken);
         assertThat(createdProfile.statusCode()).isEqualTo(200);
-        long profileId = JSON.readTree(createdProfile.body()).get("id").asLong();
+        JsonNode createdProfileJson = JSON.readTree(createdProfile.body());
+        long profileId = createdProfileJson.get("id").asLong();
+        assertThat(createdProfileJson.get("icon").asText()).isEqualTo("🧪");
+        assertThat(createdProfileJson.get("category").asText()).isEqualTo("财务");
+        assertThat(createdProfileJson.path("skillKeys").toString()).contains("excel-reconcile");
         try {
+            Map<String, Object> profilePatch = new LinkedHashMap<>();
+            profilePatch.put("name", "测试助手-改");
+            profilePatch.put("skillKeys", List.of("excel-reconcile", "meeting-minutes"));
             HttpResponse<String> patchedProfile = send("PATCH", "/api/v1/agent-profiles/" + profileId,
-                    Map.of("name", "测试助手-改"), adminToken);
+                    profilePatch, adminToken);
             assertThat(patchedProfile.statusCode()).isEqualTo(200);
-            assertThat(JSON.readTree(patchedProfile.body()).get("name").asText()).isEqualTo("测试助手-改");
+            JsonNode patchedProfileJson = JSON.readTree(patchedProfile.body());
+            assertThat(patchedProfileJson.get("name").asText()).isEqualTo("测试助手-改");
+            assertThat(patchedProfileJson.path("skillKeys").toString())
+                    .contains("excel-reconcile").contains("meeting-minutes");
             HttpResponse<String> profiles = send("GET", "/api/v1/agent-profiles?page=1&size=50", null, adminToken);
             JsonNode profilePage = JSON.readTree(profiles.body());
             assertThat(profilePage.path("total").asLong()).isGreaterThanOrEqualTo(1);
             assertThat(profilePage.path("items").toString()).contains("测试助手-改");
+
+            HttpResponse<String> agentTemplates = send("GET", "/api/v1/agent-profiles/templates", null, adminToken);
+            assertThat(agentTemplates.statusCode()).isEqualTo(200);
+            assertThat(agentTemplates.body()).contains("excel-reconciler").contains("通用办公助手");
+            jdbcTemplate.update("DELETE FROM agent_profiles WHERE workspace_id = 1 AND name = ?", "通用办公助手");
+            HttpResponse<String> templateInstalled = send(
+                    "POST", "/api/v1/agent-profiles/templates/office-assistant/install", null, adminToken);
+            assertThat(templateInstalled.statusCode()).isEqualTo(200);
+            long templateAgentId = JSON.readTree(templateInstalled.body()).get("id").asLong();
+            try {
+                assertThat(templateInstalled.body()).contains("通用办公助手").contains("🤖");
+            } finally {
+                assertThat(send("DELETE", "/api/v1/agent-profiles/" + templateAgentId, null, adminToken).statusCode())
+                        .isEqualTo(204);
+            }
         } finally {
             HttpResponse<String> deleted = send("DELETE", "/api/v1/agent-profiles/" + profileId, null, adminToken);
             assertThat(deleted.statusCode()).isEqualTo(204);
@@ -219,6 +247,9 @@ class AdminApiIntegrationTest {
             String memberToken = login(memberName, "member-pass-123");
             HttpResponse<String> forbidden = send("GET", "/api/v1/extensions", null, memberToken);
             assertThat(forbidden.statusCode()).isEqualTo(403);
+            HttpResponse<String> memberAgents = send("GET", "/api/v1/agents", null, memberToken);
+            assertThat(memberAgents.statusCode()).isEqualTo(200);
+            assertThat(JSON.readTree(memberAgents.body()).isArray()).isTrue();
             HttpResponse<String> members = send("GET", "/api/v1/members?page=1&size=50", null, adminToken);
             JsonNode memberPage = JSON.readTree(members.body());
             assertThat(memberPage.path("total").asLong()).isGreaterThanOrEqualTo(2);
@@ -230,7 +261,7 @@ class AdminApiIntegrationTest {
             assertThat(deleted.statusCode()).isEqualTo(204);
         }
 
-        // 5.1 自定义技能 CRUD，并合入工作台技能列表
+        // 5.1 自定义技能 CRUD、技能模板市场，并合入工作台技能列表
         Map<String, Object> skillInput = new LinkedHashMap<>();
         skillInput.put("key", "e2e-skill");
         skillInput.put("name", "端到端技能");
@@ -251,6 +282,21 @@ class AdminApiIntegrationTest {
                     Map.of("name", "端到端技能-改"), adminToken);
             assertThat(patchedSkill.statusCode()).isEqualTo(200);
             assertThat(patchedSkill.body()).contains("端到端技能-改");
+
+            HttpResponse<String> skillTemplates = send("GET", "/api/v1/admin/skills/templates", null, adminToken);
+            assertThat(skillTemplates.statusCode()).isEqualTo(200);
+            assertThat(skillTemplates.body()).contains("meeting-minutes").contains("会议纪要整理");
+            jdbcTemplate.update("DELETE FROM skills WHERE workspace_id = 1 AND skill_key = ?", "meeting-minutes");
+            HttpResponse<String> skillInstalled = send(
+                    "POST", "/api/v1/admin/skills/templates/meeting-minutes/install", null, adminToken);
+            assertThat(skillInstalled.statusCode()).isEqualTo(200);
+            long installedSkillId = JSON.readTree(skillInstalled.body()).get("id").asLong();
+            try {
+                assertThat(skillInstalled.body()).contains("meeting-minutes");
+            } finally {
+                assertThat(send("DELETE", "/api/v1/admin/skills/" + installedSkillId, null, adminToken).statusCode())
+                        .isEqualTo(204);
+            }
         } finally {
             HttpResponse<String> deletedSkill = send("DELETE", "/api/v1/admin/skills/" + skillId, null, adminToken);
             assertThat(deletedSkill.statusCode()).isEqualTo(204);
@@ -278,7 +324,11 @@ class AdminApiIntegrationTest {
         assertThat(logPage.path("items").isArray()).isTrue();
         assertThat(logPage.path("total").asLong()).isGreaterThan(0);
         String logItems = logPage.path("items").toString();
-        assertThat(logItems).contains("auth.login").contains("extension.update").contains("admin");
+        assertThat(logItems).contains("agent.create").contains("admin");
+        HttpResponse<String> loginLogs = send(
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=auth.login", null, adminToken);
+        assertThat(loginLogs.statusCode()).isEqualTo(200);
+        assertThat(loginLogs.body()).contains("auth.login");
         HttpResponse<String> filteredLogs = send(
                 "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=extension.update", null, adminToken);
         JsonNode filteredPage = JSON.readTree(filteredLogs.body());

@@ -155,7 +155,7 @@ plugento-extension-sdk-java ──> plugento-kernel-api
 | 模块 | 职责 | 依赖 |
 | --- | --- | --- |
 | `apps/web` | 工作台：登录、会话、消息流、工具调用卡、确认卡、Artifact 面板、技能卡 | `packages/ui`、`packages/core` |
-| `apps/admin` | 管理端：扩展、槽位绑定、模型 Profile、助手、技能、成员、运行记录、操作日志（统一分页） | `packages/ui`、`packages/core` |
+| `apps/admin` | 管理端：分组导航、Agent 市场、技能市场、模型 Profile、扩展、可视化槽位绑定、成员、运行记录、用量、操作日志（统一分页） | `packages/ui`、`packages/core` |
 | `packages/ui` | 组件库：Ant Design 6 + Ant Design X 2 + ProComponents 3 封装、白蓝主题、`PagedTable` 统一分页 | 无（不依赖 core / router / 网络） |
 | `packages/core` | API 客户端、SSE 客户端、类型（OpenAPI 生成）、会话共享逻辑 | 无 UI 依赖 |
 | `packages/plugin-ui` | 插件 UI 宿主：iframe + `plugin-ui/v1` postMessage 桥 | 无 app 依赖 |

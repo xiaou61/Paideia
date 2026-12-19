@@ -4,6 +4,7 @@ import io.github.xiaou61.plugento.account.api.AuthenticatedUser;
 import io.github.xiaou61.plugento.kernel.api.admin.SkillAdminApi;
 import io.github.xiaou61.plugento.kernel.api.common.PageQuery;
 import io.github.xiaou61.plugento.kernel.api.common.PageResult;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,20 @@ public class SkillAdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
         return skillAdminApi.list(user.workspaceId(), new PageQuery(page, size));
+    }
+
+    @GetMapping("/templates")
+    public List<SkillAdminApi.SkillTemplate> templates(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user) {
+        return skillAdminApi.templates(user.workspaceId());
+    }
+
+    @AuditAction(action = "skill.create", description = "从模板安装技能", targetType = "skill")
+    @PostMapping("/templates/{key}/install")
+    public SkillAdminApi.SkillAdminView installTemplate(
+            @RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
+            @PathVariable String key) {
+        return skillAdminApi.installTemplate(user.workspaceId(), key);
     }
 
     @AuditAction(action = "skill.create", description = "新增技能", targetType = "skill")

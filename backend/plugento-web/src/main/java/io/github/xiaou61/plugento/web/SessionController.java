@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/sessions")
 public class SessionController {
 
-    public record CreateSessionRequest(String title) {}
+    public record CreateSessionRequest(String title, Long agentProfileId) {}
 
     public record StartRunRequest(String content, java.util.List<Long> attachmentIds, String skillKey) {}
 
@@ -37,7 +37,8 @@ public class SessionController {
     public SessionView create(@RequestAttribute(AuthFilter.PRINCIPAL_ATTRIBUTE) AuthenticatedUser user,
             @RequestBody(required = false) CreateSessionRequest request) {
         return chatApi.createSession(user.workspaceId(), user.userId(),
-                request == null ? null : request.title());
+                request == null ? null : request.title(),
+                request == null ? null : request.agentProfileId());
     }
 
     @GetMapping

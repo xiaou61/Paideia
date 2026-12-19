@@ -100,7 +100,7 @@ if __name__ == "__main__":
 ## 5. 加载与调试
 
 - 把插件目录放进 `plugins/`（或设置环境变量 `PLUGENTO_EXTENSIONS_DIR` 指向别处），重启后端即可自动加载（启动日志会打印 `已加载工具插件：<id>`）。
-- 管理端（`frontend/apps/admin`，端口 5174）的「扩展」页可以查看清单、启停插件、上传 zip 安装插件（安装目录 `plugento.extensions.install-dir`，默认 `data/extensions`）；「槽位绑定」页可切换 Harness / MCP Host / 模型 Provider / 文件存储实现。
+- 管理端（`frontend/apps/admin`，端口 5174）的「扩展管理」页可以查看清单、启停插件、上传 zip 安装插件（安装目录 `plugento.extensions.install-dir`，默认 `data/extensions`）；「槽位绑定」页用中文卡片展示 14 个槽位，可拖拽或点击切换 Harness / MCP Host / 模型 Provider / 文件存储等实现。
 - 插件 stderr 会写到后端日志（`[plugin:<id>]` 前缀），不要往 stdout 写日志（stdout 专用于 MCP 协议）。
 
 ## 6. 外部 Harness（ACP）

@@ -18,6 +18,7 @@ export type Session = {
   title: string;
   createdAt: string;
   updatedAt: string;
+  agentProfileId: number | null;
 };
 
 export type Message = {
@@ -37,6 +38,37 @@ export type Skill = {
   key: string;
   name: string;
   description: string;
+};
+
+export type Agent = {
+  id: number;
+  name: string;
+  description: string;
+  systemPrompt: string;
+  modelProfileId: number | null;
+  isDefault: boolean;
+  enabled: boolean;
+  icon: string;
+  category: string;
+  skillKeys: string[];
+};
+
+export type AgentTemplate = {
+  key: string;
+  name: string;
+  icon: string;
+  category: string;
+  description: string;
+  systemPrompt: string;
+  skillKeys: string[];
+};
+
+export type SkillTemplate = {
+  key: string;
+  name: string;
+  description: string;
+  promptMd: string;
+  installed: boolean;
 };
 
 export type FileView = {

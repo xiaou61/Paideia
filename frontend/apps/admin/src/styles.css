@@ -1,5 +1,180 @@
 @import '@plugento/ui/styles/base.css';
 
+.plugento-admin-shell {
+  min-height: 100vh;
+}
+
+.plugento-admin-sider {
+  position: sticky !important;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid #e2e8f0;
+}
+
+.plugento-admin-logo {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  border-bottom: 1px solid #eef2f7;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.plugento-admin-logo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ant-layout-sider-collapsed .plugento-admin-logo span {
+  display: none;
+}
+
+.plugento-admin-header {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 64px !important;
+  line-height: normal !important;
+  padding: 0 24px !important;
+  background: #fff !important;
+  border-bottom: 1px solid #e2e8f0;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.plugento-admin-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plugento-admin-subtitle {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plugento-admin-header-actions {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.plugento-admin-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  padding: 4px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.plugento-admin-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 140px;
+  line-height: 1.2;
+}
+
+.plugento-admin-user-text .ant-typography {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plugento-admin-content {
+  min-width: 0;
+  padding: 20px 24px 32px;
+}
+
+.plugento-admin-page {
+  min-width: 0;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+
+.plugento-admin-page .ant-pro-table {
+  overflow-x: auto;
+}
+
+.plugento-market-card {
+  height: 100%;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.plugento-market-card .ant-card-head {
+  border-bottom-color: #eef2f7;
+}
+
+.plugento-agent-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.plugento-slot-card {
+  border-radius: 12px;
+}
+
+.plugento-slot-card-over {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.plugento-slot-dropzone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px dashed #93c5fd;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+
+.plugento-slot-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #334155;
+  font-size: 12px;
+  cursor: grab;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.plugento-slot-option:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.plugento-slot-option:active {
+  cursor: grabbing;
+}
+
+.plugento-slot-option.is-active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+  cursor: default;
+}
+
 .plugento-log-view {
   margin: 0;
   padding: 12px;
@@ -14,4 +189,28 @@
   word-break: break-all;
   overflow: auto;
   max-height: 520px;
+}
+
+@media (max-width: 1100px) {
+  .plugento-admin-user {
+    display: none;
+  }
+
+  .plugento-admin-header {
+    padding: 0 16px !important;
+  }
+
+  .plugento-admin-content {
+    padding: 16px;
+  }
+
+  .plugento-admin-subtitle {
+    max-width: 300px;
+  }
+}
+
+@media (max-width: 760px) {
+  .plugento-admin-subtitle {
+    display: none;
+  }
 }

@@ -453,7 +453,7 @@ sequenceDiagram
 
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
-| `agent_profiles` | id, workspace_id, name, icon, description, system_prompt, model_profile_id, harness_extension_id, allowed_tools_json, skill_keys_json, confirmation_policy_json, is_default, enabled, created_at, updated_at | 助手配置；可覆盖默认 Harness |
+| `agent_profiles` | id, workspace_id, name, icon, description, category, system_prompt, model_profile_id, harness_extension_id, allowed_tools_json, skill_keys_json, confirmation_policy_json, is_default, enabled, created_at, updated_at | Agent Profile：可维护多个 Agent，`skill_keys_json` 存组合技能，会话按 `agent_profile_id` 绑定 Agent |
 | `skills` | id, workspace_id, extension_id, skill_key, name, description, prompt_md, tool_allowlist_json, input_hints_json, enabled, created_at | 技能模板；唯一键 (workspace_id, skill_key) |
 
 **会话与运行**
@@ -516,8 +516,8 @@ frontend/
 ```
 
 - 技术：React 19 + Vite + TypeScript + Tailwind 4 + TanStack Query + React Router
-- 工作台：左 = 会话列表 + 助手 + 技能卡；中 = 消息流（工具调用卡、确认卡）；右 = 产出文件预览 / 下载
-- 管理端：扩展列表（kind / 版本 / 状态 / 日志 / 健康）、**槽位绑定页**（Harness、MCP Host、Model Provider、Storage、Policy… 当前绑定与切换）、模型 Profile、助手、技能、成员、运行记录（step 时间线）
+- 工作台：左 = Agent 选择 + 分页会话列表 + 技能卡；中 = 消息流（工具调用卡、确认卡）；右 = 产出文件预览 / 下载
+- 管理端：分组导航；**Agent 市场**（工作区 Agent 卡片 + 模板市场，可组合多个技能）、**技能市场**（插件/自定义技能 + 模板市场）、扩展列表（kind / 版本 / 状态 / 日志 / 健康）、**可视化槽位绑定页**（14 个中文槽位卡片，拖拽切换实现）、模型 Profile、成员、运行记录（step 时间线）、用量统计、操作日志
 - 插件配置表单按 manifest `config` 动态渲染；`secret` 只显示"已配置 / 未配置"
 - 插件 UI 面板用 iframe 隔离，经 `plugin-ui/v1` 与宿主通信；宿主校验操作权限
 - 前端路由守卫只做界面分流；后端接口是唯一授权边界

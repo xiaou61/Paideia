@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 /** 内核提供给 Web 层的会话与运行端口。 */
 public interface ChatApi {
 
-    SessionView createSession(long workspaceId, long userId, String title);
+    SessionView createSession(long workspaceId, long userId, String title, Long agentProfileId);
 
     PageResult<SessionView> listSessions(long workspaceId, long userId, PageQuery query);
 

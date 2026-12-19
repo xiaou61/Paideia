@@ -26,6 +26,10 @@ import io.github.xiaou61.plugento.kernel.api.trigger.TriggerProvider;
 import io.github.xiaou61.plugento.kernel.api.ui.UiHost;
 import io.github.xiaou61.plugento.kernel.api.storage.FileStorage;
 import io.github.xiaou61.plugento.kernel.extension.ExtensionManager;
+import io.github.xiaou61.plugento.kernel.executor.PlatformThreadRunExecutor;
+import io.github.xiaou61.plugento.kernel.executor.VirtualThreadRunExecutor;
+import io.github.xiaou61.plugento.kernel.policy.StrictConfirmPolicyProvider;
+import io.github.xiaou61.plugento.kernel.policy.TrustAwarePolicyProvider;
 import io.github.xiaou61.plugento.kernel.slot.SlotRegistry;
 import io.github.xiaou61.plugento.kernel.tool.AggregateToolProvider;
 import io.github.xiaou61.plugento.kernel.tool.ToolRegistry;
@@ -67,6 +71,16 @@ public class BuiltinExtensionsConfiguration {
     }
 
     @Bean
+    StrictConfirmPolicyProvider strictConfirmPolicyProvider() {
+        return new StrictConfirmPolicyProvider();
+    }
+
+    @Bean
+    PlatformThreadRunExecutor platformThreadRunExecutor() {
+        return new PlatformThreadRunExecutor();
+    }
+
+    @Bean
     ApplicationRunner registerBuiltinExtensions(SlotRegistry slotRegistry,
             ExtensionManager extensionManager,
             ToolRegistry toolRegistry,
@@ -78,8 +92,10 @@ public class BuiltinExtensionsConfiguration {
             ContextProvider contextProvider,
             ChannelAdapter channelAdapter,
             TriggerProvider triggerProvider,
-            RunExecutor runExecutor,
-            PolicyProvider policyProvider,
+            VirtualThreadRunExecutor virtualThreadRunExecutor,
+            PlatformThreadRunExecutor platformThreadRunExecutor,
+            TrustAwarePolicyProvider trustAwarePolicyProvider,
+            StrictConfirmPolicyProvider strictConfirmPolicyProvider,
             IdentityProvider identityProvider,
             ExtensionSource extensionSource,
             TelemetryExporter telemetryExporter,
@@ -119,6 +135,12 @@ public class BuiltinExtensionsConfiguration {
                     "plugento/v1", "builtin-policy-trust", "可信等级确认策略", "0.1.0",
                     ExtensionKind.POLICY, "policy/v1", "仅 builtin/verified 只读工具自动执行，其余需确认"));
             extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-policy-strict", "严格确认策略", "0.1.0",
+                    ExtensionKind.POLICY, "policy/v1", "所有工具调用前都需要人工确认，适合高审慎场景"));
+            extensionManager.register(new ExtensionManifest(
+                    "plugento/v1", "builtin-executor-platform", "平台线程池执行器", "0.1.0",
+                    ExtensionKind.EXECUTOR, "executor/v1", "固定 8 个平台线程的线程池执行器，作为虚拟线程执行器的替代"));
+            extensionManager.register(new ExtensionManifest(
                     "plugento/v1", "builtin-identity-local", "本地身份认证", "0.1.0",
                     ExtensionKind.IDENTITY, "identity/v1", "本地账号体系 access JWT 校验"));
             extensionManager.register(new ExtensionManifest(
@@ -138,8 +160,10 @@ public class BuiltinExtensionsConfiguration {
             slotRegistry.register(SlotType.CONTEXT, "builtin-context-default", ContextProvider.class, contextProvider);
             slotRegistry.register(SlotType.CHANNEL, "builtin-channel-web", ChannelAdapter.class, channelAdapter);
             slotRegistry.register(SlotType.TRIGGER, "builtin-trigger-manual", TriggerProvider.class, triggerProvider);
-            slotRegistry.register(SlotType.EXECUTOR, "builtin-executor-virtual", RunExecutor.class, runExecutor);
-            slotRegistry.register(SlotType.POLICY, "builtin-policy-trust", PolicyProvider.class, policyProvider);
+            slotRegistry.register(SlotType.EXECUTOR, "builtin-executor-virtual", RunExecutor.class, virtualThreadRunExecutor);
+            slotRegistry.offer(SlotType.EXECUTOR, "builtin-executor-platform", RunExecutor.class, platformThreadRunExecutor);
+            slotRegistry.register(SlotType.POLICY, "builtin-policy-trust", PolicyProvider.class, trustAwarePolicyProvider);
+            slotRegistry.offer(SlotType.POLICY, "builtin-policy-strict", PolicyProvider.class, strictConfirmPolicyProvider);
             slotRegistry.register(SlotType.IDENTITY, "builtin-identity-local", IdentityProvider.class, identityProvider);
             slotRegistry.register(SlotType.EXTENSION_SOURCE, "builtin-source-local", ExtensionSource.class, extensionSource);
             slotRegistry.register(SlotType.TELEMETRY, "builtin-telemetry-logging", TelemetryExporter.class, telemetryExporter);

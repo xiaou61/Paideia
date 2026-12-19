@@ -20,6 +20,30 @@ public class SkillAdminService implements SkillAdminApi {
 
     private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]*$");
 
+    private record TemplateDef(String key, String name, String description, String promptMd) {}
+
+    private static final List<TemplateDef> TEMPLATES = List.of(
+            new TemplateDef("meeting-minutes", "会议纪要整理",
+                    "把零散会议记录整理为议题、结论、待办与负责人",
+                    "请将以下会议记录整理为结构化纪要：按「议题 / 结论 / 待办事项 / 负责人 / 截止时间」分段输出；"
+                            + "未明确的信息标注「待确认」，不要自行编造。"),
+            new TemplateDef("weekly-report", "周报生成",
+                    "根据本周工作要点生成结构化周报",
+                    "请根据用户提供的工作要点生成周报，分为「本周完成 / 关键进展 / 问题与风险 / 下周计划」四部分，"
+                            + "语言简洁、结果可量化。"),
+            new TemplateDef("data-cleaning", "表格数据清洗",
+                    "指导清洗表格中的空值、重复值与格式问题",
+                    "处理表格类任务时，先检查列结构与数据质量问题（空值、重复、格式不一致、异常值），"
+                            + "再输出清洗方案并确认后再写入结果文件。"),
+            new TemplateDef("email-polish", "商务邮件润色",
+                    "将草稿润色为专业、简洁的商务邮件",
+                    "请把用户提供的邮件草稿润色为专业简洁的商务邮件，保留事实信息，不得新增承诺；"
+                            + "输出主题、正文、结尾三部分。"),
+            new TemplateDef("contract-review", "合同要点审阅",
+                    "提取合同关键条款、风险点与待确认事项",
+                    "请审阅合同文本，提取主体、金额、期限、违约责任、付款方式等关键条款，"
+                            + "列出潜在风险与需要法务确认的事项，不提供法律结论性保证。"));
+
     private final SkillMapper mapper;
     private final ExtensionManager extensionManager;
 
@@ -42,6 +66,40 @@ public class SkillAdminService implements SkillAdminApi {
             }
         }
         return PageResult.slice(all, query);
+    }
+
+    @Override
+    public List<SkillTemplate> templates(long workspaceId) {
+        List<SkillTemplate> out = new ArrayList<>();
+        for (TemplateDef template : TEMPLATES) {
+            boolean installed = extensionManager.findSkill(template.key()).isPresent()
+                    || mapper.findByKey(workspaceId, template.key()).isPresent();
+            out.add(new SkillTemplate(template.key(), template.name(), template.description(),
+                    template.promptMd(), installed));
+        }
+        return out;
+    }
+
+    @Override
+    @Transactional
+    public SkillAdminView installTemplate(long workspaceId, String key) {
+        TemplateDef template = TEMPLATES.stream()
+                .filter(item -> item.key().equals(key))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("技能模板不存在：" + key));
+        if (extensionManager.findSkill(key).isPresent() || mapper.findByKey(workspaceId, key).isPresent()) {
+            throw new IllegalArgumentException("技能已存在：" + key);
+        }
+        SkillRow row = new SkillRow();
+        row.workspaceId = workspaceId;
+        row.skillKey = template.key();
+        row.name = template.name();
+        row.description = template.description();
+        row.promptMd = template.promptMd();
+        row.enabled = true;
+        row.createdAt = Instant.now();
+        mapper.insert(row);
+        return toView(row);
     }
 
     @Override

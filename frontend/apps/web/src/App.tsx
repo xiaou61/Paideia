@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FileView, Message, PageResult, Session, SessionDetail, Skill, User } from '@plugento/core';
+import type { Agent, FileView, Message, PageResult, Session, SessionDetail, Skill, User } from '@plugento/core';
 import {
   apiLogin,
   apiRequest,
@@ -86,6 +86,8 @@ export default function App() {
   const [sessionPage, setSessionPage] = useState(1);
   const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [sessionTotal, setSessionTotal] = useState(0);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -111,7 +113,10 @@ export default function App() {
     apiRequest<User>('/api/v1/auth/me', token)
       .then((me) => {
         setUser(me);
-        return Promise.all([loadSessions(token), loadSkills(token)]);
+        return Promise.all([loadSessions(token), loadSkills(token), loadAgents(token)]);
+      })
+      .then(([, , agentList]) => {
+        setSelectedAgentId((current) => current ?? agentList.find((agent) => agent.isDefault)?.id ?? agentList[0]?.id ?? null);
       })
       .catch(() => {
         removeToken();
@@ -147,6 +152,17 @@ export default function App() {
     }
   }
 
+  async function loadAgents(activeToken: string) {
+    try {
+      const list = await apiRequest<Agent[]>('/api/v1/agents', activeToken);
+      setAgents(list);
+      return list;
+    } catch {
+      setAgents([]);
+      return [] as Agent[];
+    }
+  }
+
   async function openSession(sessionId: number, activeToken = token) {
     if (!activeToken) return;
     setCurrentSessionId(sessionId);
@@ -158,6 +174,9 @@ export default function App() {
     setError('');
     const detail = await apiRequest<SessionDetail>(`/api/v1/sessions/${sessionId}`, activeToken);
     setMessages(detail.messages);
+    if (detail.session.agentProfileId != null) {
+      setSelectedAgentId(detail.session.agentProfileId);
+    }
   }
 
   async function handleLogin(values: LoginValues) {
@@ -168,10 +187,12 @@ export default function App() {
       storeToken(result.accessToken);
       setToken(result.accessToken);
       setUser(result.user);
-      const [page] = await Promise.all([
+      const [page, , agentList] = await Promise.all([
         loadSessions(result.accessToken, 1, sessionPageSize),
         loadSkills(result.accessToken),
+        loadAgents(result.accessToken),
       ]);
+      setSelectedAgentId(agentList.find((agent) => agent.isDefault)?.id ?? agentList[0]?.id ?? null);
       if (page.items.length > 0) {
         await openSession(page.items[0].id, result.accessToken);
       }
@@ -187,7 +208,7 @@ export default function App() {
     try {
       const created = await apiRequest<Session>('/api/v1/sessions', token, {
         method: 'POST',
-        body: JSON.stringify({ title: '新会话' }),
+        body: JSON.stringify({ title: '新会话', agentProfileId: selectedAgentId }),
       });
       await loadSessions(token, 1, sessionPageSize);
       await openSession(created.id, token);
@@ -344,10 +365,15 @@ export default function App() {
     setSessions([]);
     setMessages([]);
     setSkills([]);
+    setAgents([]);
+    setSelectedAgentId(null);
     setCurrentSessionId(null);
   }
 
   const currentSession = sessions.find((session) => session.id === currentSessionId);
+  const activeAgentId = currentSession?.agentProfileId ?? selectedAgentId;
+  const currentAgent = agents.find((agent) => agent.id === activeAgentId);
+  const skillName = (key: string) => skills.find((skill) => skill.key === key)?.name ?? key;
 
   if (checking) {
     return (
@@ -444,6 +470,22 @@ export default function App() {
               {user.displayName} · {user.role}
             </Typography.Text>
           </Flex>
+          <Flex vertical gap={4} style={{ padding: '0 2px' }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              新建会话使用的 Agent
+            </Typography.Text>
+            <Select
+              value={selectedAgentId ?? undefined}
+              placeholder={agents.length > 0 ? '选择 Agent' : '暂无可用 Agent'}
+              disabled={agents.length === 0}
+              options={agents.map((agent) => ({
+                value: agent.id,
+                label: `${agent.icon} ${agent.name}`,
+              }))}
+              onChange={(value: number) => setSelectedAgentId(value)}
+              style={{ width: '100%' }}
+            />
+          </Flex>
           <Button type="primary" block icon={<PlusOutlined />} onClick={() => void createSession()}>
             新会话
           </Button>
@@ -511,7 +553,12 @@ export default function App() {
             </Typography.Text>
             <div>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                企业 Agent 工作台 · 工具调用与确认过程可见
+                {currentAgent
+                  ? `${currentAgent.icon} ${currentAgent.name} · ${currentAgent.category}`
+                  : '企业 Agent 工作台'}
+                {currentAgent && currentAgent.skillKeys.length > 0
+                  ? ` · 技能：${currentAgent.skillKeys.map(skillName).join(' / ')}`
+                  : ''}
               </Typography.Text>
             </div>
           </div>

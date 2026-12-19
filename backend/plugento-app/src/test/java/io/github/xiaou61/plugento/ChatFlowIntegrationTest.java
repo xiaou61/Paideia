@@ -86,20 +86,38 @@ class ChatFlowIntegrationTest {
         assertThat(me.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(me.body()).get("username").asText()).isEqualTo("admin");
 
-        // 4. 建会话
-        HttpResponse<String> created = postJson("/api/v1/sessions", Map.of("title", "集成测试会话"), access);
-        assertThat(created.statusCode()).isEqualTo(200);
-        long sessionId = JSON.readTree(created.body()).get("id").asLong();
+        // 4. 建 Agent + 建会话（绑定到该 Agent）
+        String agentName = "集成测试 Agent " + System.nanoTime();
+        HttpResponse<String> agentCreated = postJson("/api/v1/agent-profiles", Map.of(
+                "name", agentName,
+                "systemPrompt", "你是集成测试 Agent，请按技能组合回答",
+                "icon", "🧪",
+                "category", "研发",
+                "skillKeys", List.of("excel-reconcile")), access);
+        assertThat(agentCreated.statusCode()).isEqualTo(200);
+        long agentId = JSON.readTree(agentCreated.body()).get("id").asLong();
+        try {
+            HttpResponse<String> agentsList = get("/api/v1/agents", access);
+            assertThat(agentsList.statusCode()).isEqualTo(200);
+            assertThat(agentsList.body()).contains(agentName);
 
-        // 4.1 会话列表统一分页
-        HttpResponse<String> sessionsPage = get("/api/v1/sessions?page=1&size=1", access);
-        assertThat(sessionsPage.statusCode()).isEqualTo(200);
-        JsonNode sessionsPageJson = JSON.readTree(sessionsPage.body());
-        assertThat(sessionsPageJson.path("page").asInt()).isEqualTo(1);
-        assertThat(sessionsPageJson.path("size").asInt()).isEqualTo(1);
-        assertThat(sessionsPageJson.path("total").asLong()).isGreaterThanOrEqualTo(1);
-        assertThat(sessionsPageJson.path("items").size()).isLessThanOrEqualTo(1);
-        assertThat(sessionsPageJson.path("items").toString()).contains("集成测试会话");
+            HttpResponse<String> created = postJson("/api/v1/sessions",
+                    Map.of("title", "集成测试会话", "agentProfileId", agentId), access);
+            assertThat(created.statusCode()).isEqualTo(200);
+            JsonNode createdJson = JSON.readTree(created.body());
+            long sessionId = createdJson.get("id").asLong();
+            assertThat(createdJson.path("agentProfileId").asLong()).isEqualTo(agentId);
+
+            // 4.1 会话列表统一分页
+            HttpResponse<String> sessionsPage = get("/api/v1/sessions?page=1&size=1", access);
+            assertThat(sessionsPage.statusCode()).isEqualTo(200);
+            JsonNode sessionsPageJson = JSON.readTree(sessionsPage.body());
+            assertThat(sessionsPageJson.path("page").asInt()).isEqualTo(1);
+            assertThat(sessionsPageJson.path("size").asInt()).isEqualTo(1);
+            assertThat(sessionsPageJson.path("total").asLong()).isGreaterThanOrEqualTo(1);
+            assertThat(sessionsPageJson.path("items").size()).isLessThanOrEqualTo(1);
+            assertThat(sessionsPageJson.path("items").toString()).contains("集成测试会话");
+            assertThat(sessionsPageJson.path("items").toString()).contains("\"agentProfileId\":" + agentId);
 
         // 5. 发消息
         HttpResponse<String> started = postJson("/api/v1/sessions/" + sessionId + "/runs",
@@ -137,11 +155,16 @@ class ChatFlowIntegrationTest {
         assertThat(messages.get(1).get("role").asText()).isEqualTo("ASSISTANT");
         assertThat(messages.get(1).get("content").asText()).isEqualTo("你好，世界");
 
-        // 9. run_steps 与 usage_records 有记录
+        // 9. run_steps 与 usage_records 有记录；Agent 系统提示词与技能组合进入运行上下文
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM run_steps WHERE run_id = ?", String.class, runId)).isEqualTo("SUCCESS");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM usage_records WHERE run_id = ?", Integer.class, runId)).isEqualTo(1);
+        String llmRequestJson = jdbcTemplate.queryForObject(
+                "SELECT request_json FROM run_steps WHERE run_id = ? AND type = 'LLM_CALL'", String.class, runId);
+        assertThat(llmRequestJson).contains("你是集成测试 Agent，请按技能组合回答");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT agent_profile_id FROM runs WHERE id = ?", Long.class, runId)).isEqualTo(agentId);
 
         // 9.1 管理端运行详情：步骤时间线接口返回 run_steps
         HttpResponse<String> stepsResp = get("/api/v1/admin/runs/" + runId + "/steps", access);
@@ -168,9 +191,13 @@ class ChatFlowIntegrationTest {
                 Map.of("refreshToken", newRefresh), null);
         assertThat(afterReuse.statusCode()).isEqualTo(401);
 
-        // 11. 删会话
+        // 11. 删会话与测试 Agent
         HttpResponse<String> deleted = delete("/api/v1/sessions/" + sessionId, newAccess);
         assertThat(deleted.statusCode()).isEqualTo(204);
+        } finally {
+            HttpResponse<String> deletedAgent = delete("/api/v1/agent-profiles/" + agentId, access);
+            assertThat(deletedAgent.statusCode()).isEqualTo(204);
+        }
     }
 
     private HttpResponse<String> postJson(String path, Object body, String token) throws Exception {

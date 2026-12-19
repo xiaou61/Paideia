@@ -40,10 +40,12 @@ scripts/                  本地测试辅助脚本
 
 ## 已实现能力（0.0.1-rc.1）
 
-- **14 个槽位全部有契约与默认实现**：HARNESS、MCP_HOST、TOOL_PROVIDER、MODEL_PROVIDER、FILE_STORAGE、CONTEXT、CHANNEL、TRIGGER、EXECUTOR、POLICY、IDENTITY、EXTENSION_SOURCE、TELEMETRY、UI。
-- **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显）、插件 stderr 环形日志与健康查询。
-- **管理端**：统一分页、操作日志、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情（Steps 时间线）。
+- **14 个槽位全部有契约与默认实现**：HARNESS、MCP_HOST、TOOL_PROVIDER、MODEL_PROVIDER、FILE_STORAGE、CONTEXT、CHANNEL、TRIGGER、EXECUTOR、POLICY、IDENTITY、EXTENSION_SOURCE、TELEMETRY、UI；管理端「槽位绑定」页以中文卡片 + 拖拽切换实现（POLICY / EXECUTOR 等提供多套内置实现）。
+- **多 Agent 与市场**：工作区可维护多个 Agent，每个 Agent 可组合多个技能并绑定到会话；管理端「Agent 市场」支持模板安装/编辑/设为默认，「技能市场」支持插件技能、自定义技能与模板安装；工作台新建会话可选择 Agent。
+- **扩展生命周期**：manifest 校验（apiVersion / id / kind / trustLevel / minHostVersion / config / capabilities / resource / skills）、zip 安装与版本归档、版本历史与回滚、配置项 schema（secret 字段加密且不回显，并以 `PLUGENTO_CONFIG_<key>` 注入插件进程）、插件 stderr 环形日志与健康查询。
+- **管理端**：分组导航、统一分页、操作日志、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情（Steps 时间线）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
+- **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、前端构建、TS SDK 测试、Python/Java SDK 检查。
 
 ## 环境
 
