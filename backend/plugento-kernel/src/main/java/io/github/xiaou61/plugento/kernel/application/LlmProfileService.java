@@ -29,6 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LlmProfileService implements LlmProfileApi {
 
+    private static final int DEFAULT_CONTEXT_WINDOW = 128000;
+    private static final int MIN_CONTEXT_WINDOW = 1024;
+    private static final int MAX_CONTEXT_WINDOW = 10_000_000;
+
     private final LlmProfileMapper mapper;
     private final SecretBox secretBox;
 
@@ -62,6 +66,7 @@ public class LlmProfileService implements LlmProfileApi {
         row.providerKind = isBlank(input.providerKind()) ? "openai" : input.providerKind().trim();
         row.baseUrl = input.baseUrl().trim();
         row.model = input.model().trim();
+        row.contextWindow = normalizeContextWindow(input.contextWindow(), DEFAULT_CONTEXT_WINDOW);
         row.apiKeyEnc = isBlank(input.apiKey()) ? null : secretBox.encrypt(input.apiKey());
         row.isDefault = isDefault;
         row.enabled = input.enabled() == null || input.enabled();
@@ -83,6 +88,8 @@ public class LlmProfileService implements LlmProfileApi {
                 ? input.providerKind().trim() : existing.providerKind;
         String baseUrl = input != null && !isBlank(input.baseUrl()) ? input.baseUrl().trim() : existing.baseUrl;
         String model = input != null && !isBlank(input.model()) ? input.model().trim() : existing.model;
+        int contextWindow = normalizeContextWindow(input != null ? input.contextWindow() : null,
+                existing.contextWindow != null ? existing.contextWindow : DEFAULT_CONTEXT_WINDOW);
         String apiKeyEnc = input != null && !isBlank(input.apiKey()) ? secretBox.encrypt(input.apiKey()) : null;
         boolean isDefault = input != null && input.isDefault() != null
                 ? input.isDefault() : Boolean.TRUE.equals(existing.isDefault);
@@ -92,7 +99,7 @@ public class LlmProfileService implements LlmProfileApi {
             mapper.clearDefault(workspaceId);
         }
         Instant now = Instant.now();
-        mapper.update(id, workspaceId, name, providerKind, baseUrl, model, apiKeyEnc, isDefault, enabled, now);
+        mapper.update(id, workspaceId, name, providerKind, baseUrl, model, contextWindow, apiKeyEnc, isDefault, enabled, now);
         LlmProfileRow updated = mapper.findByIdAndWorkspace(id, workspaceId).orElse(existing);
         AuditChanges.record(before, snapshot(updated));
         return toView(updated);
@@ -169,6 +176,7 @@ public class LlmProfileService implements LlmProfileApi {
         map.put("providerKind", row.providerKind);
         map.put("baseUrl", row.baseUrl);
         map.put("model", row.model);
+        map.put("contextWindow", row.contextWindow);
         map.put("hasApiKey", row.apiKeyEnc != null && !row.apiKeyEnc.isBlank());
         map.put("isDefault", Boolean.TRUE.equals(row.isDefault));
         map.put("enabled", Boolean.TRUE.equals(row.enabled));
@@ -177,8 +185,20 @@ public class LlmProfileService implements LlmProfileApi {
 
     private LlmProfileView toView(LlmProfileRow row) {
         return new LlmProfileView(row.id, row.name, row.providerKind, row.baseUrl, row.model,
+                row.contextWindow == null ? DEFAULT_CONTEXT_WINDOW : row.contextWindow,
                 Boolean.TRUE.equals(row.isDefault), Boolean.TRUE.equals(row.enabled),
                 row.apiKeyEnc != null && !row.apiKeyEnc.isBlank());
+    }
+
+    private static int normalizeContextWindow(Integer value, int fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        if (value < MIN_CONTEXT_WINDOW || value > MAX_CONTEXT_WINDOW) {
+            throw new IllegalArgumentException(
+                    "上下文窗口需在 " + MIN_CONTEXT_WINDOW + " 到 " + MAX_CONTEXT_WINDOW + " tokens 之间");
+        }
+        return value;
     }
 
     private static boolean isBlank(String value) {

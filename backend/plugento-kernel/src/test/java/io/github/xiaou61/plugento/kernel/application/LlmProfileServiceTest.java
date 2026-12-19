@@ -66,4 +66,18 @@ class LlmProfileServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    @DisplayName("上下文窗口：超出 1024 ~ 10000000 范围时拒绝")
+    void createValidatesContextWindow() {
+        LlmProfileService service = new LlmProfileService(null, null);
+        LlmProfileApi.LlmProfileInput tooSmall = new LlmProfileApi.LlmProfileInput(
+                "m", "openai", "http://127.0.0.1/v1", "model", 512, "", false, true);
+        LlmProfileApi.LlmProfileInput tooLarge = new LlmProfileApi.LlmProfileInput(
+                "m", "openai", "http://127.0.0.1/v1", "model", 20_000_000, "", false, true);
+        assertThatThrownBy(() -> service.create(1L, tooSmall))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("上下文窗口");
+        assertThatThrownBy(() -> service.create(1L, tooLarge))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("上下文窗口");
+    }
 }

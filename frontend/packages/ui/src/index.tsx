@@ -26,6 +26,7 @@ export {
   ProForm,
   ProFormCheckbox,
   ProFormDependency,
+  ProFormDigit,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,

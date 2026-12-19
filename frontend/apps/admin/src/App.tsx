@@ -54,6 +54,7 @@ import {
   PlusOutlined,
   Popconfirm,
   ProFormDependency,
+  ProFormDigit,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,
@@ -107,6 +108,7 @@ type LlmProfileView = {
   providerKind: string;
   baseUrl: string;
   model: string;
+  contextWindow: number;
   isDefault: boolean;
   enabled: boolean;
   hasApiKey: boolean;
@@ -298,7 +300,14 @@ type RunTraceView = {
 
 type Tab = 'extensions' | 'slots' | 'models' | 'agents' | 'skills' | 'external' | 'members' | 'runs' | 'usage' | 'logs';
 type LoginValues = { username: string; password: string };
-type LlmForm = { name: string; baseUrl: string; model: string; apiKey?: string; isDefault?: boolean };
+type LlmForm = {
+  name: string;
+  baseUrl: string;
+  model: string;
+  contextWindow?: number;
+  apiKey?: string;
+  isDefault?: boolean;
+};
 type AgentForm = {
   name: string;
   description?: string;
@@ -1447,6 +1456,14 @@ export default function App() {
     },
     { title: '模型', dataIndex: 'model', width: 170, ellipsis: true },
     {
+      title: '上下文窗口',
+      dataIndex: 'contextWindow',
+      width: 140,
+      render: (_, record) => (
+        <span>{record.contextWindow ? `${record.contextWindow.toLocaleString()} tokens` : '—'}</span>
+      ),
+    },
+    {
       title: 'API Key',
       dataIndex: 'hasApiKey',
       width: 110,
@@ -2081,6 +2098,16 @@ export default function App() {
                   rules={[{ required: true, message: '请输入 Base URL' }]}
                 />
                 <LlmModelPickerField token={token} />
+                <ProFormDigit
+                  name="contextWindow"
+                  label="上下文窗口（tokens）"
+                  initialValue={128000}
+                  min={1024}
+                  max={10000000}
+                  fieldProps={{ precision: 0, style: { width: '100%' } }}
+                  rules={[{ required: true, message: '请输入上下文窗口' }]}
+                  extra="模型单次可接收的最大上下文 tokens，默认 128,000"
+                />
                 <ProFormText.Password name="apiKey" label="API Key" placeholder="只写不回显" />
                 <ProFormSwitch name="isDefault" label="设为默认" />
               </ModalForm>
@@ -2093,7 +2120,7 @@ export default function App() {
               options={false}
               params={reloadParams}
               request={(params) => fetchPage<LlmProfileView>('/api/v1/llm-profiles', params)}
-              scroll={{ x: 960 }}
+              scroll={{ x: 1100 }}
             />
           </ListPanel>
         )}

@@ -7,10 +7,10 @@ import java.util.List;
 public interface LlmProfileApi {
 
     record LlmProfileView(long id, String name, String providerKind, String baseUrl, String model,
-            boolean isDefault, boolean enabled, boolean hasApiKey) {}
+            int contextWindow, boolean isDefault, boolean enabled, boolean hasApiKey) {}
 
     record LlmProfileInput(String name, String providerKind, String baseUrl, String model,
-            String apiKey, Boolean isDefault, Boolean enabled) {}
+            Integer contextWindow, String apiKey, Boolean isDefault, Boolean enabled) {}
 
     /** 从未保存的模型配置表单拉取模型列表（baseUrl + apiKey 不落库）。 */
     record ModelListRequest(String baseUrl, String apiKey) {}

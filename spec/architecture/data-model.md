@@ -20,7 +20,7 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
-| `llm_profiles` | id, workspace_id, name, provider_kind, base_url, model, api_key_enc, is_default, enabled, created_at, updated_at | 模型 Profile；API Key 用 `SecretBox` AES-256-GCM 加密（`enc:v1:`），接口只返回 `hasApiKey` |
+| `llm_profiles` | id, workspace_id, name, provider_kind, base_url, model, context_window(默认 128000，范围 1024~10000000), api_key_enc, is_default, enabled, created_at, updated_at | 模型 Profile；API Key 用 `SecretBox` AES-256-GCM 加密（`enc:v1:`），接口只返回 `hasApiKey`；`context_window` 为上下文窗口 tokens（简单配置，高级模型路由走扩展插件） |
 | `usage_records` | id, workspace_id, run_id, model, prompt_tokens, completion_tokens, latency_ms, created_at | 每次模型调用用量 |
 | `files` | id, workspace_id, session_id, run_id, kind(UPLOAD/ARTIFACT), name, mime_type, size, storage_key, created_at | 上传文件与产出文件；`storage_key` 唯一路径 |
 | `extension_installations` | id, workspace_id, extension_id, kind, version, trust_level, enabled, runtime_state, installed_by, last_error, created_at, updated_at | 工作区扩展安装/启停状态 |

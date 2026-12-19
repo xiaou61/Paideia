@@ -238,6 +238,7 @@ class AdminApiIntegrationTest {
         llm.put("providerKind", "openai");
         llm.put("baseUrl", "http://stub.invalid/v1");
         llm.put("model", "stub-model");
+        llm.put("contextWindow", 1000000);
         llm.put("apiKey", "sk-secret-integration-test");
         llm.put("isDefault", false);
         HttpResponse<String> createdLlm = send("POST", "/api/v1/llm-profiles", llm, adminToken);
@@ -246,13 +247,15 @@ class AdminApiIntegrationTest {
         try {
             assertThat(createdLlm.body()).doesNotContain("sk-secret-integration-test");
             assertThat(JSON.readTree(createdLlm.body()).get("hasApiKey").asBoolean()).isTrue();
+            assertThat(JSON.readTree(createdLlm.body()).get("contextWindow").asInt()).isEqualTo(1000000);
             String stored = jdbcTemplate.queryForObject(
                     "SELECT api_key_enc FROM llm_profiles WHERE id = ?", String.class, llmId);
             assertThat(stored).startsWith("enc:v1:");
             HttpResponse<String> updatedLlm = send("PATCH", "/api/v1/llm-profiles/" + llmId,
-                    Map.of("model", "stub-model-2"), adminToken);
+                    Map.of("model", "stub-model-2", "contextWindow", 200000), adminToken);
             assertThat(updatedLlm.statusCode()).isEqualTo(200);
             assertThat(JSON.readTree(updatedLlm.body()).get("model").asText()).isEqualTo("stub-model-2");
+            assertThat(JSON.readTree(updatedLlm.body()).get("contextWindow").asInt()).isEqualTo(200000);
             assertThat(JSON.readTree(updatedLlm.body()).get("hasApiKey").asBoolean()).isTrue();
         } finally {
             HttpResponse<String> deleted = send("DELETE", "/api/v1/llm-profiles/" + llmId, null, adminToken);

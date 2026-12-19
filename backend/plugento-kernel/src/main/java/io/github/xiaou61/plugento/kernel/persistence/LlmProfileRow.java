@@ -9,6 +9,7 @@ public class LlmProfileRow {
     public String providerKind;
     public String baseUrl;
     public String model;
+    public Integer contextWindow;
     public String apiKeyEnc;
     public String extraJson;
     public Boolean isDefault;

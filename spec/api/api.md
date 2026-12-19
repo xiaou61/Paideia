@@ -65,7 +65,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET/POST/PATCH/DELETE | `/api/v1/llm-profiles`（`/{id}`） | 模型 Profile CRUD；`apiKey` 加密、不回显；审计 `llm.create/update/delete` |
+| GET/POST/PATCH/DELETE | `/api/v1/llm-profiles`（`/{id}`） | 模型 Profile CRUD；字段 `name/providerKind/baseUrl/model/contextWindow/apiKey/isDefault/enabled`，`contextWindow` 默认 128000、范围 1024~10000000（越界 400）；`apiKey` 加密、不回显；审计 `llm.create/update/delete` |
 | POST | `/api/v1/llm-profiles/models` | `{baseUrl, apiKey}` → `string[]`：服务端请求 `{baseUrl}/models`（Bearer apiKey）解析 `data[].id` 并排序，供管理端「获取模型」弹窗选择；审计 `llm.models.fetch`（审计请求体中 apiKey 自动脱敏） |
 | GET | `/api/v1/agent-profiles?page=&size=` | 工作区 Agent 分页 |
 | GET | `/api/v1/agent-profiles/templates` | 5 个 Agent 模板（`AgentTemplate`） |

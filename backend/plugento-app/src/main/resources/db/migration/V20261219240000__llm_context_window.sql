@@ -1,0 +1,1 @@
+ALTER TABLE llm_profiles ADD COLUMN context_window INT NOT NULL DEFAULT 128000 AFTER model;
