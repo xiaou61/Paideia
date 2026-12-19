@@ -10,7 +10,7 @@
 | [ADR-0004](ADR-0004-pagination-and-audit-center.md) | 统一分页与管理员操作审计中心 | Accepted | 2026-12-19 |
 | [ADR-0005](ADR-0005-agent-run-tracing-mvp.md) | Agent 运行追踪 MVP（MySQL + Redis Streams + OTLP） | Accepted | 2026-12-19 |
 | [ADR-0006](ADR-0006-otlp-protobuf-grpc-sampling-trace-ui.md) | OTLP Protobuf/gRPC、采样与 Trace 详情 UI | Accepted | 2026-12-19 |
-| [ADR-0007](ADR-0007-jwt-jti.md) | JWT 增加随机 jti | Accepted | 2026-12-19 |
+| [ADR-0007](ADR-0007-jwt-jti.md) | JWT 增加随机 jti | Superseded by ADR-0017 | 2026-12-19 |
 | [ADR-0008](ADR-0008-extension-config-env-injection.md) | 扩展配置加密存储与环境变量注入 | Accepted | 2026-12-19 |
 | [ADR-0009](ADR-0009-spec-meta-repo.md) | 建立 `spec/` 元仓库作为设计真源并强制同步 | Accepted | 2026-12-19 |
 | [ADR-0010](ADR-0010-external-agents-runtime-and-sandbox.md) | 外部 Agent 独立成可选模块（连接器 + 沙箱，不使用槽位） | Accepted | 2026-12-19 |
@@ -20,6 +20,7 @@
 | [ADR-0014](ADR-0014-model-config-context-window-and-routing-plugin.md) | 模型配置仅加上下文窗口，高级模型路由作为插件 | Accepted | 2026-12-19 |
 | [ADR-0015](ADR-0015-model-routing-gateway-mvp.md) | 模型路由网关 MVP（Go + SQLite + 实时流转图） | Accepted | 2026-12-19 |
 | [ADR-0016](ADR-0016-embedded-gateway-admin-via-backend-proxy.md) | 网关管理页无感嵌入 Plugento 管理端（JWT + 后端代理注入内部 Token） | Accepted | 2026-12-19 |
+| [ADR-0017](ADR-0017-opaque-session-cookie-auth.md) | 服务端不透明会话 + HttpOnly Cookie 认证（取代 JWT localStorage） | Accepted | 2026-12-19 |
 
 ## 模板
 

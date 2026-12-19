@@ -1,19 +1,5 @@
 import type { LoginResult } from './types';
 
-export const TOKEN_KEY = 'plugento.accessToken';
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-}
-
 async function errorMessage(response: Response): Promise<string> {
   let message = `请求失败（HTTP ${response.status}）`;
   try {
@@ -25,12 +11,16 @@ async function errorMessage(response: Response): Promise<string> {
   return message;
 }
 
-export async function apiRequest<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
+/**
+ * 统一 API 请求：认证走同源 HttpOnly Cookie 会话，前端不保存/不传递任何 Token。
+ * `_token` 参数保留为占位以兼容现有调用点签名，不再发送 Authorization 头。
+ */
+export async function apiRequest<T>(path: string, _token: string | null, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -50,11 +40,11 @@ export async function apiLogin(username: string, password: string): Promise<Logi
   });
 }
 
-/** 以 multipart/form-data 上传（FormData 的 Content-Type 由浏览器自己带 boundary，不能手动设置）。 */
-export async function uploadForm<T>(path: string, token: string, form: FormData): Promise<T> {
+/** 以 multipart/form-data 上传（Cookie 会话同源自动携带，不手动设置 Content-Type）。 */
+export async function uploadForm<T>(path: string, _token: string, form: FormData): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'same-origin',
     body: form,
   });
   if (!response.ok) {

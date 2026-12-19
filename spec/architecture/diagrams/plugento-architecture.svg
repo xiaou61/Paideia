@@ -144,7 +144,7 @@
 
 <rect x="702" y="702" width="196" height="60" rx="8" fill="#FFFFFF" stroke="#9B93C9" stroke-width="1.2"/>
 <text class="slot-t" x="800" y="726" text-anchor="middle" dominant-baseline="central">IdentityProvider</text>
-<text class="slot-s" x="800" y="746" text-anchor="middle" dominant-baseline="central">本地 JWT · 可换 OIDC / LDAP</text>
+<text class="slot-s" x="800" y="746" text-anchor="middle" dominant-baseline="central">服务端会话 Cookie · 可换 OIDC / LDAP</text>
 
 <rect x="914" y="702" width="196" height="60" rx="8" fill="#FFFFFF" stroke="#9B93C9" stroke-width="1.2"/>
 <text class="slot-t" x="1012" y="726" text-anchor="middle" dominant-baseline="central">ExtensionSource</text>

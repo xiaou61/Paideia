@@ -2,18 +2,19 @@
 
 > 状态：Active · 版本：`0.0.1-rc.1` · 更新：2026-12-19
 
-## 1. 数据表总览（24 张 MySQL + 6 张 Gateway SQLite）
+## 1. 数据表总览（25 张 MySQL + 6 张 Gateway SQLite）
 
 MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UTC。独立 Go 服务 `gateway/` 使用本地 SQLite（`gateway.db`，WAL），不与业务库共享连接。
 
-### 1.1 账号与工作区（`plugento-account`，5 张）
+### 1.1 账号与工作区（`plugento-account`，6 张）
 
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
 | `users` | id, username(唯一), password_hash(BCrypt), display_name, status(ACTIVE), created_at, updated_at | 用户 |
 | `workspaces` | id, name, created_at, updated_at | 工作区 |
 | `memberships` | id, workspace_id, user_id, role(ADMIN/MEMBER), created_at | 成员关系与角色 |
-| `refresh_tokens` | id, user_id, token_hash(SHA-256), family_id, expires_at, revoked_at, created_at | 不透明 refresh token 哈希链；重用检测吊销整个 family |
+| `auth_sessions` | id, user_id, workspace_id, token_hash(唯一，SHA-256), created_at, last_seen_at, expires_at, revoked_at, ip, user_agent；索引 `(user_id)`、`(expires_at)` | 服务端不透明会话；Cookie 只保存随机令牌，库中只存哈希；`revoked_at` 即时吊销，`last_seen_at` 用于滑动空闲超时 |
+| `refresh_tokens` | id, user_id, token_hash(SHA-256), family_id, expires_at, revoked_at, created_at | 旧版 refresh token 哈希链（已废弃，不再读写；保留表兼容历史数据） |
 | `workspace_settings` | workspace_id, settings_json, updated_at | 工作区配置预留表 |
 
 ### 1.2 内核业务与扩展（`plugento-kernel`，14 张）
@@ -68,7 +69,7 @@ MySQL 8，InnoDB，utf8mb4_0900_ai_ci；时间列 `DATETIME(3)`，JDBC 统一 UT
 
 ```
 workspaces 1 ── N memberships N ── 1 users
-users 1 ── N refresh_tokens (family_id 分组)
+users 1 ── N auth_sessions（会话，按 token_hash 查找）
 workspaces 1 ── N llm_profiles / skills / agent_profiles / files / extension_installations / capability_bindings / agent_runtimes
 agent_profiles 1 ── N sessions (agent_profile_id 可空→默认 Agent 回退)
 agent_profiles.runtime_kind ──► agent_runtimes.runtime_key（非 NATIVE 时选择外部运行底座）
@@ -97,9 +98,9 @@ runs 1 ── 1 trace_runs；run_id 关联 audit_logs(target_type='run')
 - 回滚校验版本包位于 `.versions` 且 manifest id 匹配 → 覆盖运行目录 → 更新版本与 active 记录；禁止路径逃逸。
 - 启停：`extension_installations.enabled` + `ToolRegistry.setEnabled`。
 
-### 3.4 Refresh Token
+### 3.4 会话（`auth_sessions`）
 
-登录/刷新生成新 token 记录并写入 `family_id`；刷新时 `revokeById` 原子撤销旧记录；若已撤销 token 再次出现 → `revokeFamily` 吊销整条链并返回 401。Access JWT 含随机 `jti` 确保同一秒刷新出的 token 也不同。
+登录生成 32 字节随机会话令牌并 `Set-Cookie`（HttpOnly/SameSite=Lax），数据库仅存 SHA-256 哈希；每次请求按哈希查会话：不存在/已吊销/超过 `expires_at`/`last_seen_at + sessionIdleTtl` 早于当前时间 → 401（空闲过期时补写 `revoked_at`），有效时每 60s 节流更新 `last_seen_at` 并实时加载成员角色。登出、删除成员时写 `revoked_at` 立即失效。旧版 `refresh_tokens` 表保留但不再写入。
 
 ### 3.5 外部 Agent 运行
 

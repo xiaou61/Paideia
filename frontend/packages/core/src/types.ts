@@ -7,8 +7,6 @@ export type User = {
 };
 
 export type LoginResult = {
-  accessToken: string;
-  refreshToken: string;
   expiresInSeconds: number;
   user: User;
 };

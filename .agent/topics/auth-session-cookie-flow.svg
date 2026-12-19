@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="292" viewBox="0 0 680 292" role="img">
+  <title>建议的认证方案：服务端不透明会话 + HttpOnly Cookie</title>
+  <desc>浏览器不保存 Token，请求自动携带 HttpOnly Cookie；AuthFilter 用哈希查服务端会话并实时加载角色；登录写会话，登出立即吊销，写请求校验 Origin 或 CSRF Token。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <style>
+      text { font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
+      .th { font-size: 14px; font-weight: 500; }
+      .ts { font-size: 12px; }
+      .arr { stroke: #475569; stroke-width: 1.2; fill: none; }
+      .c-gray rect { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 0.8; }
+      .c-gray .th { fill: #1e293b; } .c-gray .ts { fill: #475569; }
+      .c-blue rect { fill: #e6f1fb; stroke: #185fa5; stroke-width: 0.8; }
+      .c-blue .th { fill: #0c447c; } .c-blue .ts { fill: #185fa5; }
+      .c-teal rect { fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.8; }
+      .c-teal .th { fill: #085041; } .c-teal .ts { fill: #0f6e56; }
+      .c-purple rect { fill: #eeedfe; stroke: #534ab7; stroke-width: 0.8; }
+      .c-purple .th { fill: #3c3489; } .c-purple .ts { fill: #534ab7; }
+    </style>
+  </defs>
+
+  <g class="c-gray">
+    <rect x="24" y="48" width="180" height="84" rx="10"/>
+    <text class="th" x="114" y="74" text-anchor="middle" dominant-baseline="central">浏览器 · 工作台/管理端</text>
+    <text class="ts" x="114" y="96" text-anchor="middle" dominant-baseline="central">不保存 Token</text>
+    <text class="ts" x="114" y="114" text-anchor="middle" dominant-baseline="central">fetch / SSE 自动带 Cookie</text>
+  </g>
+  <line class="arr" x1="204" y1="90" x2="248" y2="90" marker-end="url(#arrow)"/>
+  <g class="c-blue">
+    <rect x="250" y="48" width="190" height="84" rx="10"/>
+    <text class="th" x="345" y="74" text-anchor="middle" dominant-baseline="central">AuthFilter</text>
+    <text class="ts" x="345" y="96" text-anchor="middle" dominant-baseline="central">读 HttpOnly Cookie</text>
+    <text class="ts" x="345" y="114" text-anchor="middle" dominant-baseline="central">查会话 · 加载最新角色</text>
+  </g>
+  <line class="arr" x1="440" y1="90" x2="484" y2="90" marker-end="url(#arrow)"/>
+  <g class="c-teal">
+    <rect x="486" y="48" width="170" height="84" rx="10"/>
+    <text class="th" x="571" y="74" text-anchor="middle" dominant-baseline="central">服务端会话存储</text>
+    <text class="ts" x="571" y="96" text-anchor="middle" dominant-baseline="central">auth_sessions 哈希</text>
+    <text class="ts" x="571" y="114" text-anchor="middle" dominant-baseline="central">过期 · 吊销 · 最近活跃</text>
+  </g>
+
+  <g class="c-purple">
+    <rect x="24" y="188" width="196" height="64" rx="10"/>
+    <text class="th" x="122" y="210" text-anchor="middle" dominant-baseline="central">POST /auth/login</text>
+    <text class="ts" x="122" y="232" text-anchor="middle" dominant-baseline="central">校验口令 · 下发 Cookie</text>
+  </g>
+  <g class="c-purple">
+    <rect x="242" y="188" width="196" height="64" rx="10"/>
+    <text class="th" x="340" y="210" text-anchor="middle" dominant-baseline="central">POST /auth/logout</text>
+    <text class="ts" x="340" y="232" text-anchor="middle" dominant-baseline="central">立即吊销会话 · 清 Cookie</text>
+  </g>
+  <g class="c-purple">
+    <rect x="460" y="188" width="196" height="64" rx="10"/>
+    <text class="th" x="558" y="210" text-anchor="middle" dominant-baseline="central">写请求 CSRF 防护</text>
+    <text class="ts" x="558" y="232" text-anchor="middle" dominant-baseline="central">SameSite + Origin 校验</text>
+  </g>
+</svg>

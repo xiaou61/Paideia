@@ -12,9 +12,6 @@ import { GatewayAdminPanel, GatewayClient, GatewayClientProvider } from '@plugen
 import {
   apiLogin,
   apiRequest,
-  clearToken as removeToken,
-  getToken as readToken,
-  setToken as storeToken,
   uploadForm,
 } from '@plugento/core';
 import {
@@ -751,9 +748,9 @@ function LlmModelPickerField({ token }: { token: string | null }) {
 
 export default function App() {
   const { message } = AntApp.useApp();
-  const [token, setToken] = useState<string | null>(() => readToken());
+  const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [checking, setChecking] = useState(Boolean(token));
+  const [checking, setChecking] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
   const [tab, setTab] = useState<Tab>('agents');
   const [error, setError] = useState('');
@@ -803,9 +800,8 @@ export default function App() {
       token
         ? new GatewayClient({
             baseUrl: '/api/v1/admin/gateway',
-            getToken: () => token,
+            getToken: () => '',
             onUnauthorized: () => {
-              removeToken();
               setToken(null);
               setUser(null);
             },
@@ -817,19 +813,15 @@ export default function App() {
   const logParams = useMemo(() => ({ ...logFilters, reload: reloadKey }), [logFilters, reloadKey]);
 
   useEffect(() => {
-    if (!token) {
-      setChecking(false);
-      return;
-    }
-    apiRequest<User>('/api/v1/auth/me', token)
+    apiRequest<User>('/api/v1/auth/me', null)
       .then((me) => {
         if (me.role !== 'ADMIN') {
           throw new Error('需要管理员账号');
         }
         setUser(me);
+        setToken('session');
       })
       .catch((e) => {
-        removeToken();
         setToken(null);
         setUser(null);
         setError(e instanceof Error ? e.message : '登录失效');
@@ -985,8 +977,7 @@ export default function App() {
       if (result.user.role !== 'ADMIN') {
         throw new Error('该账号不是管理员');
       }
-      storeToken(result.accessToken);
-      setToken(result.accessToken);
+      setToken('session');
       setUser(result.user);
       reload();
     } catch (e) {
@@ -1319,10 +1310,8 @@ export default function App() {
     if (token) {
       void apiRequest<void>('/api/v1/auth/logout', token, {
         method: 'POST',
-        body: JSON.stringify({}),
       }).catch(() => undefined);
     }
-    removeToken();
     setToken(null);
     setUser(null);
     setExternalEnabled(false);

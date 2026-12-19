@@ -3,9 +3,6 @@ import type { Agent, FileView, Message, PageResult, Session, SessionDetail, Skil
 import {
   apiLogin,
   apiRequest,
-  clearToken as removeToken,
-  getToken as readToken,
-  setToken as storeToken,
   streamSse,
   uploadForm,
 } from '@plugento/core';
@@ -102,9 +99,9 @@ function sortByUpdatedDesc(list: Session[]): Session[] {
 
 export default function App() {
   const { token: antdToken } = theme.useToken();
-  const [token, setToken] = useState<string | null>(() => readToken());
+  const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [checking, setChecking] = useState(Boolean(token));
+  const [checking, setChecking] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -128,20 +125,16 @@ export default function App() {
   const uploading = uploadingCount > 0;
 
   useEffect(() => {
-    if (!token) {
-      setChecking(false);
-      return;
-    }
-    apiRequest<User>('/api/v1/auth/me', token)
+    apiRequest<User>('/api/v1/auth/me', null)
       .then((me) => {
         setUser(me);
-        return Promise.all([loadSessions(token), loadSkills(token), loadAgents(token)]);
+        setToken('session');
+        return Promise.all([loadSessions('session'), loadSkills('session'), loadAgents('session')]);
       })
       .then(([, , agentList]) => {
         setSelectedAgentId((current) => current ?? agentList.find((agent) => agent.isDefault)?.id ?? agentList[0]?.id ?? null);
       })
       .catch(() => {
-        removeToken();
         setToken(null);
         setUser(null);
       })
@@ -200,17 +193,16 @@ export default function App() {
     setLoggingIn(true);
     try {
       const result = await apiLogin(values.username, values.password);
-      storeToken(result.accessToken);
-      setToken(result.accessToken);
+      setToken('session');
       setUser(result.user);
       const [page, , agentList] = await Promise.all([
-        loadSessions(result.accessToken),
-        loadSkills(result.accessToken),
-        loadAgents(result.accessToken),
+        loadSessions('session'),
+        loadSkills('session'),
+        loadAgents('session'),
       ]);
       setSelectedAgentId(agentList.find((agent) => agent.isDefault)?.id ?? agentList[0]?.id ?? null);
       if (page.items.length > 0) {
-        await openSession(page.items[0].id, result.accessToken);
+        await openSession(page.items[0].id, 'session');
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : '登录失败');
@@ -361,7 +353,7 @@ export default function App() {
     if (!token) return;
     try {
       const response = await fetch(`/api/v1/files/${fileId}/content`, {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin',
       });
       if (!response.ok) throw new Error(`下载失败（HTTP ${response.status}）`);
       const blob = await response.blob();
@@ -382,10 +374,8 @@ export default function App() {
     if (token) {
       await apiRequest<void>('/api/v1/auth/logout', token, {
         method: 'POST',
-        body: JSON.stringify({}),
       }).catch(() => undefined);
     }
-    removeToken();
     setToken(null);
     setUser(null);
     setSessions([]);

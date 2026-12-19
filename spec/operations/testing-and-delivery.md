@@ -14,12 +14,12 @@
 | `plugento-builtin-mcp` | `McpToolProviderTest` | MCP 工具发现、调用、错误处理 |
 | `plugento-extension-sdk-java` | `ExtensionManifestBuilderTest` | Java 扩展 SDK manifest 构建与校验 |
 
-### 1.2 后端应用集成测试（`plugento-app`，共 15 个，真实 MySQL + 真实插件进程）
+### 1.2 后端应用集成测试（`plugento-app`，共 16 个，真实 MySQL + 真实插件进程）
 
 | 测试类 | 用例数 | 覆盖 |
 | --- | --- | --- |
 | `AdminApiIntegrationTest` | 1 | 管理端全链路：登录、扩展/配置/槽位/模型/Agent/技能/成员/用量/审计分页、权限校验 |
-| `ChatFlowIntegrationTest` | 1 | 会话 → Run → 工具确认 → SSE/完成 → 消息与步骤（含 Trace 异步落库等待） |
+| `ChatFlowIntegrationTest` | 1 | Cookie 会话登录 → 会话 → Run → 工具确认 → SSE/完成 → 消息与步骤（含 Trace 异步落库等待）、退出吊销与跨站 CSRF 拒绝 |
 | `CommunityPluginTrustTest` | 1 | `community` 插件所有工具强制确认 |
 | `ExcelReconcilePocTest` | 2 | Excel 对账 POC（读表、按主键比对、生成差异表 Artifact） |
 | `MigrationVersionFormatTest` | 1 | Flyway 迁移文件名 14 位时间戳格式 |
@@ -27,7 +27,8 @@
 | `TraceIntegrationTest` | 4 | OTLP JSON、OTLP Protobuf、采样（保留/丢弃）、retention 清理 |
 | `TraceGrpcIntegrationTest` | 1 | gRPC OTLP 鉴权与入库 |
 | `ExternalAgentIntegrationTest` | 1 | 外部运行底座：模块能力清单、内置底座补齐、底座 CRUD/密钥不回显、创建 Agent 选择 `runtimeKind`、`/agents` 目录、会话绑定 AgentProfile、ACP 运行（文本/工具/权限请求）、SSE、审计、底座停用后创建会话 400 与清理 |
-| `GatewayAdminProxyIntegrationTest` | 1 | 网关管理无感代理：`model-gateway` 能力清单、匿名 401、JWT 转发、后端注入内部 Token、写请求透传、SSE 透传、未知路径 404 |
+| `GatewayAdminProxyIntegrationTest` | 1 | 网关管理无感代理：`model-gateway` 能力清单、匿名 401、Cookie 会话转发、后端注入内部 Token、写请求透传、SSE 透传、未知路径 404 |
+| `SessionAuthIntegrationTest` | 1 | 服务端会话：HttpOnly/SameSite Cookie、库内只存哈希、空闲超时后 401 并吊销会话 |
 | `ArchitectureGuardTest` | 4 | 固定架构检查：kernel-api 框架无关、Controller 不直连持久化层、`/api/v1` 写接口必须有 `@AuditAction`（`AuthController` 手动审计白名单）、前端业务应用只通过 `@plugento/ui` 引用组件库 |
 
 ### 1.3 前端与 SDK 检查
@@ -102,7 +103,7 @@ cd backend && mvn -B -DskipTests package
 | `frontend`（Frontend and SDK checks） | ubuntu-latest，pnpm 12，Node 24，Python 3.12 | checkout → `pnpm install --frozen-lockfile` → `pnpm -r build` → `node --test test/plugin.test.mjs` → `python -m py_compile ...` |
 
 - CI 中 MySQL 的 `root/root` 仅为一次性容器凭据；测试 profile 中的 auth/secret key 为测试专用假值。
-- 合并前必须三个 job 全绿；历史上曾因 JWT 同秒签发相同导致 `ChatFlowIntegrationTest` 失败，修复见 [ADR-0007](../adr/ADR-0007-jwt-jti.md)。
+- 合并前必须三个 job 全绿；历史 JWT 问题见 [ADR-0007](../adr/ADR-0007-jwt-jti.md)（已由 [ADR-0017](../adr/ADR-0017-opaque-session-cookie-auth.md) 取代）。
 
 ## 4. 交付流程（Runbook）
 
@@ -112,7 +113,7 @@ cd backend && mvn -B -DskipTests package
 2. **本地验证**：后端测试（`scripts/test-db.sh`）、前端构建、SDK 检查；涉及界面时本地或预发自测。
 3. **打包**：`mvn -B -DskipTests package` 确认成功且 jar 大小合理（避免锁文件/半成品包）；前端 `pnpm -r build` 产出 `apps/web/dist`、`apps/admin/dist` 与内嵌到 Go 的 `gateway/internal/web/dist`；如部署网关，再交叉编译 Linux `plugento-gateway` 二进制。
 4. **部署**：仅部署到运维指定的当前服务器（quick-server；旧服务器已停用不再同步）。上传 jar 与前端 dist → 替换产物 → 重启 `plugento.service` → 查看服务状态与健康检查；网关为可选服务（独立 systemd unit + 数据目录 + 600 权限 `EnvironmentFile`），重启/升级时替换二进制并检查 `/healthz`。
-5. **生产配置**：服务器 `EnvironmentFile`（600）配置业务库、`PLUGENTO_AUTH_SECRET`、`PLUGENTO_SECRET_KEY`、模型 Key、Trace 相关变量；网关注入 `PLUGENTO_GATEWAY_SECRET_KEY`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`、`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true`；Plugento 后端注入 `PLUGENTO_GATEWAY_ENABLED=true`、`PLUGENTO_GATEWAY_URL=http://127.0.0.1:9000` 与相同值的 `PLUGENTO_GATEWAY_ADMIN_TOKEN`；Redis 使用独立 DB 编号避免与同机其他业务冲突；OTLP API Key 单独文件保管。
+5. **生产配置**：服务器 `EnvironmentFile`（600）配置业务库、`PLUGENTO_SECRET_KEY`、`PLUGENTO_AUTH_COOKIE_SECURE`/会话 TTL（HTTPS 后设 `cookie-secure=true`）、模型 Key、Trace 相关变量；网关注入 `PLUGENTO_GATEWAY_SECRET_KEY`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`、`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true`；Plugento 后端注入 `PLUGENTO_GATEWAY_ENABLED=true`、`PLUGENTO_GATEWAY_URL=http://127.0.0.1:9000` 与相同值的 `PLUGENTO_GATEWAY_ADMIN_TOKEN`；Redis 使用独立 DB 编号避免与同机其他业务冲突；OTLP API Key 单独文件保管。
 6. **反向代理**：nginx 同源提供 `/`（web）、`/admin/`（admin）、`/api/`、`/v1/traces`、`/actuator/health`；`/v1/traces` 需单独 location 反代到后端；网关单独一个 nginx 端口只反代 `/v1/` 与 `/healthz` 到网关回环地址（其余路径 404；关闭 `proxy_buffering`、`proxy_read_timeout` ≥ 600s 以支持 SSE/长流），管理页经 Plugento 管理端 `/api/` 代理访问。
 7. **部署后验证**：健康检查、工作台/管理端冒烟、关键 API、OTLP smoke（正确/错误 key、采样）、日志无异常；gRPC 端口需云安全组/防火墙放行才可从公网直连。
 8. **提交与推送**：代码 + `spec/` 更新 + `.agent/` 必要记录一起提交；提交信息说明变更；按需 `git push`（需用户授权）。

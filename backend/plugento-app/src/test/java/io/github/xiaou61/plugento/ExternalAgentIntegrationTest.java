@@ -182,7 +182,7 @@ class ExternalAgentIntegrationTest {
         HttpResponse<String> login = postJson("/api/v1/auth/login",
                 Map.of("username", "admin", "password", "plugento-dev"), null);
         assertThat(login.statusCode()).isEqualTo(200);
-        return JSON.readTree(login.body()).get("accessToken").asText();
+        return login.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
     }
 
     private HttpResponse<String> postJson(String path, Object body, String token) throws Exception {
@@ -198,7 +198,7 @@ class ExternalAgentIntegrationTest {
                 .header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -206,7 +206,7 @@ class ExternalAgentIntegrationTest {
     private HttpResponse<String> get(String path, String token) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET();
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -214,7 +214,7 @@ class ExternalAgentIntegrationTest {
     private HttpResponse<String> delete(String path, String token) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).DELETE();
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }

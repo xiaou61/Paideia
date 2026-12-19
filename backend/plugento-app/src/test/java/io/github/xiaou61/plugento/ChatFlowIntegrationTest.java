@@ -65,15 +65,17 @@ class ChatFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("登录 → 建会话 → 发消息 → SSE 流式回复 → 历史 / run_steps / 用量落库；refresh 轮换与重用检测")
+    @DisplayName("Cookie 会话登录 → 建会话 → 发消息 → SSE 流式回复 → 历史/用量落库；退出吊销与 CSRF 校验")
     void loginChatAndRefreshFlow() throws Exception {
         // 1. 登录
         HttpResponse<String> login = postJson("/api/v1/auth/login",
                 Map.of("username", "admin", "password", "plugento-dev"), null);
         assertThat(login.statusCode()).isEqualTo(200);
+        String setCookie = login.headers().firstValue("Set-Cookie").orElseThrow();
+        assertThat(setCookie).contains("HttpOnly").contains("SameSite=Lax");
+        assertThat(login.body()).doesNotContain("accessToken").doesNotContain("refreshToken");
+        String access = setCookie.split(";", 2)[0];
         JsonNode loginJson = JSON.readTree(login.body());
-        String access = loginJson.get("accessToken").asText();
-        String refresh = loginJson.get("refreshToken").asText();
         assertThat(loginJson.at("/user/role").asText()).isEqualTo("ADMIN");
         assertThat(loginJson.at("/user/workspaceId").asLong()).isEqualTo(1L);
 
@@ -192,31 +194,33 @@ class ChatFlowIntegrationTest {
                 .contains("run.started").contains("run.finished");
         assertThat(traceJson.path("auditLogs").toString()).contains("run.start");
 
-        // 10. refresh 轮换 + 旧 refresh 重用检测
-        HttpResponse<String> refreshed = postJson("/api/v1/auth/refresh",
-                Map.of("refreshToken", refresh), null);
-        assertThat(refreshed.statusCode()).isEqualTo(200);
-        JsonNode refreshedJson = JSON.readTree(refreshed.body());
-        String newAccess = refreshedJson.get("accessToken").asText();
-        String newRefresh = refreshedJson.get("refreshToken").asText();
-        assertThat(newAccess).isNotEqualTo(access);
-
-        HttpResponse<String> reuseOld = postJson("/api/v1/auth/refresh",
-                Map.of("refreshToken", refresh), null);
-        assertThat(reuseOld.statusCode()).isEqualTo(401);
-        // 重用旧令牌后整条链被吊销，新 refresh 也不能再用
-        HttpResponse<String> afterReuse = postJson("/api/v1/auth/refresh",
-                Map.of("refreshToken", newRefresh), null);
-        assertThat(afterReuse.statusCode()).isEqualTo(401);
+        // 10. 会话退出即时吊销 + CSRF 同源校验 + 旧 refresh 接口已移除
+        HttpResponse<String> secondLogin = postJson("/api/v1/auth/login",
+                Map.of("username", "admin", "password", "plugento-dev"), null);
+        String secondCookie = secondLogin.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
+        HttpRequest crossSite = HttpRequest.newBuilder(uri("/api/v1/sessions"))
+                .timeout(Duration.ofSeconds(20))
+                .header("Content-Type", "application/json")
+                .header("Cookie", secondCookie)
+                .header("Origin", "http://evil.example")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("title", "evil"))))
+                .build();
+        HttpResponse<String> blocked = http.send(crossSite, HttpResponse.BodyHandlers.ofString());
+        assertThat(blocked.statusCode()).isEqualTo(403);
+        HttpResponse<String> refreshGone = postJson("/api/v1/auth/refresh",
+                Map.of("refreshToken", "any"), null);
+        assertThat(refreshGone.statusCode()).isEqualTo(401);
+        HttpResponse<String> logout = postJson("/api/v1/auth/logout", Map.of(), secondCookie);
+        assertThat(logout.statusCode()).isEqualTo(204);
+        assertThat(logout.headers().firstValue("Set-Cookie").orElse("")).contains("Max-Age=0");
+        assertThat(get("/api/v1/auth/me", secondCookie).statusCode()).isEqualTo(401);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.refresh'", Integer.class))
+                "SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.logout'", Integer.class))
                 .isGreaterThanOrEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.refresh.failed'", Integer.class))
-                .isGreaterThanOrEqualTo(1);
+        assertThat(get("/api/v1/auth/me", access).statusCode()).isEqualTo(200);
 
         // 11. 删会话与测试 Agent
-        HttpResponse<String> deleted = delete("/api/v1/sessions/" + sessionId, newAccess);
+        HttpResponse<String> deleted = delete("/api/v1/sessions/" + sessionId, access);
         assertThat(deleted.statusCode()).isEqualTo(204);
         } finally {
             HttpResponse<String> deletedAgent = delete("/api/v1/agent-profiles/" + agentId, access);
@@ -230,7 +234,7 @@ class ChatFlowIntegrationTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -238,7 +242,7 @@ class ChatFlowIntegrationTest {
     private HttpResponse<String> get(String path, String token) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET();
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -246,7 +250,7 @@ class ChatFlowIntegrationTest {
     private HttpResponse<String> delete(String path, String token) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).DELETE();
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }

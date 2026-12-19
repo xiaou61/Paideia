@@ -178,7 +178,11 @@ export class GatewayClient {
       ...this.authHeaders(),
       ...(init?.headers as Record<string, string> | undefined),
     };
-    const res = await fetch(`${this.baseUrl}/${path.replace(/^\/+/, '')}`, { ...init, headers });
+    const res = await fetch(`${this.baseUrl}/${path.replace(/^\/+/, '')}`, {
+      ...init,
+      credentials: 'same-origin',
+      headers,
+    });
     if (res.status === 401) {
       this.onUnauthorized?.();
     }

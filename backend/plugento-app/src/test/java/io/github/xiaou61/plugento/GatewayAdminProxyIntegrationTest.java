@@ -139,8 +139,7 @@ class GatewayAdminProxyIntegrationTest {
         HttpResponse<String> login = send("POST", "/api/v1/auth/login",
                 Map.of("username", "admin", "password", "plugento-dev"), null, "application/json");
         assertThat(login.statusCode()).isEqualTo(200);
-        JsonNode node = JSON.readTree(login.body());
-        return node.get("accessToken").asText();
+        return login.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
     }
 
     private HttpResponse<String> send(String method, String path, Object body, String token, String contentType)
@@ -148,7 +147,7 @@ class GatewayAdminProxyIntegrationTest {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(20));
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         if (body != null) {
             if (contentType != null) {

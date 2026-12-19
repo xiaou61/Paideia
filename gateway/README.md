@@ -73,7 +73,7 @@ GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/plugento-gat
 
 ## 与 Plugento 集成
 
-- **管理端无感嵌入（推荐）**：Plugento 后端配置 `PLUGENTO_GATEWAY_ENABLED=true`、`PLUGENTO_GATEWAY_URL=http://127.0.0.1:9000`、`PLUGENTO_GATEWAY_ADMIN_TOKEN=<与网关一致>`；管理端「路由网关」菜单经 `/api/v1/admin/gateway/**` 代理访问网关管理 API（复用系统 JWT/ADMIN，浏览器不接触 Admin Token，SSE 透传）。生产 8042 反代只暴露 `/v1/*` 与 `/healthz`。
+- **管理端无感嵌入（推荐）**：Plugento 后端配置 `PLUGENTO_GATEWAY_ENABLED=true`、`PLUGENTO_GATEWAY_URL=http://127.0.0.1:9000`、`PLUGENTO_GATEWAY_ADMIN_TOKEN=<与网关一致>`；管理端「路由网关」菜单经 `/api/v1/admin/gateway/**` 代理访问网关管理 API（复用系统 HttpOnly Cookie 会话/ADMIN，浏览器不接触 Admin Token，SSE 透传）。生产 8042 反代只暴露 `/v1/*` 与 `/healthz`。
 - 在 Plugento「模型配置」或外部运行底座里，把 Base URL 指向 `http://<gateway-host>:8042/v1`（内网可直连 9000），API Key 填网关签发的 `sk-plg-...` 客户端 Key，模型名填网关的模型别名即可。
 - 外部运行底座（Claude Code / Codex / Pi）在 Docker 中访问网关时，请确保 `OPENAI_BASE_URL` 是容器可达的地址（同机部署时使用宿主机网桥地址或对外地址）。
 

@@ -52,7 +52,7 @@ scripts/                  本地测试辅助脚本
 - **管理端**：分组导航（4 组 9 页）、统一分页、操作日志详情（请求参数与变更差异）、自定义技能 CRUD（与插件技能合并可用）、用量统计（汇总 + 明细）、运行详情 820px 抽屉三 Tabs（步骤瀑布图与时间线、事件、关联审计日志互链）；工作台会话列表同样统一分页。
 - **扩展与插件 SDK**：Java 扩展 SDK（manifest 构建器 / 配置字段 / 槽位注册）、Python / TypeScript / Java 插件 SDK、渠道 SDK、UI SDK 与 `@plugento/plugin-ui` iframe 宿主、ACP Harness 适配。
 - **Agent 可选运行底座（可选模块，默认关闭）**：`plugento-external-agent` 让新建/编辑 Agent 时可以选择运行底座：自建（NATIVE）或 Claude Code / Codex / Pi 等外部底座，外部底座在 Docker 云端沙箱中经 ACP 执行，不占用 14 槽位；内置底座自动补齐（默认镜像 `plugento-agent-runtime:latest`，定义见 [`docker/agent-runtime/`](docker/agent-runtime/README.md)）、密钥加密、管理端「运行底座」页、工作台「外部」标签与工具卡片；通过 `PLUGENTO_EXTERNAL_AGENTS_ENABLED=true` 开启。
-- **模型路由网关（MVP，独立 Go 数据面 + 无感嵌入管理端）**：OpenAI 兼容数据面 `/v1/chat/completions`、`/v1/responses`、`/v1/models`；管理端可配置 Provider 与多 Key 池（AES-256-GCM 加密）、模型别名/上下文窗口/路由优先级与权重、客户端虚拟 Key 与模型白名单；首字节前失败自动切换 Key/路由并冷却；管理页面（共享包 `@plugento/gateway-admin`）嵌入 Plugento 管理端「路由网关」菜单，复用系统 JWT，经后端代理 `/api/v1/admin/gateway/**` 注入内部 Token 并透传 SSE，无需 OAuth 或第二个登录页；SSE 实时流转图动画、最近请求决策链、路由轨迹与上下文窗口分块/提示词缓存命中展示；`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true` 强制虚拟 Key 鉴权；详见 [`gateway/README.md`](gateway/README.md)。
+- **模型路由网关（MVP，独立 Go 数据面 + 无感嵌入管理端）**：OpenAI 兼容数据面 `/v1/chat/completions`、`/v1/responses`、`/v1/models`；管理端可配置 Provider 与多 Key 池（AES-256-GCM 加密）、模型别名/上下文窗口/路由优先级与权重、客户端虚拟 Key 与模型白名单；首字节前失败自动切换 Key/路由并冷却；管理页面（共享包 `@plugento/gateway-admin`）嵌入 Plugento 管理端「路由网关」菜单，复用系统 HttpOnly Cookie 会话，经后端代理 `/api/v1/admin/gateway/**` 注入内部 Token 并透传 SSE，无需 OAuth 或第二个登录页；SSE 实时流转图动画、最近请求决策链、路由轨迹与上下文窗口分块/提示词缓存命中展示；`PLUGENTO_GATEWAY_REQUIRE_CLIENT_KEY=true` 强制虚拟 Key 鉴权；详见 [`gateway/README.md`](gateway/README.md)。
 - **Agent 运行追踪（MVP）**：独立 Trace 表（`trace_runs` / `trace_spans` / `trace_events`）+ 独立 MySQL 连接池；热路径只入队（Redis Streams，未配置时内存队列），后台批量写入；Run 状态/usage/审计留在业务 MySQL；OTLP/HTTP JSON + Protobuf 入口 `POST /v1/traces` 与 gRPC 4317；分级采样（默认 0.2，错误/Run 摘要/确认事件始终保留）；7/30/90 天分级保留清理；管理端运行详情抽屉提供步骤瀑布图、事件时间线与关联审计日志互链。
 - **CI**：`.github/workflows/ci.yml` 在 GitHub Actions 上跑后端测试（MySQL 8 服务容器）、Go 网关测试、前端构建、TS SDK 测试、Python/Java SDK 检查。
 
@@ -81,7 +81,7 @@ pnpm install && pnpm -r build                           # 前端类型检查 + �
 export PLUGENTO_DB_URL='jdbc:mysql://<host>:3306/plugento?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8'
 export PLUGENTO_DB_USER='plugento'
 export PLUGENTO_DB_PASSWORD='<数据库口令>'
-export PLUGENTO_AUTH_SECRET='<至少 32 字符的 JWT 签名密钥>'
+export PLUGENTO_AUTH_COOKIE_SECURE='false'
 export PLUGENTO_SECRET_KEY='<扩展密钥加密密钥>'
 export PLUGENTO_LLM_BASE_URL='https://api.deepseek.com/v1'
 export PLUGENTO_LLM_MODEL='deepseek-chat'
@@ -89,7 +89,7 @@ export PLUGENTO_LLM_API_KEY='<模型 API Key>'
 java -jar backend/plugento-app/target/plugento-app-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
 ```
 
-- 环境变量：`PLUGENTO_PORT`（默认 8080）、`PLUGENTO_DB_URL`、`PLUGENTO_DB_USER`、`PLUGENTO_DB_PASSWORD`、`PLUGENTO_AUTH_SECRET`、`PLUGENTO_SECRET_KEY`、`PLUGENTO_LLM_BASE_URL`、`PLUGENTO_LLM_MODEL`、`PLUGENTO_LLM_API_KEY`。连接串里的 `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true` 两个参数缺一不可。
+- 环境变量：`PLUGENTO_PORT`（默认 8080）、`PLUGENTO_DB_URL`、`PLUGENTO_DB_USER`、`PLUGENTO_DB_PASSWORD`、`PLUGENTO_AUTH_COOKIE_NAME`、`PLUGENTO_AUTH_COOKIE_SECURE`、`PLUGENTO_AUTH_SESSION_IDLE_TTL`、`PLUGENTO_AUTH_SESSION_MAX_TTL`、`PLUGENTO_SECRET_KEY`、`PLUGENTO_LLM_BASE_URL`、`PLUGENTO_LLM_MODEL`、`PLUGENTO_LLM_API_KEY`。连接串里的 `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true` 两个参数缺一不可。
 - `dev` profile 会加载 `db/devdata` 的开发种子账号：`admin` / `plugento-dev`（仅本地开发使用）。
 - 可选：`PLUGENTO_ACP_COMMAND`（如 `goose acp`）会登记 `harness-acp` 扩展，可在管理端把 Harness 槽位切到外部 ACP agent。
 - 前端开发：`cd frontend && pnpm --filter @plugento/web dev`（5173，工作台）与 `pnpm --filter @plugento/admin dev`（5174，管理端）。

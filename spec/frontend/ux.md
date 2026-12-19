@@ -45,14 +45,14 @@ frontend/
   apps/web      → @plugento/web     工作台（Vite）
   apps/admin    → @plugento/admin   管理端（Vite）
   apps/gateway  → @plugento/gateway-ui 模型路由网关管理端（Vite，产物输出到 gateway/internal/web/dist）
-  packages/core → @plugento/core    apiRequest / apiLogin / uploadForm / streamSse / 类型 / token 存取
+  packages/core → @plugento/core    apiRequest / apiLogin / uploadForm / streamSse / 类型（Cookie 会话，无 Token 存取）
   packages/ui   → @plugento/ui      组件库与主题
   packages/plugin-ui → @plugento/plugin-ui iframe 插件 UI 宿主
 ```
 
 - 构建/校验：`cd frontend && pnpm -r build`（各包 `tsc` + Vite build）。
 - 开发代理：Vite dev server 将 `/api` 代理到后端（默认本地 `http://localhost:8080`，可用环境变量覆盖）；生产由 nginx 同源反代，无需配置 API 基地址。
-- Token：`localStorage` 存 access/refresh token；`apiRequest` 自动带 Bearer；401 时可刷新一次，失败跳转登录。
+- 会话：浏览器不保存任何 Token（并清理旧版 `plugento.accessToken` localStorage 残留）；`apiRequest` / `uploadForm` / `streamSse` / 下载均使用 `credentials: 'same-origin'` 自动携带 HttpOnly Cookie；页面加载调用 `/api/v1/auth/me` 恢复登录态，401 回到登录页；退出调用 `/api/v1/auth/logout` 吊销会话并清 Cookie。
 
 ## 4. 工作台（`apps/web`）
 
@@ -134,7 +134,7 @@ frontend/
 
 网关管理页面抽到 `frontend/packages/gateway-admin`（只从 `@plugento/ui` 导入组件，白蓝企业风），由 `GatewayClientProvider` 提供 `GatewayClient`（可配置 API 基地址与 Token 获取函数）：
 
-- **嵌入 Plugento 管理端（生产形态）**：`apps/admin` 的「路由网关」菜单渲染 `GatewayAdminPanel`（内部子标签：流转图 / Provider 与 Key / 模型路由 / 客户端 Key / 请求日志），`baseUrl=/api/v1/admin/gateway`、`getToken=() => 管理端 JWT`；无独立登录页/Admin Token 输入，SSE 经 Java 后端代理透传；401 时清除登录态回到系统登录页。
+- **嵌入 Plugento 管理端（生产形态）**：`apps/admin` 的「路由网关」菜单渲染 `GatewayAdminPanel`（内部子标签：流转图 / Provider 与 Key / 模型路由 / 客户端 Key / 请求日志），`baseUrl=/api/v1/admin/gateway`、`getToken=() => ''`（同源 Cookie 自动携带）；无独立登录页/Admin Token 输入，SSE 经 Java 后端代理透传；401 时清除登录态回到系统登录页。
 - **独立模式（开发/可选）**：`apps/gateway` 使用同一共享包 + 自己的登录壳（Admin Token 存 `localStorage`）与 224px 侧栏；生产 8042 反代只暴露 `/v1/*` 与 `/healthz`，不再对公网开放独立管理页。
 - **流转图**：顶部 5 张统计卡（总请求 / 改道 / 活跃请求 / Prompt Tokens / Completion Tokens）；中间 SVG 流转画布展示三列节点：客户端（Plugento Agent / 外部运行底座 / OpenAI 客户端）→ 中央 `plugento-gateway` 节点 → 右侧最多 4 个 Provider 卡片；连接线为贝塞尔路径，请求进行中时客户端到网关、网关到 Provider 的路径以虚线流动 + `<animateMotion>` 光点动画（阶段色：开始浅蓝 / 选路靛蓝 / 流式蓝 / 完成绿 / 失败红），网关节点与当前节点高亮/脉冲；Provider 卡片显示 Key 数量或当前请求的 `生成中·首字` / `耗时·tok/s` / `失败原因`；下方「最近请求是怎么路由的」实时列表（SSE 推送进行中请求 + 最近日志），展示决策链、耗时、首字、速度、tokens、缓存命中与改道次数，点击打开详情抽屉。SSE 通过 `fetch` 读取 `GatewayClient.streamUrl`（带鉴权 header），断线 2.5s 重连，事件完成 9 秒后从动画列表移除。
 - **流转图**：顶部 5 张统计卡（总请求 / 改道 / 活跃请求 / Prompt Tokens / Completion Tokens）；中间 SVG 流转画布展示三列节点：客户端（Plugento Agent / 外部运行底座 / OpenAI 客户端）→ 中央 `plugento-gateway` 节点 → 右侧最多 4 个 Provider 卡片；连接线为贝塞尔路径，请求进行中时客户端到网关、网关到 Provider 的路径以虚线流动 + `<animateMotion>` 光点动画（阶段色：开始浅蓝 / 选路靛蓝 / 流式蓝 / 完成绿 / 失败红），网关节点与当前节点高亮/脉冲；Provider 卡片显示 Key 数量或当前请求的 `生成中·首字` / `耗时·tok/s` / `失败原因`；下方「最近请求是怎么路由的」实时列表（SSE 推送进行中请求 + 最近日志），展示决策链、耗时、首字、速度、tokens、缓存命中与改道次数，点击打开详情抽屉。SSE 通过 `fetch` 读取 `/admin/api/stream`（带 Authorization header），断线 2.5s 重连，事件完成 9 秒后从动画列表移除。

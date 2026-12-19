@@ -5,7 +5,7 @@
 
 ## 1. 通用约定
 
-- **认证**：除公开端点（`POST /api/v1/auth/login`、`/refresh`、`/logout`、`GET /api/v1/agent-icons/{fileName}`、`POST /v1/traces`）外，均需 `Authorization: Bearer <accessToken>`。
+- **认证**：除公开端点（`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/agent-icons/{fileName}`、`POST /v1/traces`）外，均需有效的 HttpOnly Cookie 会话 `plugento_session`（服务端 `auth_sessions` 哈希校验；可选兼容 Bearer 同一不透明会话令牌，非 JWT）。非 GET/HEAD 的 `/api/v1/**` 写请求校验 `Origin`/`Referer` 同源或 `Sec-Fetch-Site`（允许 `same-origin`/`none` 及 `plugento.web.allowed-origins` 开发源），跨站返回 403。
 - **管理员路径**：`/api/v1/extensions/**`、`/api/v1/slots/**`、`/api/v1/llm-profiles/**`、`/api/v1/agent-profiles/**`、`/api/v1/members/**`、`/api/v1/admin/**`；非 ADMIN 返回 403。
 - **统一分页**：查询参数 `page`（默认 1）、`size`（默认 10，最大 100）；响应：
   ```json
@@ -19,10 +19,9 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| POST | `/login` | 公开 | `{username,password}` → `{accessToken,refreshToken,expiresInSeconds,user}`；成功记 `auth.login`，失败记 `auth.login.failed`（`workspace_id=0`，密码脱敏） |
-| POST | `/refresh` | 公开 | `{refreshToken}` 轮换；成功 `auth.refresh`，失败 `auth.refresh.failed`；旧 token 重用吊销 family |
-| POST | `/logout` | 公开（可选 Bearer） | 撤销 refresh token（若提供）；记 `auth.logout`（有 Bearer 时记录操作者） |
-| GET | `/me` | 登录 | 当前用户 `UserView(id,username,displayName,role,workspaceId)` |
+| POST | `/login` | 公开 | `{username,password}` → `{user,expiresInSeconds}` 并 `Set-Cookie: plugento_session=<随机不透明会话>; Path=/; HttpOnly; SameSite=Lax; Max-Age=<sessionMaxTtl>`（HTTPS 时可配 `Secure`）；响应体不含任何 Token；成功记 `auth.login`，失败记 `auth.login.failed`（`workspace_id=0`，密码脱敏） |
+| POST | `/logout` | 公开 | 读取 Cookie 对应会话并吊销（`revoked_at`），返回 204 并 `Set-Cookie` 清除（`Max-Age=0`）；记 `auth.logout`（有效会话记录操作者） |
+| GET | `/me` | 登录 | 当前用户 `UserView(id,username,displayName,role,workspaceId)`；登录态通过 Cookie 会话恢复 |
 
 ## 3. 工作台接口
 
@@ -142,7 +141,7 @@ Go 网关数据面 `/v1/*` 对外提供模型调用；管理 API `/admin/api/*` 
 
 ### 5.3 Plugento 管理端无感代理（`/api/v1/admin/gateway/**`）
 
-浏览器只携带 Plugento 管理端 JWT 访问 `/api/v1/admin/gateway/**`（`AuthFilter` 校验 `ADMIN` 角色，等同其他 `/api/v1/admin/**`）；`GatewayAdminProxyController` 在后端注入内部 `PLUGENTO_GATEWAY_ADMIN_TOKEN` 后转发到内网 Go 网关 `/admin/api/**`，浏览器不接触网关管理 Token，也没有 OAuth 或第二个登录页。需配置 `plugento.gateway.enabled=true`（对应环境变量 `PLUGENTO_GATEWAY_ENABLED`、`PLUGENTO_GATEWAY_URL`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`）；关闭时代理不注册（404）、能力清单不含 `model-gateway`、管理端不显示「路由网关」菜单。
+浏览器只携带 Plugento 管理端 HttpOnly Cookie 会话访问 `/api/v1/admin/gateway/**`（`AuthFilter` 校验 `ADMIN` 角色，等同其他 `/api/v1/admin/**`）；`GatewayAdminProxyController` 在后端注入内部 `PLUGENTO_GATEWAY_ADMIN_TOKEN` 后转发到内网 Go 网关 `/admin/api/**`，浏览器不接触网关管理 Token，也没有 OAuth 或第二个登录页。需配置 `plugento.gateway.enabled=true`（对应环境变量 `PLUGENTO_GATEWAY_ENABLED`、`PLUGENTO_GATEWAY_URL`、`PLUGENTO_GATEWAY_ADMIN_TOKEN`）；关闭时代理不注册（404）、能力清单不含 `model-gateway`、管理端不显示「路由网关」菜单。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -167,7 +166,7 @@ Go 网关数据面 `/v1/*` 对外提供模型调用；管理 API `/admin/api/*` 
 
 ## 7. 审计动作清单
 
-`auth.login`、`auth.login.failed`、`auth.refresh`、`auth.refresh.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`llm.models.fetch`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`、`external.install`、`external.create`、`external.update`、`external.delete`、`gateway.config`。
+`auth.login`、`auth.login.failed`、`auth.logout`、`extension.update`、`extension.install`、`extension.config.update`、`extension.rollback`、`slot.bind`、`llm.create`、`llm.update`、`llm.delete`、`llm.models.fetch`、`agent.create`、`agent.update`、`agent.delete`、`agent.icon.upload`、`member.create`、`member.delete`、`session.create`、`session.delete`、`run.start`、`run.confirm`、`run.cancel`、`file.upload`、`skill.create`、`skill.update`、`skill.delete`、`external.install`、`external.create`、`external.update`、`external.delete`、`gateway.config`。
 
 ## 8. 错误与审计注意点
 

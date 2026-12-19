@@ -174,7 +174,7 @@ class ExcelReconcilePocTest {
         HttpResponse<String> login = postJson("/api/v1/auth/login",
                 Map.of("username", "admin", "password", "plugento-dev"), null, null);
         assertThat(login.statusCode()).isEqualTo(200);
-        result.token = JSON.readTree(login.body()).get("accessToken").asText();
+        result.token = login.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
 
         HttpResponse<String> created = postJson("/api/v1/sessions", Map.of("title", "POC 对账"), result.token, null);
         assertThat(created.statusCode()).isEqualTo(200);
@@ -196,7 +196,7 @@ class ExcelReconcilePocTest {
 
         HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/runs/" + result.runId + "/events?afterSeq=0"))
                 .timeout(Duration.ofSeconds(60))
-                .header("Authorization", "Bearer " + result.token)
+                .header("Cookie", result.token)
                 .GET()
                 .build();
         HttpResponse<InputStream> response = http.send(request,
@@ -249,7 +249,7 @@ class ExcelReconcilePocTest {
         body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/files"))
                 .timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Bearer " + token)
+                .header("Cookie", token)
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
                 .build();
@@ -266,7 +266,7 @@ class ExcelReconcilePocTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
         if (effectiveToken != null) {
-            builder.header("Authorization", "Bearer " + effectiveToken);
+            builder.header("Cookie", effectiveToken);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -274,7 +274,7 @@ class ExcelReconcilePocTest {
     private HttpResponse<String> get(String path, String token) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(uri(path))
                 .timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Bearer " + token)
+                .header("Cookie", token)
                 .GET()
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -283,7 +283,7 @@ class ExcelReconcilePocTest {
     private HttpResponse<byte[]> download(String path, String token) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(uri(path))
                 .timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Bearer " + token)
+                .header("Cookie", token)
                 .GET()
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofByteArray());

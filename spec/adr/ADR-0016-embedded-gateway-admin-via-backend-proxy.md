@@ -1,6 +1,6 @@
 # ADR-0016 · 网关管理页无感嵌入 Plugento 管理端（JWT + 后端代理注入内部 Token）
 
-- 状态：Accepted（补充 ADR-0015 的管理端形态）
+- 状态：Accepted（补充 ADR-0015 的管理端形态；认证方式由 ADR-0017 修订为 HttpOnly Cookie 会话）
 - 日期：2026-12-19
 - 相关：[api/api.md](../api/api.md)、[frontend/ux.md](../frontend/ux.md)、[architecture/overview.md](../architecture/overview.md)、[operations/security-and-config.md](../operations/security-and-config.md)、[ADR-0015](ADR-0015-model-routing-gateway-mvp.md)
 

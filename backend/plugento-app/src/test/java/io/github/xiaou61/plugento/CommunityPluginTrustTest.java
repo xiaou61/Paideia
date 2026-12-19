@@ -76,7 +76,7 @@ class CommunityPluginTrustTest {
     void communityReadOnlyToolRequiresConfirmation() throws Exception {
         HttpResponse<String> login = postJson("/api/v1/auth/login",
                 Map.of("username", "admin", "password", "plugento-dev"), null);
-        String token = JSON.readTree(login.body()).get("accessToken").asText();
+        String token = login.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
         long sessionId = JSON.readTree(postJson("/api/v1/sessions", Map.of("title", "信任等级测试"), token).body())
                 .get("id").asLong();
         long runId = JSON.readTree(postJson("/api/v1/sessions/" + sessionId + "/runs",
@@ -86,7 +86,7 @@ class CommunityPluginTrustTest {
         StringBuilder eventsLog = new StringBuilder();
         HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/runs/" + runId + "/events?afterSeq=0"))
                 .timeout(Duration.ofSeconds(60))
-                .header("Authorization", "Bearer " + token)
+                .header("Cookie", token)
                 .GET()
                 .build();
         HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -138,7 +138,7 @@ class CommunityPluginTrustTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }

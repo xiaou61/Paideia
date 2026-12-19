@@ -13,10 +13,10 @@ spring:
 
 plugento:
   auth:
-    secret: ${PLUGENTO_AUTH_SECRET:}
-    issuer: plugento
-    token-ttl: 15m
-    refresh-ttl: 14d
+    cookie-name: ${PLUGENTO_AUTH_COOKIE_NAME:plugento_session}
+    cookie-secure: ${PLUGENTO_AUTH_COOKIE_SECURE:false}
+    session-idle-ttl: ${PLUGENTO_AUTH_SESSION_IDLE_TTL:12h}
+    session-max-ttl: ${PLUGENTO_AUTH_SESSION_MAX_TTL:7d}
   security:
     secret-key: ${PLUGENTO_SECRET_KEY:}
   files:

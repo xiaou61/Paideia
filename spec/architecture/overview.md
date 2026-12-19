@@ -23,7 +23,7 @@
 | `plugento-common` | `Json`、`Digests`、`Texts`、`Errors`、`Numbers`、`AuditChanges` 等零业务工具 | 无 | 无 |
 | `plugento-kernel-api` | 槽位契约、DTO、错误、分页、`TraceRecorder`、扩展 manifest 类型、执行/模块端口（`AgentExecutionPort`/`AgentExecutionRequest`/`ModuleCatalog`/`PlatformModule`）与 `SecretCipher`；不依赖 Spring/MyBatis | `plugento-common` | 无 |
 | `plugento-kernel` | `SlotRegistry`、`ExtensionManager`、Run 编排与状态机、ToolGateway/Policy、ModelGateway、ContextBuilder、RunEventHub、ArtifactCollector、SecretBox、持久化、Trace 管线 | `common`、`kernel-api` | 18 张：14 业务/扩展/会话/运行 + `audit_logs` + 3 张 `trace_*` |
-| `plugento-account` | 用户、工作区、成员角色、JWT + refresh 哈希链认证、`LocalIdentityProvider` | `common`、`kernel-api` | 5 张：`users/workspaces/memberships/refresh_tokens/workspace_settings` |
+| `plugento-account` | 用户、工作区、成员角色、服务端不透明会话 + HttpOnly Cookie 认证、`LocalIdentityProvider` | `common`、`kernel-api` | 6 张：`users/workspaces/memberships/auth_sessions/refresh_tokens(旧)/workspace_settings` |
 | `plugento-builtin-harness` | 默认 `HarnessEngine`（薄循环）、`AcpHarnessEngine` | `common`、`kernel-api` | 无 |
 | `plugento-builtin-mcp` | `StdioMcpHost`（官方 MCP Java SDK）、`McpToolProvider`、工具懒启动/缓存/重连、stderr 日志环形缓冲 | `common`、`kernel-api` | 无 |
 | `plugento-builtin-llm` | `OpenAiCompatibleModelProvider`（流式 + tool_calls 归一化） | `common`、`kernel-api` | 无 |
@@ -81,7 +81,7 @@ Codex、Claude Code、Pi 等外部 Agent 自带完整执行循环、模型与工
 
 高级模型路由按 [ADR-0014](../adr/ADR-0014-model-config-context-window-and-routing-plugin.md) 作为插件化能力独立交付，不侵入 Java 内核（架构图见 [diagrams/model-routing-gateway.svg](diagrams/model-routing-gateway.svg)）：
 
-- **形态**：`gateway/` 独立 Go 模块（Go 1.26 + `modernc.org/sqlite`，纯 Go 单二进制），提供数据面 `/v1/*` 与控制面 `/admin/api/*`（仅内网）；管理页面放在共享包 `frontend/packages/gateway-admin`，由 Plugento 管理端「路由网关」菜单（能力 `model-gateway`）承载，经 Java `GatewayAdminProxyController` `/api/v1/admin/gateway/**` 代理并复用系统 JWT 与 ADMIN 校验（后端注入内部 Token，SSE 透传）；`apps/gateway` 仅作独立开发/可选入口，生产 nginx 8042 只暴露 `/v1/*` 与 `/healthz`。Plugento 把模型配置或外部底座的 Base URL 指向网关即可接入。
+- **形态**：`gateway/` 独立 Go 模块（Go 1.26 + `modernc.org/sqlite`，纯 Go 单二进制），提供数据面 `/v1/*` 与控制面 `/admin/api/*`（仅内网）；管理页面放在共享包 `frontend/packages/gateway-admin`，由 Plugento 管理端「路由网关」菜单（能力 `model-gateway`）承载，经 Java `GatewayAdminProxyController` `/api/v1/admin/gateway/**` 代理并复用系统 Cookie 会话与 ADMIN 校验（后端注入内部 Token，SSE 透传）；`apps/gateway` 仅作独立开发/可选入口，生产 nginx 8042 只暴露 `/v1/*` 与 `/healthz`。Plugento 把模型配置或外部底座的 Base URL 指向网关即可接入。
 - **数据面**：`GET /v1/models`、`POST /v1/chat/completions`、`POST /v1/responses`；按模型别名查内存路由快照（`atomic.Pointer`，配置变更热更新），按优先级尝试 Provider 路由、按权重轮询 Provider 下多 Key；首字节返回前遇到 `401/403/404/408/429/5xx`/超时/网络错误自动切换 Key 或下一条路由，失败 Key 进入冷却（401/403 10 分钟、429 按 Retry-After 或 30 秒、其他 15 秒），成功即清除；SSE 原样透传并解析 usage（chat 与 responses 字段均兼容，缺省时用上下文/文本估算）。
 - **控制面与存储**：SQLite 表 `providers / provider_keys / models / model_routes / client_keys / request_logs`；上游 Key 用加密盒（`PLUGENTO_GATEWAY_SECRET_KEY` 派生 AES-256-GCM）存储，只回显脱敏前缀；客户端虚拟 Key（`sk-plg-...`）只存 SHA-256 哈希、明文仅创建时返回一次；请求日志异步入队写入，记录路由轨迹、TTFT、耗时、速度、prompt/completion/cached tokens 与上下文分块。
 - **实时流转图**：网关通过 `/admin/api/stream` SSE 推送 `request.started` / `route.decided` / `upstream.first_token` / `request.completed` / `request.failed`，经 Plugento 后端代理透传到管理端；管理 UI 用 SVG + `animateMotion` 实时绘制客户端 → 网关 → Provider 的流转动画、最近请求解释与上下文窗口分块。
@@ -91,7 +91,7 @@ Codex、Claude Code、Pi 等外部 Agent 自带完整执行循环、模型与工
 
 ```
 浏览器(工作台/管理端)
-   │ REST/SSE  Bearer JWT
+   │ REST/SSE  HttpOnly Cookie 会话
    ▼
 AuthFilter ──► Controller ──► AuditLogInterceptor(@AuditAction, afterCompletion)
    │                              │
@@ -164,5 +164,6 @@ pnpm workspace（`frontend/`）：
 - JWT `jti` 唯一性：[ADR-0007](../adr/ADR-0007-jwt-jti.md)
 - 模型配置上下文窗口与路由插件化：[ADR-0014](../adr/ADR-0014-model-config-context-window-and-routing-plugin.md)
 - 模型路由网关 MVP（Go + SQLite + 流转图）：[ADR-0015](../adr/ADR-0015-model-routing-gateway-mvp.md)
+- 服务端不透明会话 + HttpOnly Cookie 认证（取代 JWT localStorage）：[ADR-0017](../adr/ADR-0017-opaque-session-cookie-auth.md)
 - 扩展配置环境变量注入：[ADR-0008](../adr/ADR-0008-extension-config-env-injection.md)
 - Spec 元仓库：[ADR-0009](../adr/ADR-0009-spec-meta-repo.md)

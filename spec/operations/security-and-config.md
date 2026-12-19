@@ -36,10 +36,11 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | 项 | 实现 |
 | --- | --- |
 | 密码 | BCrypt 哈希存储（`users.password_hash`），接口永不返回 |
-| Access Token | HS256 JWT，`plugento.auth.issuer=plugento`，TTL `15m`（`token-ttl`），含随机 `jti`（同秒签发也不同，见 [ADR-0007](../adr/ADR-0007-jwt-jti.md)），密钥 `PLUGENTO_AUTH_SECRET`（生产必须配置强随机值） |
-| Refresh Token | 不透明随机串，仅存 SHA-256 哈希（`refresh_tokens.token_hash`），TTL `14d`；每次刷新轮换并撤销旧记录；已撤销 token 重放 → 吊销整个 `family_id` |
+| 浏览器会话 | 服务端不透明随机会话（32 字节随机 Base64URL），数据库 `auth_sessions` 仅存 SHA-256 哈希；通过 `Set-Cookie: plugento_session=...; HttpOnly; SameSite=Lax; Path=/` 下发（HTTPS 时 `PLUGENTO_AUTH_COOKIE_SECURE=true` 加 `Secure`）；前端不保存、不发送任何 Token（见 [ADR-0017](../adr/ADR-0017-opaque-session-cookie-auth.md)） |
+| 会话生命周期 | 滑动空闲超时 `PLUGENTO_AUTH_SESSION_IDLE_TTL`（默认 `12h`）+ 绝对上限 `PLUGENTO_AUTH_SESSION_MAX_TTL`（默认 `7d`）；每次请求校验未吊销/未过期并实时加载成员角色；活跃时每 60s 节流更新 `last_seen_at`；登出/删除成员即时吊销（`revoked_at`） |
+| CSRF 防护 | Cookie `SameSite=Lax` + 非 GET/HEAD 的 `/api/v1/**` 校验 `Sec-Fetch-Site`（仅允许 `same-origin`/`none`）与 `Origin`/`Referer` 同源（或命中 `plugento.web.allowed-origins` 开发源），跨站返回 403 |
 | 角色 | `ADMIN` / `MEMBER`；`AuthFilter` 对管理员路径（`/api/v1/extensions/**`、`/slots/**`、`/llm-profiles/**`、`/agent-profiles/**`、`/members/**`、`/admin/**`）校验 `ADMIN`，否则 403 |
-| 公开端点 | `POST /api/v1/auth/login`、`/refresh`、`/logout`；`GET /api/v1/agent-icons/{fileName}`；非 `/api/v1/` 路径（如 OTLP `/v1/traces` 由自身 key 校验）不经 `AuthFilter` |
+| 公开端点 | `POST /api/v1/auth/login`、`POST /api/v1/auth/logout`；`GET /api/v1/agent-icons/{fileName}`；非 `/api/v1/` 路径（如 OTLP `/v1/traces` 由自身 key 校验）不经 `AuthFilter` |
 | 会话归属 | 会话/Run/文件接口校验当前用户为所有者；跨工作区不可见 |
 | CORS | `plugento.web.allowed-origins`（默认仅 `http://localhost:5173`、`http://localhost:5174` 开发端口）；生产同源经 nginx，不放开 `*` |
 | 管理端点 | 仅暴露 `health,info`，`health` 不显示细节 |
@@ -64,7 +65,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 - **插件进程**：`McpToolProvider` 子进程当前继承宿主环境变量并追加 `PLUGENTO_ARTIFACT_DIR`、`PLUGENTO_CONFIG_*`；因此后端进程环境必须最小化（只放必要变量）、以低权限账号运行，并避免在插件代码中读取无关宿主变量。
 - **外部运行底座**：底座配置仅管理员可读写；`secretEnv` 加密保存且不回显；外部底座统一在 Docker 云端沙箱中执行（`--rm -i`、只挂载工作区到 `/workspace`、`--cap-drop ALL`、`no-new-privileges`、CPU/内存/PID 限制、不继承宿主环境，仅以 `-e KEY` 注入底座 env、网络由 `PLUGENTO_EXTERNAL_DOCKER_NETWORK` 控制默认 `bridge`），取消/超时杀进程树并 `docker rm -f` 容器；工作区按 `ws-<workspaceId>/s-<sessionId>` 隔离并只复制上传附件。LOCAL 模式仅保留给内部/测试（清空宿主环境 + 独立工作区 + 杀进程树），管理端不提供。ACP `session/request_permission` 按 `permissionMode` 自动答复（READ_ONLY 仅读类、WORKSPACE_WRITE 允许读/改/删/移动、FULL_AUTO 全允许），沙箱负责兜底。
 - **SQL**：MyBatis 注解 Mapper 全部参数绑定，无字符串拼接；`TraceJdbc` 批量写入同样使用预编译参数。
-- **前端**：token 存 `localStorage`（同源部署）；插件 iframe 使用 `sandbox="allow-scripts"` 且不注入宿主 token；`plugin-ui/v1` 消息校验来源与版本。
+- **前端**：不保存 Token，会话通过同源 HttpOnly Cookie 自动携带（并清理旧版 localStorage 残留）；插件 iframe 使用 `sandbox="allow-scripts"` 且不注入宿主会话；`plugin-ui/v1` 消息校验来源与版本。
 
 ## 5. 配置项（环境变量）
 
@@ -78,7 +79,10 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_DB_URL` | 本机 MySQL `plugento` 库 JDBC URL | 业务库（UTC 时区参数） |
 | `PLUGENTO_DB_USER` | `plugento` | 业务库用户 |
 | `PLUGENTO_DB_PASSWORD` 🔒 | 空 | 业务库密码 |
-| `PLUGENTO_AUTH_SECRET` 🔒 | 空 | JWT HS256 密钥（生产必须） |
+| `PLUGENTO_AUTH_COOKIE_NAME` | `plugento_session` | 会话 Cookie 名称 |
+| `PLUGENTO_AUTH_COOKIE_SECURE` | `false` |  Cookie 增加 `Secure` 属性（生产启用 HTTPS 后设为 `true`） |
+| `PLUGENTO_AUTH_SESSION_IDLE_TTL` | `12h` | 会话空闲超时（超过未活动自动吊销） |
+| `PLUGENTO_AUTH_SESSION_MAX_TTL` | `7d` | 会话绝对最长有效期（Cookie Max-Age 同步） |
 | `PLUGENTO_SECRET_KEY` 🔒 | 空 | `SecretBox` 主密钥（生产必须） |
 | `PLUGENTO_FILES_DIR` | `data/files` | 上传/图标文件目录 |
 | `PLUGENTO_ARTIFACTS_DIR` | `data/artifacts` | 插件产出目录 |
@@ -89,7 +93,7 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_LLM_MODEL` | 空 | 默认模型名 |
 | `PLUGENTO_LLM_API_KEY` 🔒 | 空 | 默认模型 API Key |
 
-其他 Spring 配置：`plugento.auth.issuer=plugento`、`token-ttl=15m`、`refresh-ttl=14d`、`plugento.web.allowed-origins`（默认本机 5173/5174）。测试/本地 profile 额外加载 `db/devdata` 种子数据（`application-dev.yml`、`application-test.yml`），生产不加载。
+其他 Spring 配置：`plugento.auth.cookie-name/cookie-secure/session-idle-ttl/session-max-ttl`、`plugento.web.allowed-origins`（默认本机 5173/5174）。旧版 `refresh_tokens` 表与 JWT 配置已废弃（`PLUGENTO_AUTH_SECRET` 不再使用）。测试/本地 profile 额外加载 `db/devdata` 种子数据（`application-dev.yml`、`application-test.yml`），生产不加载。
 
 ### 5.2 运行追踪
 
@@ -140,9 +144,9 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 | `PLUGENTO_GATEWAY_WEB_DIR` | 空（内嵌 UI） | 可选：使用外置管理 UI 静态目录 |
 | `PLUGENTO_GATEWAY_ENABLED`（Plugento 后端） | `false` | 为 `true` 时注册 `GatewayAdminProxyController` 与 `model-gateway` 能力，管理端显示「路由网关」菜单 |
 | `PLUGENTO_GATEWAY_URL`（Plugento 后端） | `http://127.0.0.1:9000` | Plugento 后端访问内网 Go 网关管理 API 的基地址 |
-| `PLUGENTO_GATEWAY_ADMIN_TOKEN`（Plugento 后端）🔒 | 空 | 与 Go 网关的 `PLUGENTO_GATEWAY_ADMIN_TOKEN` 保持一致；仅 Java 后端代理注入，不下发前端；浏览器只使用现有 Plugento JWT |
+| `PLUGENTO_GATEWAY_ADMIN_TOKEN`（Plugento 后端）🔒 | 空 | 与 Go 网关的 `PLUGENTO_GATEWAY_ADMIN_TOKEN` 保持一致；仅 Java 后端代理注入，不下发前端；浏览器只使用现有 Plugento Cookie 会话 |
 
-- 安全约束：上游 Key 只以 `enc:v1:` 密文落库、接口与日志只出现脱敏前缀；客户端虚拟 Key 只存 SHA-256 哈希、明文只在创建响应返回一次；请求日志默认不保存完整请求/响应正文；管理端 Token 通过 `Authorization: Bearer` 或 `X-Admin-Token` 传递；生产环境网关管理 API 只监听回环，8042 反代只暴露 `/v1/*` 与 `/healthz`，管理请求统一经 Plugento 后端代理并校验管理员 JWT。真实密钥只写在服务器本机 `EnvironmentFile`（如 `/opt/plugento-gateway/gateway.env` 与 `/opt/plugento-app/plugento.env`，权限 600），不入库仓库。
+- 安全约束：上游 Key 只以 `enc:v1:` 密文落库、接口与日志只出现脱敏前缀；客户端虚拟 Key 只存 SHA-256 哈希、明文只在创建响应返回一次；请求日志默认不保存完整请求/响应正文；管理端 Token 通过 `Authorization: Bearer` 或 `X-Admin-Token` 传递；生产环境网关管理 API 只监听回环，8042 反代只暴露 `/v1/*` 与 `/healthz`，管理请求统一经 Plugento 后端代理并校验管理员 Cookie 会话。真实密钥只写在服务器本机 `EnvironmentFile`（如 `/opt/plugento-gateway/gateway.env` 与 `/opt/plugento-app/plugento.env`，权限 600），不入库仓库。
 
 ### 5.5 测试专用
 
@@ -159,7 +163,9 @@ Plugento 是公开仓库。**任何被 Git 跟踪的文件**（源码、配置�
 PLUGENTO_DB_URL=jdbc:mysql://<host>:3306/<db>?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8
 PLUGENTO_DB_USER=<user>
 PLUGENTO_DB_PASSWORD=<password>
-PLUGENTO_AUTH_SECRET=<random-long-secret>
+PLUGENTO_AUTH_COOKIE_SECURE=false
+PLUGENTO_AUTH_SESSION_IDLE_TTL=12h
+PLUGENTO_AUTH_SESSION_MAX_TTL=7d
 PLUGENTO_SECRET_KEY=<random-long-secret>
 PLUGENTO_TRACE_REDIS_URL=redis://<host>:6379/<db>
 PLUGENTO_TRACE_OTLP_API_KEY=<random-key>

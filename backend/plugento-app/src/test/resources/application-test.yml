@@ -12,10 +12,10 @@ spring:
 
 plugento:
   auth:
-    secret: test-only-auth-secret-do-not-reuse-0123456789-abcdefghijklmnop
-    issuer: plugento-test
-    token-ttl: 15m
-    refresh-ttl: 14d
+    cookie-name: plugento_session
+    cookie-secure: false
+    session-idle-ttl: 12h
+    session-max-ttl: 7d
   security:
     secret-key: test-only-secret-key-do-not-reuse-0123456789
   files:

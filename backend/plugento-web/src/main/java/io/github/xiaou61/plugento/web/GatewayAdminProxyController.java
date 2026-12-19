@@ -126,6 +126,8 @@ public class GatewayAdminProxyController {
                     .orElse("text/event-stream; charset=utf-8"));
             response.setHeader("Cache-Control", "no-cache");
             response.setHeader("X-Accel-Buffering", "no");
+            // 立即把 SSE 响应头刷给浏览器，后续事件到达再逐块写出
+            response.flushBuffer();
             try (InputStream in = upstream.body()) {
                 OutputStream out = response.getOutputStream();
                 byte[] buffer = new byte[4096];

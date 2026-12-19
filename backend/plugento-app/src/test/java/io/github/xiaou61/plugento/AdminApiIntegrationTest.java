@@ -384,11 +384,13 @@ class AdminApiIntegrationTest {
                 .doesNotContain("cfg-secret-token").contains("******");
         HttpResponse<String> logoutResp = send("POST", "/api/v1/auth/logout", Map.of(), adminToken);
         assertThat(logoutResp.statusCode()).isEqualTo(204);
+        assertThat(send("GET", "/api/v1/auth/me", null, adminToken).statusCode()).isEqualTo(401);
+        String freshAdminToken = login("admin", "plugento-dev");
         HttpResponse<String> logoutLogs = send(
-                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=auth.logout", null, adminToken);
+                "GET", "/api/v1/admin/audit-logs?page=1&size=10&action=auth.logout", null, freshAdminToken);
         assertThat(logoutLogs.statusCode()).isEqualTo(200);
         assertThat(logoutLogs.body()).contains("auth.logout");
-        HttpResponse<String> onePerPage = send("GET", "/api/v1/admin/audit-logs?page=1&size=1", null, adminToken);
+        HttpResponse<String> onePerPage = send("GET", "/api/v1/admin/audit-logs?page=1&size=1", null, freshAdminToken);
         assertThat(JSON.readTree(onePerPage.body()).path("items").size()).isEqualTo(1);
     }
 
@@ -430,7 +432,7 @@ class AdminApiIntegrationTest {
         body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         HttpRequest request = HttpRequest.newBuilder(uri(path))
                 .timeout(Duration.ofSeconds(30))
-                .header("Authorization", "Bearer " + token)
+                .header("Cookie", token)
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
                 .build();
@@ -451,7 +453,10 @@ class AdminApiIntegrationTest {
         HttpResponse<String> response = send("POST", "/api/v1/auth/login",
                 Map.of("username", username, "password", password), null);
         assertThat(response.statusCode()).isEqualTo(200);
-        return JSON.readTree(response.body()).get("accessToken").asText();
+        String setCookie = response.headers().firstValue("Set-Cookie").orElseThrow();
+        assertThat(setCookie).contains("HttpOnly").contains("SameSite=Lax");
+        assertThat(response.body()).doesNotContain("accessToken").doesNotContain("refreshToken");
+        return setCookie.split(";", 2)[0];
     }
 
     private HttpResponse<String> send(String method, String path, Object body, String token) throws Exception {
@@ -463,7 +468,7 @@ class AdminApiIntegrationTest {
             builder.method(method, HttpRequest.BodyPublishers.noBody());
         }
         if (token != null) {
-            builder.header("Authorization", "Bearer " + token);
+            builder.header("Cookie", token);
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }

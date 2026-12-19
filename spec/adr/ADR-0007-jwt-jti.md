@@ -1,6 +1,6 @@
 # ADR-0007 · JWT 增加随机 jti
 
-- 状态：Accepted
+- 状态：Superseded by ADR-0017（JWT 已替换为服务端不透明会话 + HttpOnly Cookie）
 - 日期：2026-12-19
 - 相关：[operations/security-and-config.md](../operations/security-and-config.md)、[operations/testing-and-delivery.md](../operations/testing-and-delivery.md)
 

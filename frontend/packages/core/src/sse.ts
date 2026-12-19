@@ -1,12 +1,12 @@
 export type SseHandler = (event: string, data: Record<string, unknown>) => void;
 
 /**
- * 订阅 Plugento 的 SSE 事件流（fetch 流，因为原生 EventSource 不能带 Authorization 头）。
+ * 订阅 Plugento 的 SSE 事件流（fetch 流，同源自动携带 HttpOnly Cookie 会话）。
  * 每个事件的 data 是 JSON 对象；解析失败的片段会忽略。
  */
-export async function streamSse(path: string, token: string, onEvent: SseHandler): Promise<void> {
+export async function streamSse(path: string, _token: string, onEvent: SseHandler): Promise<void> {
   const response = await fetch(path, {
-    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'same-origin',
   });
   if (!response.ok || !response.body) {
     throw new Error(`无法连接事件流（HTTP ${response.status}）`);
