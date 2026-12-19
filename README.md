@@ -3,7 +3,7 @@
 **插件化的企业 Agent 工作台底座**：把企业已有系统接成插件，业务人员用一句人话把活干完。
 
 - 当前版本：`0.0.1-rc.1`（Step 0–4：微内核 / 登录 / 流式会话、Excel 对账 POC、扩展与槽位管理、最小前端与管理端、插件 SDK 模板与 ACP Harness 适配）
-- 架构、业务架构图、模块划分、实现计划、参考项目笔记都在 [`.agent/notes/`](.agent/notes/)（建议先从 [plugento-implementation-plan.md](.agent/notes/plugento-implementation-plan.md) 看起）；专题讨论记录放 [`.agent/topics/`](.agent/topics/)，其中 [Agent 运行追踪](.agent/topics/agent-run-tracing.md) 待专题讨论
+- 架构、业务架构图、模块划分、实现计划、参考项目笔记都在 [`.agent/notes/`](.agent/notes/)（建议先从 [plugento-implementation-plan.md](.agent/notes/plugento-implementation-plan.md) 看起）；专题讨论记录放 [`.agent/topics/`](.agent/topics/)，其中 [Agent 运行追踪](.agent/topics/agent-run-tracing.md) 已整理开源调研、高并发方案与压测口径，待拍板落地
 
 ## 目录
 

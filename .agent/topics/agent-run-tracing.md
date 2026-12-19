@@ -1,13 +1,18 @@
 # 专题：Agent 运行追踪（Run Tracing）
 
-> 状态：待专题讨论（2026-12-19 登记）
-> 相关：管理员操作审计见 `audit_logs` / `.agent/notes/plugento-architecture.md`；本专题只讨论 Agent 执行过程的可观测、可追踪与可回放。
+> 状态：调研完成，方案待拍板（2026-12-19）
+> 相关：管理员操作审计见 `audit_logs` / `.agent/notes/plugento-architecture.md`；本专题讨论 Agent 执行过程的可观测、可追踪、高并发与可回放。
 
 ## 1. 为什么单独立题
 
 管理员操作审计（`audit_logs`）回答的是「谁在什么时候通过接口改了什么」；
 Agent 运行追踪回答的是「一次 Run 里模型、工具、确认、上下文、产物分别发生了什么」。
-两者服务对象、数据量级、保留策略和隐私边界都不同，需要单独定目标和模型，不混在 `audit_logs` 里。
+两者服务对象、数据量级、保留策略和隐私边界都不同：
+
+- **审计**：低频、强一致、不可采样、长期保留；
+- **运行追踪**：高频、每步多事件、可采样、可降级、可归档、可清理。
+
+因此不混在 `audit_logs` 里，也不共用同一条写入管线。
 
 ## 2. 当前已有的基础
 
@@ -15,58 +20,176 @@ Agent 运行追踪回答的是「一次 Run 里模型、工具、确认、上下
 - `run_steps`：按 `seq` 记录步骤，当前有 `LLM_CALL`、`TOOL_CALL`，含 `request_json`、`response_json`、`status`、`error_message`、`started_at`、`finished_at`。
 - `usage_records`：模型调用、prompt/completion tokens、耗时。
 - SSE 事件流：`run.started` / `message.delta` / `message.done` / `tool.started` / `tool.finished` / `confirmation.required` / `artifact.created` / `run.finished`。
-- `audit_logs`：`run.start` / `run.confirm` / `run.cancel` 等 HTTP 入口操作。
-- 管理端「运行记录 → 详情」：已能看 Run 基础信息和 `run_steps` 简单时间线。
+- `audit_logs`：`run.start` / `run.confirm` / `run.cancel` 等 HTTP 入口操作；`audit_logs.changes_json` 可记录操作级 before/after。
+- 管理端「运行记录 → 详情」：Run 基础信息 + `run_steps` 简单时间线。
 - `TelemetryExporter` 槽位：当前默认实现只打结构化日志 + 内存计数，未持久化。
 
-### 已知缺口
+### 现状风险（高并发视角）
 
-- 没有统一的 `trace_id` / `span_id` / `parent_span_id`、步骤树和跨组件关联 ID。
-- 步骤类型不完整：缺少确认等待/决定、用户输入、上下文组装、技能命中、产物生成、Harness 事件、外部 ACP 进程事件、错误堆栈、重试记录等。
-- 没有步骤级耗时统计与成本拆分，也没有按 Agent / 工具 / 模型的聚合视图。
-- 大字段（prompt、工具参数、响应）未定义脱敏、截断、归档与保留策略。
-- 外部 Harness（ACP）与插件 stdout/stderr 日志尚未与 Run 关联。
-- 运行轨迹与管理员审计之间缺少关联（例如从一次 Run 跳到对应操作日志）。
-- 事件流（SSE）与持久化步骤可能不一致：实时推送成功但落库失败时难以排查。
+1. `ChatService` / `ToolGatewayImpl` 每一步同步 `insert / finish run_steps`，且 `request_json/response_json` 存完整 prompt/消息/工具参数与响应 → 大字段写放大、MySQL binlog/IOPS/连接池压力。
+2. 同一 `runs` 行在一次运行中被多次更新（状态切换、结束），高并发下产生行锁/热点写。
+3. `usage_records` 同步插入；trace 与业务表共用一个 MySQL。
+4. 没有任何步骤事件是异步或批量的，模型/工具主流程会被存储抖动拖慢。
+5. 没有 `trace_id / span_id / parent_span_id`、步骤类型不完整、没有统一 trace 上下文可跨 Harness/插件/外部 ACP 传递。
+6. 没有采样、分级保留、TTL/归档；大字段没有引用化。
+7. SSE 事件中心与运行状态只在单进程内存，多实例部署时缺少共享/回放策略。
 
-## 3. 专题讨论清单
+## 3. 开源项目调研
 
-### 3.1 产品目标与使用场景
-- 主要使用者是谁：业务用户排障、管理员审计、开发者调试、运营看成本、售前演示？
-- 最核心的三个场景是什么？（例如：一次对账为什么失败；哪个工具/模型最慢最贵；某次文件写入谁确认的）
-- 是否需要「重放」或「导出报告」？
+| 项目 | 定位 | 架构与方法 | 可借鉴点 |
+|---|---|---|---|
+| **Langfuse** | 开源 LLM/Agent 可观测平台（核心自部署，部分企业功能需 license） | Web + Worker 双容器；Postgres 存事务数据，ClickHouse 存 traces/observations/scores，Redis/Valkey 做缓存与队列，S3 存事件与多模态附件 | **入站批量写 S3 → Redis 只存队列引用 → Worker 从 S3 取数异步写 ClickHouse**；API Key/Prompt 缓存；ClickHouse 宽表尽量不可变、避免读时 join/去重；所有事件先落对象存储保证 DB 暂时不可用时仍可恢复；官方称月处理 110B+ observations |
+| **Opik（Comet，Apache-2.0）** | LLM/Agent tracing + 评估 | Java 25/Dropwizard 后端 + Python 评估服务 + React 前端；MySQL 事务数据，ClickHouse traces/spans/experiments/scores（R2DBC 响应式 + async inserts），Redis 缓存/限流/锁/Streams，MinIO 附件 | SDK 端**异步批量上报**（Python 内存上限 50MB 批量队列 + 指数退避；TS 300ms/100 条防抖）；后端内存 AsyncEventBus + 虚拟线程，跨实例异步流程用 Redis Streams consumer group；MySQL 与 ClickHouse 按数据性质拆分 |
+| **Arize Phoenix** | 开源 LLM/Agent 调试、评估与 tracing | 单 Phoenix 服务；OTLP HTTP `/v1/traces` 或 gRPC 4317；SQLite（开发）/PostgreSQL（生产）；多实例共享同一 DB；更高吞吐导向商业 Arize AX OLAP | **OTLP 原生 + OpenInference 语义约定**；接收 spans 先入内存队列，再**批量写数据库**；定位偏调试/评估，单租户，Postgres 有规模上限 |
+| **OpenTelemetry GenAI SemConv / OpenInference** | 厂商中立的语义标准与采集层 | OTLP spans/metrics/events；Collector receivers → processors → exporters；GenAI 约定独立在 `semantic-conventions-genai` 仓库，覆盖模型调用、Agent、MCP、工具、usage、异常 | 统一 `trace_id/span_id/parent_span_id` 与 `gen_ai.*` 属性；内部自研存储也可天然兼容 OTLP，后续随时导出到 Langfuse/Phoenix/Opik/Jaeger |
+| **LangGraph Persistence** | Agent 图状态持久化 | Checkpointer 存线程级状态快照（PostgresSaver/SqliteSaver，每个 super-step checkpoint）；Store 存跨线程长期记忆 | **状态快照**用于继续对话、human-in-the-loop、time travel、故障恢复；官方提醒 checkpoint 会无限增长，需要保留/清理策略 |
+| **Temporal** | 开源 durable execution / 持久化工作流 | Workflow 事件历史持久化；Worker 崩溃可恢复；Activity 支持重试、超时、heartbeat | 把 Agent 循环建模为 Workflow，模型/工具调用为 Activity；崩溃后恢复而不是重跑；人工审批用 Signal/Update + durable Timer；任务队列优先级/公平性；Continue-As-New 控制历史长度 |
+| **OTel Collector + ClickHouse / Jaeger / Tempo** | 通用追踪基础设施 | Collector 管线（memory_limiter / batch / attributes / sampling / exporters，可经 Kafka）；ClickHouse 适合高写入分析；Jaeger/Tempo 做分布式追踪 | Head sampling 低开销按 trace_id 比例；Tail sampling 看完整 trace 后保留错误/慢请求；ClickHouse 生产推荐 `async_insert=1, wait_for_async_insert=1`，服务端缓冲批量落盘，避免小批量同步写产生 “too many parts” |
 
-### 3.2 数据模型
-- 是否引入 `trace_id`（一次 Run 或一次用户请求）与 `span_id` / `parent_span_id`？
-- 步骤类型枚举与字段：`CONTEXT_BUILD`、`SKILL_SELECTED`、`LLM_CALL`、`TOOL_CALL`、`TOOL_CONFIRMATION_REQUESTED`、`TOOL_CONFIRMATION_DECIDED`、`ARTIFACT_CREATED`、`HARNESS_EVENT`、`RETRY`、`ERROR` 等。
-- 每个步骤需要哪些字段：名称、类型、状态、输入摘要、输出摘要、耗时、token、cost、错误、关联对象 ID（工具名、模型、文件、确认人、插件 id）。
-- 大字段存储：步骤摘要 vs 明细分表/对象存储？是否保留完整 prompt/response？
+参考来源：
 
-### 3.3 采集边界与埋点位置
-- 内核埋点：ChatService、ContextBuilder、Harness、ToolGateway、ConfirmationGate、ArtifactCollector、ModelGateway。
-- 插件/Harness 侧：MCP 工具调用、插件 stderr、ACP 外部 agent 事件如何上报并关联到 run/step？
-- 渠道/触发器发起时如何传递 trace 上下文（后续多渠道、定时任务）？
+- [Langfuse Self-hosting Architecture](https://langfuse.com/self-hosting)
+- [Opik Platform Architecture](https://www.comet.com/docs/opik/self-host/architecture)
+- [Arize Phoenix Architecture](https://arize.com/docs/phoenix/self-hosting/architecture)
+- [OpenTelemetry GenAI Semantic Conventions](https://github.com/open-telemetry/semantic-conventions-genai)
+- [OpenInference](https://github.com/Arize-ai/openinference)
+- [LangGraph Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
+- [Temporal Design Patterns / AI agents](https://docs.temporal.io/evaluate/use-cases-design-patterns)
+- [OpenTelemetry Sampling](https://opentelemetry.io/docs/concepts/sampling/)
+- [OpenTelemetry Collector Configuration](https://opentelemetry.io/docs/collector/configuration/)
+- [ClickHouse Asynchronous Inserts](https://clickhouse.com/docs/optimize/asynchronous-inserts)
 
-### 3.4 隐私、安全与治理
-- 敏感信息脱敏（密码、密钥、个人数据、文件内容）与可配置脱敏策略。
-- 保留周期、归档/清理任务、单工作区隔离、管理员与普通成员可见范围。
-- 与 `audit_logs` 的职责边界与互相跳转关联方式。
+### 从中提炼的架构思想
 
-### 3.5 存储与工程实现
-- 继续 MySQL 表还是引入 OpenTelemetry / 专门 trace 存储？MVP 最小方案？
-- 同步写 vs 异步队列（event_outbox 已存在）保证 SSE 与落库一致性。
-- 写放大与查询性能：索引设计、分页/游标、大列表过滤。
-- 失败降级：追踪写入失败不能影响主流程。
+1. **业务事务与轨迹分析分库**：Postgres/MySQL 放配置、权限、Run 摘要；ClickHouse（或专用 trace 存储）放高写入 trace；不要用同一个 MySQL 扛所有每步明细。
+2. **入站先缓冲、异步批量落库**：Langfuse 的 S3 staging + Redis 队列 + Worker，Opik/Phoenix 的队列/批量写，ClickHouse async insert 都是同一思路——主流程只负责快速接收，存储由后台批量消化。
+3. **大字段对象存储化**：prompt、工具大响应、附件、截图进 S3/MinIO/本地对象文件，trace 行只存引用、hash、摘要和大小。
+4. **标准化优先**：采用 OpenTelemetry GenAI 语义模型，内部可以自研轻量存储，同时保留 OTLP 导出能力，不被某个平台锁死。
+5. **「恢复执行的状态」与「观察过程的轨迹」要分开**：LangGraph/Temporal 偏恢复（快照/事件历史/幂等/重放），Langfuse/Phoenix/Opik 偏观测（完整 trace/输入输出/成本/评估）。
+6. **采样分层**：Head 采样便宜、Tail 采样按错误/延迟筛选；健康流量可采样，错误和慢请求必须全留。
+7. **有界队列 + 背压 + 降级**：过载时允许丢弃可采样的明细，但不能阻塞 Agent 主流程，也不能丢 Run 状态/错误/人工确认/Token 汇总。
 
-### 3.6 UI 与交互
-- 管理端运行记录页：列表筛选（Agent、状态、时间、模型、工具、耗时）、运行详情时间线/步骤树、步骤展开查看输入输出。
-- 工作台是否展示面向用户的简化执行过程（与管理员视图分级）。
-- 运行与操作日志互链、导出/分享。
+## 4. 高并发下保障效率与速度的设计
 
-### 3.7 验收与迭代拆分
-- 讨论后补：MVP 范围、数据迁移、接口契约、测试方案（含现有 `run_steps` 兼容）。
+### 4.1 热路径原则
 
-## 4. 当前代码入口（讨论时参考）
+Harness 主循环只做内存操作：
+
+- 更新内存 `RunState`（状态、步骤 seq、Token 计数）
+- 向当前进程事件总线发轻量事件（供 SSE）
+- 将步骤事件放入**有界内存队列**
+
+后台独立 I/O 线程/虚拟线程消费队列，批量写存储。
+
+禁止事项：
+
+- 每收到一个 token delta 写一次数据库；
+- 每次工具调用同步 insert `run_steps` 并等待 MySQL；
+- 持有数据库事务/连接等待 LLM 或插件响应；
+- 把完整 messages 历史复制到每个 step 的 `request_json`（平方级存储放大）。
+
+### 4.2 存储分层目标
+
+```
+业务 MySQL（事务、状态机、配置、权限、审计）
+        │
+        ├── 轻量 run summary / 状态 / token 聚合（100% 保留）
+        │
+        └── 异步 trace 管道（有界队列）
+                 ├── 热缓存：Redis / 本地内存 ring buffer（短保留、供 UI/SSE 续传）
+                 ├── 轨迹明细：ClickHouse（按时间分区、低基数分区键、TTL）
+                 └── 大字段 / 附件：S3 / MinIO / 本地文件（trace 只存引用）
+```
+
+- 业务 MySQL：只保留事务一致性和低频摘要。
+- ClickHouse / 专用 trace 存储：`spans/steps/events`，按天分区，低基数分区键，TTL 自动清理。
+- 对象存储：完整 prompt、模型/工具大响应、附件、截图；trace 行存 `object_key / hash / size / 摘要`。
+- 初期不引入 ClickHouse 时：先用 MySQL 独立数据源 + 异步批量写 + 严格截断/摘要，规模上来后按同一接口切 ClickHouse。
+
+### 4.3 队列、批量与背压
+
+- 有界队列：`ArrayBlockingQueue` / Disruptor（单机）→ Redis Streams / Kafka（多实例）。
+- 批量：按条数（100~500）或时间（100~500ms）任一触发 flush；MySQL 批量 INSERT 分片 ≤1000 条；ClickHouse async inserts + `wait_for_async_insert=1`。
+- 过载背压优先级：
+  1. Run 状态 / 错误 / 人工确认 / Token 汇总：绝不丢；
+  2. 普通健康 Run 的大明细：可采样或丢弃，并记录丢弃计数与指标；
+  3. 永不阻塞主流程或无限堆积内存。
+- 事件带 `event_id + run_id + seq`，写入幂等/可去重，重试安全。
+
+### 4.4 采样与分级保留
+
+- 100% 保留：所有 Run 状态、起止时间、模型/token 汇总、错误、耗时、工具调用名称、人工确认结果。
+- 重点保留：失败 Run、超时、慢请求（p99 以上）、人工确认/拒绝、指定租户/Agent。
+- 健康流量明细：Head 按比例采样（高负载可降到 1%~10%）+ Tail 按错误/延迟筛选；按工作区/Agent 可配置。
+
+### 4.5 Java 并发与 SSE
+
+- 模型/工具阻塞 I/O 用虚拟线程 + 有界信号量控制并发与供应商限流；避免无界线程/任务。
+- 每个 Run 内单写者顺序执行，`seq` 内存递增；不要每步 `SELECT MAX(seq)`，不要全局锁。
+- 独立连接池/数据源：业务查询、审计写入、trace 写入隔离，避免 trace 慢查询拖垮登录/会话接口。
+- SSE：按 `runId` 分区，订阅者各有有界缓冲；慢消费者断开/丢弃不阻塞发布者；事件带 `seq`，断线重连从持久化/缓存回放；大内容只推摘要，详情按需拉取。
+- 指标：队列长度、flush 耗时、丢弃数、写入滞后、DB/ClickHouse 延迟、SSE 投递延迟。
+
+### 4.6 审计与追踪分离
+
+- `audit_logs` 低频、不可采样、不可丢，独立事务写入；
+- trace 高频、可采样、可降级、可归档清理；
+- 两套存储/队列/写入器，通过 `run_id / session_id` 关联互链但不共享写入管线。
+
+## 5. 针对 Plugento 的分阶段演进路线（待实施）
+
+### 阶段 1：给现有记录减负 + 异步化
+- 热路径只写内存 + 有界队列，后台异步批量落库；
+- `run_steps` 大 JSON 改摘要 + 大字段引用/截断；Token 聚合只在 Run 结束写一次；
+- 引入 `trace_id / span_id / parent_span_id`、`seq`、耗时、步骤类型扩展；
+- trace 写入独立连接池/数据源；增加写入指标（队列长度、flush 耗时、丢弃数、滞后）；
+- 兼容现有管理端时间线与接口。
+
+### 阶段 2：存储拆分
+- 业务库只留 `runs` 摘要/状态与配置；
+- 轨迹明细迁 ClickHouse（按天分区 + TTL），大字段对象存储；
+- Redis/Valkey 或本地持久队列做缓冲；多实例用 Redis Streams/Kafka；
+- 对外提供 OTLP 导出（可选对接 Langfuse/Phoenix/Opik/Jaeger），内部 UI 读自有 trace store。
+
+### 阶段 3：采样、成本与体验
+- 全量摘要 + 分级采样明细；保留清理任务；
+- 步骤树/瀑布图、失败重放、Token/成本拆分、按 Agent/工具聚合；
+- 审计与追踪互链（Run ↔ 操作日志）。
+
+## 6. 压测方案与验收口径（后续实施）
+
+### 6.1 平台压测（隔离模型波动）
+- 用 `ScriptedModelProvider` / fake provider 模拟固定延迟与 token 流（100ms / 500ms / 2s），工具用 stub；
+- 并发 50 / 200 / 500 / 1000 活跃 Run 逐步 ramp-up，再测 spike 与 30~60 分钟 soak；
+- 采集：Run 启动延迟、首 token 延迟、端到端 p50/p95/p99、每秒步骤数、队列长度/写入滞后、丢弃事件数、DB/ClickHouse 写入延迟、连接池等待、CPU/内存/GC/虚拟线程数、SSE 投递延迟、错误率。
+
+### 6.2 端到端压测
+- 接真实模型（或本地 mock LLM）测真实链路，重点看平台额外开销（trace 写入、序列化、SSE）占比。
+
+### 6.3 验收目标（示例，可调）
+- 追踪写入额外延迟：p99 < 5ms/步 或 < 1~2% 端到端耗时；
+- 压测过程中 Run 状态/汇总零丢失、零错乱；队列积压可恢复；
+- 过载降级：状态/错误/人工确认/汇总必须保留，仅可采样丢弃普通健康 trace 明细并报警；
+- trace 写入不打满业务连接池，不拖慢登录/会话接口；
+- 重启/多实例下 SSE 按 `seq` 断线续传，不重不漏。
+
+## 7. 倾向方案（供拍板）
+
+- **语义标准**：采用 OpenTelemetry GenAI 语义约定作为内部 span 模型基础，自定义属性只做扩展，保留 OTLP 导出能力。
+- **架构**：Plugento 自研轻量 trace 存储 + 可选 OTLP 导出；业务状态留 MySQL；高并发路径走有界队列 + 异步批量写；大字段对象存储；需要时接 ClickHouse。
+- **不直接内嵌 Langfuse/Opik 全栈**：借鉴其架构思想（入站 staging、队列、OLAP、SDK 批量、采样），自身通过 `TelemetryExporter` / trace 接口保持可插拔。
+- **审计与追踪边界**：`audit_logs` 强一致不丢；运行追踪可采样降级归档，通过 `run_id/session_id` 关联。
+
+### 待拍板问题
+
+1. MVP 阶段先做「MySQL 独立数据源 + 异步批量」还是直接引入 ClickHouse + 对象存储？
+2. trace 明细默认采样率与保留周期（例如 7/30/90 天）？哪些对象必须 100% 保留？
+3. 是否同时对外提供 OTLP 端点（便于接 Langfuse/Phoenix/Jaeger），还是只做内部存储后加导出？
+4. 多实例部署时队列选 Redis Streams 还是 Kafka？
+5. 是否需要把 LangGraph 式 checkpoint（恢复执行）和 trace（观测）拆成两张模型/两条写入路径？
+6. 压测的基线场景、并发目标与 SLO 数值由谁拍板？
+
+## 8. 当前代码入口（实施时参考）
 
 - `backend/plugento-kernel/src/main/java/io/github/xiaou61/plugento/kernel/application/ChatService.java`
 - `backend/plugento-kernel/src/main/java/io/github/xiaou61/plugento/kernel/tool/ToolGatewayImpl.java`
